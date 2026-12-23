@@ -1,0 +1,868 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/providers/AuthProvider";
+import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useToast } from "@/providers/ToastProvider";
+import { catalogService } from "@/services/catalog.service";
+import { propertyService } from "@/services/property.service";
+import { apiClient } from "@/lib/http/apiClient";
+import { Plan, PropertyListing } from "@/types";
+import {
+  DEFAULT_COUNTRY_CODE,
+  cleanAndFormatPhone,
+  parseStoredPhone,
+  validatePhoneDigits,
+} from "@/utils/phone";
+import { isValidEmail, validateDescriptionContent } from "@/utils/validation";
+import { FormStep } from "@/components/forms/FormSteps";
+import {
+  CategoryBannerHeader,
+  PostingTipsCard,
+  WizardShell,
+  scrollToFirstError,
+  validateAdditionalFields,
+} from "@/components/forms/WizardShell";
+import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
+import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
+import ContactAndSocialSection, {
+  ContactAndSocialState,
+} from "@/components/forms/ContactAndSocialSection";
+import ImageUploadSections from "@/components/forms/ImageUploadSections";
+import FormPricingTable from "@/components/forms/FormPricingTable";
+import ChangeCategoryModal from "@/components/forms/ChangeCategoryModal";
+import {
+  AdditionalFieldConfig,
+  AdditionalFieldType,
+  PRICE_TYPE_OPTIONS,
+  PROPERTY_PURPOSE_OPTIONS,
+  PROPERTY_SOLDBY_OPTIONS,
+} from "@/components/forms/CategoryCatalogs";
+
+const DRAFT_KEY = "ag_india_draft_property_v1";
+
+const PROPERTY_TIPS = [
+  {
+    heading: "Highlight Key Specs in Title",
+    text: "Include BHK/area, furnishing & landmark (e.g. '3 BHK Luxury Flat Near Sector 18 Metro').",
+  },
+  {
+    heading: "Verified Square Footage & INR Price",
+    text: "Enter accurate built-up / carpet area and transparent Sale or Monthly Rent pricing in ₹.",
+  },
+  {
+    heading: "High-Res Interior & Exterior Photos",
+    text: "Listings with bright living room, kitchen, balcony & building facade photos get 5× inquiries.",
+  },
+  {
+    heading: "Keep Description Clean",
+    text: "Avoid adding personal phone numbers, emails or agency website URLs inside the description.",
+  },
+];
+
+function PropertiesWizardInner() {
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatSlug = searchParams.get("category");
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+
+  const { user, authReady, isAdmin, city: preferredCity } = useAuth();
+  const { cities, categories, myProperties, properties, createProperty, updateProperty } = useClassifieds();
+  const { showToast } = useToast();
+
+  const availableCities = cities;
+  const livePropertyCategories = useMemo(
+    () => categories.filter((c) => String(c.type || "").toLowerCase() === "property" && !(c as any).parentId),
+    [categories]
+  );
+
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [successModal, setSuccessModal] = useState({
+    open: false,
+    title: "",
+    message: "",
+    redirectTo: "/dashboard/properties",
+  });
+
+  // Step 1: Property Details (loaded from backend DB — no dummy defaults)
+  const [selectedCatId, setSelectedCatId] = useState("");
+  const [purpose, setPurpose] = useState<PropertyListing["listingType"]>("For Rent");
+  const [propertySubType, setPropertySubType] = useState("");
+  const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
+  const [soldBy, setSoldBy] = useState(PROPERTY_SOLDBY_OPTIONS[0].value);
+  const [availableFrom, setAvailableFrom] = useState("");
+  const [areaSize, setAreaSize] = useState("");
+  const [areaUnit, setAreaUnit] = useState<"Sq. Ft." | "Sq. Yards" | "Sq. Meters">("Sq. Ft.");
+  const [floorNumber, setFloorNumber] = useState("");
+  const [reraId, setReraId] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [priceType, setPriceType] = useState("amount");
+  const [price, setPrice] = useState("");
+  const [rentalPeriod, setRentalPeriod] = useState<"monthly" | "yearly">("monthly");
+  const [additionalValues, setAdditionalValues] = useState<Record<string, string | string[]>>({});
+  const [seo, setSeo] = useState<SeoMetadataState>({ title: "", description: "" });
+
+  // Step 2: Property Photos
+  const [images, setImages] = useState<string[]>([]);
+
+  // Step 3: Contact & Address
+  const parsedPhone = parseStoredPhone(user?.phone);
+  const [contact, setContact] = useState<ContactAndSocialState>({
+    name: user?.name || "",
+    email: user?.email || "",
+    countryCode: parsedPhone.countryCode || DEFAULT_COUNTRY_CODE,
+    mobile: parsedPhone.number || "",
+    altCountryCode: DEFAULT_COUNTRY_CODE,
+    altMobile: "",
+    address: "",
+    city: preferredCity || availableCities[0]?.name || "",
+    locality: "",
+    hasWebsite: false,
+    websiteLink: "",
+    videoLink: "",
+    facebook: "",
+    instagram: "",
+    linkedin: "",
+    youtube: "",
+  });
+
+  // Step 4: Plan (loaded from backend API — no dummy plans)
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+
+  useEffect(() => {
+    catalogService
+      .getPlans()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setPlans(list);
+          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const activeLiveCategory = useMemo(
+    () =>
+      livePropertyCategories.find(
+        (c) =>
+          String(c.id) === String(selectedCatId) ||
+          c.slug.toLowerCase() === String(selectedCatId).toLowerCase()
+      ) || livePropertyCategories[0],
+    [livePropertyCategories, selectedCatId]
+  );
+
+  useEffect(() => {
+    if (!activeLiveCategory) return;
+    if (!selectedCatId) setSelectedCatId(String(activeLiveCategory.id));
+    let active = true;
+    apiClient
+      .get<any>(`/businesses/category/slug/${activeLiveCategory.slug}/fields-and-features`, {
+        isInsideForm: true,
+      })
+      .then((res) => {
+        if (!active || !res) return;
+        const allowedTypes: AdditionalFieldType[] = ["text", "textarea", "number", "price", "dropdown", "checkbox"];
+        const mapped: AdditionalFieldConfig[] = Array.isArray(res.additionalFields)
+          ? res.additionalFields
+              .filter((f: any) => f && f.fieldLabel)
+              .map((f: any) => {
+                const rawType = String(f.fieldType || "text").toLowerCase();
+                return {
+                  id: String(f.id ?? f.fieldLabel),
+                  label: String(f.fieldLabel),
+                  type: allowedTypes.includes(rawType as AdditionalFieldType) ? (rawType as AdditionalFieldType) : "text",
+                  placeholder: f.placeholder || undefined,
+                  required: Boolean(f.isRequired),
+                  dropdownItems: Array.isArray(f.dropdownItems) ? f.dropdownItems : undefined,
+                  checkboxItems: Array.isArray(f.checkboxItems) ? f.checkboxItems : undefined,
+                };
+              })
+          : [];
+        setDynamicFields(mapped);
+      })
+      .catch(() => {
+        if (active) setDynamicFields([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeLiveCategory?.id, activeLiveCategory?.slug]);
+
+  useEffect(() => {
+    if (initialCatSlug && !editId && livePropertyCategories.length > 0) {
+      const match = livePropertyCategories.find(
+        (c) =>
+          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
+          String(c.id) === String(initialCatSlug)
+      );
+      if (match) setSelectedCatId(String(match.id));
+    }
+  }, [initialCatSlug, editId, livePropertyCategories]);
+
+  useEffect(() => {
+    const populateFromExisting = (existing: PropertyListing) => {
+      setEditingRecordId(String(existing.id));
+      setPurpose(existing.listingType || "For Rent");
+      setTitle(existing.title || "");
+      setDescription(existing.description || "");
+      setPrice(existing.price ? String(existing.price) : "");
+      setAreaSize(existing.areaSqFt ? String(existing.areaSqFt) : "1250");
+      setFloorNumber(existing.floorNumber || "");
+      setImages(existing.images || []);
+      setContact((p) => ({
+        ...p,
+        name: existing.contactName || user?.name || "",
+        email: existing.email || user?.email || "",
+        mobile: existing.phone || "",
+        city: existing.city || p.city,
+        locality: existing.locality || "",
+          address: existing.address || "",
+        }));
+      };
+
+    if (editId) {
+      if (!authReady) return;
+      let active = true;
+      propertyService
+        .getPropertyBySlug(editId, true)
+        .then((res) => {
+          if (active && res) populateFromExisting(res);
+        })
+        .catch(() => {
+          if (!active) return;
+          const fallback =
+            myProperties.find((p) => String(p.id) === String(editId) || p.slug === editId) ||
+            properties.find((p) => String(p.id) === String(editId) || p.slug === editId);
+          if (fallback) populateFromExisting(fallback);
+        });
+      return () => {
+        active = false;
+      };
+    }
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.selectedCatId) setSelectedCatId(d.selectedCatId);
+      if (d.purpose) setPurpose(d.purpose);
+      if (d.propertySubType) setPropertySubType(d.propertySubType);
+      if (d.soldBy) setSoldBy(d.soldBy);
+      if (d.availableFrom) setAvailableFrom(d.availableFrom);
+      if (d.areaSize) setAreaSize(d.areaSize);
+      if (d.floorNumber) setFloorNumber(d.floorNumber);
+      if (d.title) setTitle(d.title);
+      if (d.description) setDescription(d.description);
+      if (d.priceType) setPriceType(d.priceType);
+      if (d.price) setPrice(d.price);
+      if (d.additionalValues) setAdditionalValues(d.additionalValues);
+      if (d.contact) setContact((p) => ({ ...p, ...d.contact }));
+      setDraftRestored(true);
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [editId, authReady]);
+
+  const handleSaveDraft = () => {
+    try {
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          selectedCatId,
+          purpose,
+          propertySubType,
+          soldBy,
+          availableFrom,
+          areaSize,
+          floorNumber,
+          title,
+          description,
+          priceType,
+          price,
+          additionalValues,
+          contact,
+        })
+      );
+      showToast("Property draft saved locally!");
+    } catch {
+      showToast("Unable to save draft", "error");
+    }
+  };
+
+  const handleClearDraft = () => {
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    setTitle("");
+    setDescription("");
+    setPrice("");
+    setAdditionalValues({});
+    setDraftRestored(false);
+    showToast("Property draft discarded.");
+  };
+
+  const requiresNumericPrice = priceType === "amount" || priceType === "negotiable";
+
+  const validateStep = (targetStep: number): boolean => {
+    const nextErrs: Record<string, string> = {};
+
+    if (targetStep === 1) {
+      if (!title.trim() || title.trim().length < 5) {
+        nextErrs.title = "Property headline is required (min 5 characters)";
+      }
+      if (!areaSize || Number(areaSize) <= 0) {
+        nextErrs.areaSize = "Enter valid area size";
+      }
+      if (requiresNumericPrice && (!price || Number(price) <= 0)) {
+        nextErrs.price = "Enter valid property price in ₹ INR";
+      }
+      const descLen = description.trim().length;
+      if (descLen < 30) {
+        nextErrs.description = "Write a clear property description (min 30 characters)";
+      } else if (descLen > 2000) {
+        nextErrs.description = "Property description cannot exceed 2000 characters";
+      } else {
+        const ruleMsg = validateDescriptionContent(description);
+        if (ruleMsg) nextErrs.description = ruleMsg;
+      }
+      Object.assign(
+        nextErrs,
+        validateAdditionalFields(dynamicFields, additionalValues)
+      );
+    }
+
+    if (targetStep === 2) {
+      if (images.length === 0) {
+        nextErrs.images = "Please upload at least 1 property photo";
+      }
+    }
+
+    if (targetStep === 3) {
+      if (!contact.name.trim()) nextErrs.name = "Owner / Agent name is required";
+      if (!isValidEmail(contact.email)) nextErrs.email = "Valid email is required";
+      const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Mobile number");
+      if (phoneErr) nextErrs.mobile = phoneErr;
+      if (!contact.city.trim()) nextErrs.city = "City is required";
+      if (!contact.address.trim()) nextErrs.address = "Property address / society is required";
+    }
+
+    setErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0) {
+      showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
+      scrollToFirstError();
+      return false;
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(step)) return;
+    setStep((s) => Math.min(4, s + 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const parseSqFt = () => {
+    const num = Number(areaSize) || 1000;
+    if (areaUnit === "Sq. Yards") return Math.round(num * 9);
+    if (areaUnit === "Sq. Meters") return Math.round(num * 10.764);
+    return Math.round(num);
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(1)) {
+      setStep(1);
+      return;
+    }
+    if (!validateStep(2)) {
+      setStep(2);
+      return;
+    }
+    if (!validateStep(3)) {
+      setStep(3);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const bhkRaw = String(additionalValues.pr_bedrooms || "");
+      const bathRaw = String(additionalValues.pr_bathrooms || "");
+      const furnishRaw = String(additionalValues.pr_furnish || "");
+      const amenitiesArr = Array.isArray(additionalValues.pr_amenities)
+        ? additionalValues.pr_amenities
+        : Array.isArray(additionalValues.pr_corner)
+        ? additionalValues.pr_corner
+        : [];
+
+      const furnishingMap: Record<string, PropertyListing["furnishing"]> = {
+        Furnished: "Furnished",
+        "Plug & Play Furnished": "Furnished",
+        "Semi-Furnished": "Semi-Furnished",
+        "Warm Shell": "Semi-Furnished",
+        Unfurnished: "Unfurnished",
+        "Bare Shell": "Unfurnished",
+      };
+
+      const matchedCity = availableCities.find(
+        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+      );
+      const numericCatId = Number(activeLiveCategory?.id);
+      const matchedSub = activeLiveCategory?.subCategories?.find(
+        (s) => s.name.toLowerCase() === propertySubType.toLowerCase()
+      );
+      const numericSubCatId = Number(matchedSub?.id);
+      const numericCityId = Number(matchedCity?.id);
+      const numericPlanId = Number(selectedPlan?.id);
+      const fullDescription = [
+        description.trim(),
+        `Posted By: ${soldBy}.`,
+        availableFrom ? `Available From: ${availableFrom}.` : "",
+        reraId ? `RERA ID: ${reraId}.` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const propPayload = {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+        title: title.trim(),
+        listingType: purpose,
+        purpose: purpose.toLowerCase(),
+        soldBy,
+        category: (activeLiveCategory?.name || "") as PropertyListing["category"],
+        propertySubType,
+        price: requiresNumericPrice ? Number(price) : 0,
+        priceAmount: requiresNumericPrice ? Number(price) : 0,
+        priceCurrency: "INR",
+        pricePeriod: purpose === "For Sale" ? "total" : rentalPeriod,
+        currency: "INR",
+        areaSize: Number(areaSize) || parseSqFt(),
+        areaUnit,
+        areaSqFt: parseSqFt(),
+        bedrooms: parseInt(bhkRaw, 10) || undefined,
+        bathrooms: parseInt(bathRaw, 10) || undefined,
+        furnishing: furnishingMap[furnishRaw],
+        facing: String(additionalValues.pr_facing || "") || undefined,
+        floorNumber: floorNumber.trim() || undefined,
+        amenities: amenitiesArr,
+        additionalFields: additionalValues,
+        city: contact.city,
+        locality: contact.locality.trim() || contact.city,
+        address: contact.address.trim(),
+        description: fullDescription,
+        contactName: contact.name.trim(),
+        contactPersonName: contact.name.trim(),
+        email: contact.email.trim(),
+        countryCode: contact.countryCode,
+        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        images,
+        seo: {
+          title: seo.title.trim() || title.trim(),
+          description: seo.description.trim() || description.trim().slice(0, 160),
+        },
+      };
+
+      const targetEditId = editingRecordId || editId;
+      const saved = targetEditId
+        ? await updateProperty(targetEditId, propPayload as Partial<PropertyListing>)
+        : await createProperty(propPayload as Partial<PropertyListing>);
+
+      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+
+      setSuccessModal({
+        open: true,
+        title: editId ? "Property Listing Updated!" : "Property Listing Published!",
+        message: `"${saved?.title || title.trim()}" is saved and resolves under /properties/${saved?.slug || ""}.`,
+        redirectTo: isAdmin ? "/admin/property-listings" : "/dashboard/properties",
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save property listing", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const steps: FormStep[] = [
+    { step: 1, title: "Property Info", description: "Specs, Area & Price", active: step === 1, completed: step > 1 },
+    { step: 2, title: "Property Photos", description: "Rooms, Exterior & Plan", active: step === 2, completed: step > 2 },
+    { step: 3, title: "Owner & Location", description: "Contact & Exact Address", active: step === 3, completed: step > 3 },
+    { step: 4, title: "Select Plan", description: "Choose Property Package", active: step === 4, completed: false },
+  ];
+
+  const inputBase =
+    "w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm outline-none bg-white focus:border-[#FF6E04] focus:ring-2 focus:ring-orange-100";
+
+  const canEditSeo = isAdmin || user?.role === "admin" || user?.role === "editor";
+
+  return (
+    <>
+      <WizardShell
+        categoryName="Real Estate Property"
+        subCategoryName={`${activeLiveCategory?.name || "Property"} (${purpose})`}
+        fallbackBackHref="/dashboard/properties"
+        steps={steps}
+        currentStep={step}
+        totalSteps={4}
+        onStepClick={(s) => setStep(s)}
+        onPrev={() => setStep((s) => Math.max(1, s - 1))}
+        onNext={handleNext}
+        onSubmit={handleSubmit}
+        onSaveDraft={handleSaveDraft}
+        draftRestored={draftRestored}
+        onClearDraft={handleClearDraft}
+        submitting={submitting}
+        submitLabel="Publish Property"
+        rightSidebar={
+          step === 1 ? (
+            <PostingTipsCard title="Property Posting Tips" tips={PROPERTY_TIPS} />
+          ) : undefined
+        }
+        successModal={successModal}
+        onSuccessClose={() => setSuccessModal((p) => ({ ...p, open: false }))}
+      >
+        {/* STEP 1: PROPERTY DETAILS */}
+        {step === 1 && (
+          <div className="space-y-6">
+            <CategoryBannerHeader
+              icon={activeLiveCategory?.icon}
+              categoryName={activeLiveCategory?.name || "Select Property Category"}
+              onChangeClick={() => setCatModalOpen(true)}
+            />
+
+            {/* Purpose Pills matching AE */}
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-2">
+                Property Purpose <span className="text-red-500">*</span>
+              </label>
+              <div className="flex flex-wrap gap-2.5">
+                {PROPERTY_PURPOSE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setPurpose(opt.value as PropertyListing["listingType"])}
+                    className={`px-5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                      purpose === opt.value
+                        ? "bg-[#FF6E04] border-[#FF6E04] text-white shadow-xs"
+                        : "bg-white border-gray-300 text-gray-700 hover:bg-orange-50"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {(activeLiveCategory?.subCategories?.length ?? 0) > 0 && (
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                    Property Sub-Type <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={propertySubType}
+                    onChange={(e) => setPropertySubType(e.target.value)}
+                    className={inputBase}
+                  >
+                    <option value="">All / General</option>
+                    {(activeLiveCategory?.subCategories || []).map((sub) => (
+                      <option key={sub.id} value={sub.name}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Posted / Sold By
+                </label>
+                <select
+                  value={soldBy}
+                  onChange={(e) => setSoldBy(e.target.value)}
+                  className={inputBase}
+                >
+                  {PROPERTY_SOLDBY_OPTIONS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Property Headline / Title <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 3 BHK Semi-Furnished Apartment in Bandra West"
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (errors.title) setErrors((p) => ({ ...p, title: "" }));
+                  }}
+                  className={inputBase}
+                />
+                {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title}</p>}
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Area Size <span className="text-red-500">*</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="1250"
+                    value={areaSize}
+                    onChange={(e) => {
+                      setAreaSize(e.target.value);
+                      if (errors.areaSize) setErrors((p) => ({ ...p, areaSize: "" }));
+                    }}
+                    className={`flex-1 ${inputBase}`}
+                  />
+                  <select
+                    value={areaUnit}
+                    onChange={(e) =>
+                      setAreaUnit(e.target.value as "Sq. Ft." | "Sq. Yards" | "Sq. Meters")
+                    }
+                    className="border border-gray-300 rounded-lg px-2.5 py-2.5 text-xs font-semibold bg-gray-50 outline-none"
+                  >
+                    <option value="Sq. Ft.">Sq. Ft.</option>
+                    <option value="Sq. Yards">Sq. Yards</option>
+                    <option value="Sq. Meters">Sq. Meters</option>
+                  </select>
+                </div>
+                {errors.areaSize && (
+                  <p className="text-xs text-red-500 mt-1">{errors.areaSize}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Available / Possession Date
+                </label>
+                <input
+                  type="date"
+                  value={availableFrom}
+                  onChange={(e) => setAvailableFrom(e.target.value)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Floor / Tower Info <span className="text-xs font-normal text-gray-400">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 8th Floor out of 14"
+                  value={floorNumber}
+                  onChange={(e) => setFloorNumber(e.target.value)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  RERA Registration ID <span className="text-xs font-normal text-gray-400">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. PRM/KA/RERA/1251/..."
+                  value={reraId}
+                  onChange={(e) => setReraId(e.target.value.toUpperCase())}
+                  className={inputBase}
+                />
+              </div>
+
+              {/* Price Section */}
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Price Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={priceType}
+                  onChange={(e) => setPriceType(e.target.value)}
+                  className={inputBase}
+                >
+                  {PRICE_TYPE_OPTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {requiresNumericPrice && (
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                    Amount (₹ INR) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="flex-1 flex items-center border border-gray-300 rounded-lg overflow-hidden bg-white focus-within:ring-2 focus-within:ring-orange-100 focus-within:border-[#FF6E04]">
+                      <span className="px-3 py-2.5 bg-gray-50 border-r border-gray-200 text-xs font-bold text-gray-700">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder={purpose === "For Sale" ? "9500000" : "45000"}
+                        value={price}
+                        onChange={(e) => {
+                          setPrice(e.target.value);
+                          if (errors.price) setErrors((p) => ({ ...p, price: "" }));
+                        }}
+                        className="flex-1 px-3 py-2.5 text-sm outline-none"
+                      />
+                    </div>
+                    {purpose !== "For Sale" && (
+                      <select
+                        value={rentalPeriod}
+                        onChange={(e) =>
+                          setRentalPeriod(e.target.value as "monthly" | "yearly")
+                        }
+                        className="border border-gray-300 rounded-lg px-2.5 py-2.5 text-xs font-semibold bg-gray-50 outline-none"
+                      >
+                        <option value="monthly">/ Month</option>
+                        <option value="yearly">/ Year</option>
+                      </select>
+                    )}
+                  </div>
+                  {errors.price && <p className="text-xs text-red-500 mt-1">{errors.price}</p>}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-sm font-semibold text-gray-700">
+                  Property Description <span className="text-red-500">*</span>
+                </label>
+                <span className="text-[11px] text-gray-400">
+                  {description.length}/2000 chars (min 30, max 2000 — no phones/emails/URLs)
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                maxLength={2000}
+                placeholder="Describe proximity to metro/highways, sunlight, parking allotment, interiors & neighborhood..."
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (errors.description) setErrors((p) => ({ ...p, description: "" }));
+                }}
+                className={`${inputBase} resize-y`}
+              />
+              {errors.description && (
+                <p className="text-xs text-red-500 mt-1">{errors.description}</p>
+              )}
+            </div>
+
+            <AdditionalInfoSection
+              additionalFields={dynamicFields}
+              values={additionalValues}
+              setValues={setAdditionalValues}
+              errors={errors}
+            />
+
+            {canEditSeo && (
+              <SearchEngineSection
+                seo={seo}
+                setSeo={setSeo}
+                listingTitle={title}
+                listingDescription={description}
+                listingAddress={contact.address || contact.city}
+              />
+            )}
+          </div>
+        )}
+
+        {/* STEP 2: PROPERTY PHOTOS */}
+        {step === 2 && (
+          <div className="space-y-2">
+            <ImageUploadSections
+              showLogo={false}
+              images={images}
+              onImagesChange={(next) => {
+                setImages(next);
+                if (next.length > 0 && errors.images) setErrors((p) => ({ ...p, images: "" }));
+              }}
+              maxImages={10}
+              galleryLabel="Property & Interior Photos *"
+              galleryHelperText="Upload clear exterior, living area, bedrooms, kitchen & floor plan photos."
+            />
+            {errors.images && (
+              <p data-error="true" className="text-xs font-medium text-red-500">
+                {errors.images}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* STEP 3: OWNER & LOCATION */}
+        {step === 3 && (
+          <ContactAndSocialSection
+            value={contact}
+            onChange={(key, val) => {
+              setContact((p) => ({ ...p, [key]: val }));
+              if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
+            }}
+            cities={availableCities}
+            errors={errors}
+            showAddress
+            showAlternatePhone
+            showSocialAndWebsite={false}
+            heading="Owner / Broker Contact & Exact Property Address"
+          />
+        )}
+
+        {/* STEP 4: PLANS */}
+        {step === 4 && (
+          <FormPricingTable
+            plans={plans}
+            selectedPlanId={selectedPlan?.id || ""}
+            onSelectPlan={setSelectedPlan}
+            planType="property"
+          />
+        )}
+      </WizardShell>
+
+      <ChangeCategoryModal
+        isOpen={catModalOpen}
+        onClose={() => setCatModalOpen(false)}
+        currentCategoryId={activeLiveCategory ? String(activeLiveCategory.id) : ""}
+        categories={livePropertyCategories.map((c) => ({
+          id: String(c.id),
+          name: c.name,
+          slug: c.slug,
+          icon: c.icon,
+          image: c.image,
+        }))}
+        onSelectCategory={(cat) => {
+          setSelectedCatId(cat.id);
+          const matched = livePropertyCategories.find((x) => String(x.id) === String(cat.id));
+          setPropertySubType(matched?.subCategories?.[0]?.name || "");
+          setAdditionalValues({});
+        }}
+      />
+    </>
+  );
+}
+
+export default function PropertiesListingWizardPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Property Wizard...</div>}>
+      <PropertiesWizardInner />
+    </Suspense>
+  );
+}

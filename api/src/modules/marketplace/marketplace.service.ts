@@ -1,0 +1,85 @@
+import { marketplaceRepository, MarketplaceRepository } from "./marketplace.repository.js";
+import { prisma } from "../../lib/prisma.js";
+import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
+import type {
+  CreateMarketplaceListingInput,
+  UpdateMarketplaceListingInput,
+  MarketplaceListingFilterQuery,
+} from "./marketplace.types.js";
+
+export class MarketplaceService {
+  constructor(private readonly repo: MarketplaceRepository = marketplaceRepository) {}
+
+  async listMarketplace(query: MarketplaceListingFilterQuery) {
+    return this.repo.findAll(query);
+  }
+
+  async getMarketplaceItem(idOrSlug: string | number) {
+    const listing = await this.repo.findBySlugOrId(idOrSlug);
+    if (!listing) {
+      throw new NotFoundError(`Marketplace listing '${idOrSlug}' not found`);
+    }
+
+    this.repo.incrementViews(listing.id).catch(() => {});
+    return listing;
+  }
+
+  async getApprovedMarketplace(page = 1, limit = 10) {
+    return this.repo.findApproved(page, limit);
+  }
+
+  async getUserMarketplace(userId: number, page = 1, limit = 20) {
+    return this.repo.findByUser(userId, page, limit);
+  }
+
+  async createMarketplace(input: CreateMarketplaceListingInput) {
+    const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
+    if (!category) {
+      throw new BadRequestError(`Category with ID '${input.categoryId}' does not exist`);
+    }
+
+    return this.repo.create(input);
+  }
+
+  async updateMarketplace(identifier: string | number, input: UpdateMarketplaceListingInput) {
+    const listing = await this.getMarketplaceItem(identifier);
+    return this.repo.update(listing.id, input);
+  }
+
+  async updateMarketplaceStep(identifier: string | number, step: number, input: UpdateMarketplaceListingInput) {
+    const listing = await this.getMarketplaceItem(identifier);
+    return this.repo.updateStep(listing.id, step, input);
+  }
+
+  async updateMarketplaceStatus(
+    idOrSlug: string | number,
+    status: "APPROVED" | "REJECTED" | "PENDING",
+    adminId?: number,
+    rejectionReason?: string,
+  ) {
+    const listing = await this.getMarketplaceItem(idOrSlug);
+    return this.repo.updateStatus(listing.id, status, adminId, rejectionReason);
+  }
+
+  async markAsSold(idOrSlug: string | number) {
+    const listing = await this.getMarketplaceItem(idOrSlug);
+    return this.repo.markAsSold(listing.id);
+  }
+
+  async publishMarketplace(identifier: string | number) {
+    const listing = await this.getMarketplaceItem(identifier);
+    return this.repo.setPublished(listing.id, true);
+  }
+
+  async unpublishMarketplace(identifier: string | number) {
+    const listing = await this.getMarketplaceItem(identifier);
+    return this.repo.setPublished(listing.id, false);
+  }
+
+  async deleteMarketplace(idOrSlug: string | number) {
+    const listing = await this.getMarketplaceItem(idOrSlug);
+    return this.repo.softDelete(listing.id);
+  }
+}
+
+export const marketplaceService = new MarketplaceService();

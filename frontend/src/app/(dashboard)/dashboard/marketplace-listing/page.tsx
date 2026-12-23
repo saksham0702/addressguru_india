@@ -1,0 +1,717 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/providers/AuthProvider";
+import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useToast } from "@/providers/ToastProvider";
+import { catalogService } from "@/services/catalog.service";
+import { marketplaceService } from "@/services/marketplace.service";
+import { apiClient } from "@/lib/http/apiClient";
+import { MarketplaceListing, Plan } from "@/types";
+import {
+  DEFAULT_COUNTRY_CODE,
+  cleanAndFormatPhone,
+  parseStoredPhone,
+  validatePhoneDigits,
+} from "@/utils/phone";
+import { isValidEmail, validateDescriptionContent } from "@/utils/validation";
+import { FormStep } from "@/components/forms/FormSteps";
+import {
+  CategoryBannerHeader,
+  PostingTipsCard,
+  WizardShell,
+  scrollToFirstError,
+  validateAdditionalFields,
+} from "@/components/forms/WizardShell";
+import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
+import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
+import ContactAndSocialSection, {
+  ContactAndSocialState,
+} from "@/components/forms/ContactAndSocialSection";
+import ImageUploadSections from "@/components/forms/ImageUploadSections";
+import FormPricingTable from "@/components/forms/FormPricingTable";
+import ChangeCategoryModal from "@/components/forms/ChangeCategoryModal";
+import {
+  AdditionalFieldConfig,
+  AdditionalFieldType,
+  MARKETPLACE_CONDITIONS,
+  PRICE_TYPE_OPTIONS,
+} from "@/components/forms/CategoryCatalogs";
+
+const DRAFT_KEY = "ag_india_draft_marketplace_v1";
+
+const MARKETPLACE_TIPS = [
+  {
+    heading: "Accurate Product Title",
+    text: "Include Brand, Model & key specs (e.g. 'Apple MacBook Pro M2 16GB/512GB Space Grey').",
+  },
+  {
+    heading: "Fair INR Pricing",
+    text: "Listings with realistic fixed or negotiable prices in ₹ receive 4× faster buyer calls.",
+  },
+  {
+    heading: "Genuine Product Photos",
+    text: "Upload 3-5 clear daylight pictures showing all sides and original bill/box if available.",
+  },
+  {
+    heading: "No Contact Info in Text",
+    text: "Never write phone numbers, emails or external URLs inside the title or description box.",
+  },
+];
+
+function MarketplaceWizardInner() {
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatSlug = searchParams.get("category");
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+
+  const { user, authReady, isAdmin, city: preferredCity } = useAuth();
+  const {
+    cities,
+    categories,
+    myMarketplaceItems,
+    marketplaceItems,
+    createMarketplaceItem,
+    updateMarketplaceItem,
+  } = useClassifieds();
+  const { showToast } = useToast();
+
+  const availableCities = cities;
+  const liveMarketplaceCategories = useMemo(
+    () => categories.filter((c) => String(c.type || "").toLowerCase() === "marketplace"),
+    [categories]
+  );
+
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [successModal, setSuccessModal] = useState({
+    open: false,
+    title: "",
+    message: "",
+    redirectTo: "/dashboard/marketplace",
+  });
+
+  // Step 1: Product Info (loaded from backend DB — no dummy categories)
+  const [selectedCatId, setSelectedCatId] = useState("");
+  const [subCategory, setSubCategory] = useState("");
+  const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
+  const [condition, setCondition] =
+    useState<MarketplaceListing["condition"]>("Like New");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [priceType, setPriceType] = useState("amount");
+  const [price, setPrice] = useState("");
+  const [additionalValues, setAdditionalValues] = useState<Record<string, string | string[]>>({});
+  const [seo, setSeo] = useState<SeoMetadataState>({ title: "", description: "" });
+
+  // Step 2: Photos
+  const [images, setImages] = useState<string[]>([]);
+
+  // Step 3: Seller Contact
+  const parsedPhone = parseStoredPhone(user?.phone);
+  const [contact, setContact] = useState<ContactAndSocialState>({
+    name: user?.name || "",
+    email: user?.email || "",
+    countryCode: parsedPhone.countryCode || DEFAULT_COUNTRY_CODE,
+    mobile: parsedPhone.number || "",
+    altCountryCode: DEFAULT_COUNTRY_CODE,
+    altMobile: "",
+    address: "",
+    city: preferredCity || availableCities[0]?.name || "",
+    locality: "",
+    hasWebsite: false,
+    websiteLink: "",
+    videoLink: "",
+    facebook: "",
+    instagram: "",
+    linkedin: "",
+    youtube: "",
+  });
+
+  // Step 4: Plan (loaded from backend API — no dummy plans)
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+
+  useEffect(() => {
+    catalogService
+      .getPlans()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setPlans(list);
+          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const activeLiveCategory = useMemo(
+    () =>
+      liveMarketplaceCategories.find(
+        (c) =>
+          String(c.id) === String(selectedCatId) ||
+          c.slug.toLowerCase() === String(selectedCatId).toLowerCase()
+      ) || liveMarketplaceCategories[0],
+    [liveMarketplaceCategories, selectedCatId]
+  );
+
+  useEffect(() => {
+    if (!activeLiveCategory) return;
+    if (!selectedCatId) setSelectedCatId(String(activeLiveCategory.id));
+    let active = true;
+    apiClient
+      .get<any>(`/businesses/category/slug/${activeLiveCategory.slug}/fields-and-features`, {
+        isInsideForm: true,
+      })
+      .then((res) => {
+        if (!active || !res) return;
+        const allowedTypes: AdditionalFieldType[] = ["text", "textarea", "number", "price", "dropdown", "checkbox"];
+        const mapped: AdditionalFieldConfig[] = Array.isArray(res.additionalFields)
+          ? res.additionalFields
+              .filter((f: any) => f && f.fieldLabel)
+              .map((f: any) => {
+                const rawType = String(f.fieldType || "text").toLowerCase();
+                return {
+                  id: String(f.id ?? f.fieldLabel),
+                  label: String(f.fieldLabel),
+                  type: allowedTypes.includes(rawType as AdditionalFieldType) ? (rawType as AdditionalFieldType) : "text",
+                  placeholder: f.placeholder || undefined,
+                  required: Boolean(f.isRequired),
+                  dropdownItems: Array.isArray(f.dropdownItems) ? f.dropdownItems : undefined,
+                  checkboxItems: Array.isArray(f.checkboxItems) ? f.checkboxItems : undefined,
+                };
+              })
+          : [];
+        setDynamicFields(mapped);
+      })
+      .catch(() => {
+        if (active) setDynamicFields([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeLiveCategory?.id, activeLiveCategory?.slug]);
+
+  useEffect(() => {
+    if (initialCatSlug && !editId && liveMarketplaceCategories.length > 0) {
+      const match = liveMarketplaceCategories.find(
+        (c) =>
+          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
+          String(c.id) === String(initialCatSlug)
+      );
+      if (match) setSelectedCatId(String(match.id));
+    }
+  }, [initialCatSlug, editId, liveMarketplaceCategories]);
+
+  useEffect(() => {
+    const populateFromExisting = (existing: MarketplaceListing) => {
+      setEditingRecordId(String(existing.id));
+      setTitle(existing.title || "");
+      setDescription(existing.description || "");
+      setCondition(existing.condition || "Like New");
+      setPrice(existing.price ? String(existing.price) : "");
+      setImages(existing.images || []);
+      setContact((p) => ({
+        ...p,
+        name: existing.contactName || user?.name || "",
+        email: existing.email || user?.email || "",
+        mobile: existing.phone || "",
+        city: existing.city || p.city,
+        locality: existing.locality || "",
+      }));
+    };
+
+    if (editId) {
+      if (!authReady) return;
+      let active = true;
+      marketplaceService
+        .getItemBySlug(editId, true)
+        .then((res) => {
+          if (active && res) populateFromExisting(res);
+        })
+        .catch(() => {
+          if (!active) return;
+          const fallback =
+            myMarketplaceItems.find((m) => String(m.id) === String(editId) || m.slug === editId) ||
+            marketplaceItems.find((m) => String(m.id) === String(editId) || m.slug === editId);
+          if (fallback) populateFromExisting(fallback);
+        });
+      return () => {
+        active = false;
+      };
+    }
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.selectedCatId) setSelectedCatId(d.selectedCatId);
+      if (d.subCategory) setSubCategory(d.subCategory);
+      if (d.condition) setCondition(d.condition);
+      if (d.title) setTitle(d.title);
+      if (d.description) setDescription(d.description);
+      if (d.priceType) setPriceType(d.priceType);
+      if (d.price) setPrice(d.price);
+      if (d.additionalValues) setAdditionalValues(d.additionalValues);
+      if (d.contact) setContact((p) => ({ ...p, ...d.contact }));
+      setDraftRestored(true);
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [editId, authReady]);
+
+  const handleSaveDraft = () => {
+    try {
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          selectedCatId,
+          subCategory,
+          condition,
+          title,
+          description,
+          priceType,
+          price,
+          additionalValues,
+          contact,
+        })
+      );
+      showToast("Marketplace draft saved locally!");
+    } catch {
+      showToast("Unable to save draft", "error");
+    }
+  };
+
+  const handleClearDraft = () => {
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    setTitle("");
+    setDescription("");
+    setPrice("");
+    setAdditionalValues({});
+    setDraftRestored(false);
+    showToast("Marketplace draft discarded.");
+  };
+
+  const requiresNumericPrice = priceType === "amount" || priceType === "negotiable";
+
+  const validateStep = (targetStep: number): boolean => {
+    const nextErrs: Record<string, string> = {};
+
+    if (targetStep === 1) {
+      if (!title.trim() || title.trim().length < 4) {
+        nextErrs.title = "Product title is required (min 4 characters)";
+      }
+      const descLen = description.trim().length;
+      if (descLen < 30) {
+        nextErrs.description = "Description should be at least 30 characters";
+      } else if (descLen > 2000) {
+        nextErrs.description = "Description cannot exceed 2000 characters";
+      } else {
+        const ruleMsg = validateDescriptionContent(description);
+        if (ruleMsg) nextErrs.description = ruleMsg;
+      }
+      if (requiresNumericPrice && (!price || Number(price) <= 0)) {
+        nextErrs.price = "Enter a valid asking price in ₹ INR";
+      }
+      Object.assign(
+        nextErrs,
+        validateAdditionalFields(dynamicFields, additionalValues)
+      );
+    }
+
+    if (targetStep === 2) {
+      if (images.length === 0) {
+        nextErrs.images = "Please upload at least 1 product photo";
+      }
+    }
+
+    if (targetStep === 3) {
+      if (!contact.name.trim()) nextErrs.name = "Seller name is required";
+      if (!isValidEmail(contact.email)) nextErrs.email = "Valid email is required";
+      const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Seller mobile");
+      if (phoneErr) nextErrs.mobile = phoneErr;
+      if (!contact.city.trim()) nextErrs.city = "City is required";
+      if (!contact.address.trim()) nextErrs.address = "Pickup area / address is required";
+    }
+
+    setErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0) {
+      showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
+      scrollToFirstError();
+      return false;
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(step)) return;
+    setStep((s) => Math.min(4, s + 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(1)) {
+      setStep(1);
+      return;
+    }
+    if (!validateStep(2)) {
+      setStep(2);
+      return;
+    }
+    if (!validateStep(3)) {
+      setStep(3);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const specs: Record<string, string> = {
+        "Price Type":
+          PRICE_TYPE_OPTIONS.find((p) => p.value === priceType)?.label || priceType,
+      };
+      dynamicFields.forEach((field) => {
+        const rawVal = additionalValues[field.id];
+        if (Array.isArray(rawVal) && rawVal.length > 0) {
+          specs[field.label] = rawVal.join(", ");
+        } else if (typeof rawVal === "string" && rawVal.trim()) {
+          specs[field.label] = rawVal.trim();
+        }
+      });
+
+      const matchedCity = availableCities.find(
+        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+      );
+      const numericCatId = Number(activeLiveCategory?.id);
+      const matchedSub = activeLiveCategory?.subCategories?.find(
+        (s) => s.name.toLowerCase() === subCategory.toLowerCase()
+      );
+      const numericSubCatId = Number(matchedSub?.id);
+      const numericCityId = Number(matchedCity?.id);
+      const numericPlanId = Number(selectedPlan?.id);
+
+      const mktPayload = {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+        title: title.trim(),
+        category: activeLiveCategory?.name || "",
+        subCategory,
+        condition,
+        price: requiresNumericPrice ? Number(price) : 0,
+        priceAmount: requiresNumericPrice ? Number(price) : 0,
+        priceCurrency: "INR",
+        priceType,
+        isNegotiable: priceType === "negotiable",
+        currency: "INR",
+        description: description.trim(),
+        specs,
+        additionalFields: additionalValues,
+        city: contact.city,
+        locality: contact.locality.trim() || contact.city,
+        address: contact.address.trim(),
+        contactName: contact.name.trim(),
+        contactPersonName: contact.name.trim(),
+        email: contact.email.trim(),
+        countryCode: contact.countryCode,
+        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        images,
+        seo: {
+          title: seo.title.trim() || title.trim(),
+          description: seo.description.trim() || description.trim().slice(0, 160),
+        },
+      };
+
+      const targetEditId = editingRecordId || editId;
+      const saved = targetEditId
+        ? await updateMarketplaceItem(targetEditId, mktPayload)
+        : await createMarketplaceItem(mktPayload);
+
+      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+
+      setSuccessModal({
+        open: true,
+        title: editId ? "Product Ad Updated!" : "Product Ad Published!",
+        message: `"${saved?.title || title.trim()}" is saved and resolves under /marketplace/${saved?.slug || ""}.`,
+        redirectTo: isAdmin ? "/admin/marketplace-listings" : "/dashboard/marketplace",
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save marketplace listing", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const steps: FormStep[] = [
+    { step: 1, title: "Product Info", description: "Specs, Condition & Price", active: step === 1, completed: step > 1 },
+    { step: 2, title: "Product Photos", description: "Upload Up to 10 Photos", active: step === 2, completed: step > 2 },
+    { step: 3, title: "Seller Details", description: "Phone & Pickup Area", active: step === 3, completed: step > 3 },
+    { step: 4, title: "Select Plan", description: "Boost Ad Visibility", active: step === 4, completed: false },
+  ];
+
+  const inputBase =
+    "w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm outline-none bg-white focus:border-[#FF6E04] focus:ring-2 focus:ring-orange-100";
+
+  const canEditSeo = isAdmin || user?.role === "admin" || user?.role === "editor";
+
+  return (
+    <>
+      <WizardShell
+        categoryName="Marketplace Product"
+        subCategoryName={activeLiveCategory?.name || "Marketplace"}
+        fallbackBackHref="/dashboard/marketplace"
+        steps={steps}
+        currentStep={step}
+        totalSteps={4}
+        onStepClick={(s) => setStep(s)}
+        onPrev={() => setStep((s) => Math.max(1, s - 1))}
+        onNext={handleNext}
+        onSubmit={handleSubmit}
+        onSaveDraft={handleSaveDraft}
+        draftRestored={draftRestored}
+        onClearDraft={handleClearDraft}
+        submitting={submitting}
+        submitLabel="Publish Marketplace Ad"
+        rightSidebar={
+          step === 1 ? (
+            <PostingTipsCard title="Marketplace Posting Tips" tips={MARKETPLACE_TIPS} />
+          ) : undefined
+        }
+        successModal={successModal}
+      >
+        {/* STEP 1: PRODUCT DETAILS */}
+        {step === 1 && (
+          <div className="space-y-6">
+            <CategoryBannerHeader
+              icon={activeLiveCategory?.icon}
+              categoryName={activeLiveCategory?.name || "Select Category"}
+              onChangeClick={() => setCatModalOpen(true)}
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {(activeLiveCategory?.subCategories?.length ?? 0) > 0 && (
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                    Sub-Category
+                  </label>
+                  <select
+                    value={subCategory}
+                    onChange={(e) => setSubCategory(e.target.value)}
+                    className={inputBase}
+                  >
+                    <option value="">All / General</option>
+                    {(activeLiveCategory?.subCategories || []).map((sub) => (
+                      <option key={sub.id} value={sub.name}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Item Condition <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={condition}
+                  onChange={(e) =>
+                    setCondition(e.target.value as MarketplaceListing["condition"])
+                  }
+                  className={inputBase}
+                >
+                  {MARKETPLACE_CONDITIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Product / Ad Title <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Sheesham Solid Wood 3-Door Wardrobe with Mirror"
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (errors.title) setErrors((p) => ({ ...p, title: "" }));
+                  }}
+                  className={inputBase}
+                />
+                {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title}</p>}
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Price Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={priceType}
+                  onChange={(e) => setPriceType(e.target.value)}
+                  className={inputBase}
+                >
+                  {PRICE_TYPE_OPTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {requiresNumericPrice && (
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                    Expected Price (₹ INR) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden bg-white focus-within:ring-2 focus-within:ring-orange-100 focus-within:border-[#FF6E04]">
+                    <span className="px-3.5 py-2.5 bg-gray-50 border-r border-gray-200 text-xs font-bold text-gray-700">
+                      ₹ INR
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 18500"
+                      value={price}
+                      onChange={(e) => {
+                        setPrice(e.target.value);
+                        if (errors.price) setErrors((p) => ({ ...p, price: "" }));
+                      }}
+                      className="flex-1 px-3 py-2.5 text-sm outline-none"
+                    />
+                  </div>
+                  {errors.price && <p className="text-xs text-red-500 mt-1">{errors.price}</p>}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-sm font-semibold text-gray-700">
+                  Product Description <span className="text-red-500">*</span>
+                </label>
+                <span className="text-[11px] text-gray-400">
+                  {description.length}/2000 chars (min 30, max 2000 — no phones/emails/links)
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                maxLength={2000}
+                placeholder="Describe purchase age, condition, included accessories, warranty & reason for selling..."
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (errors.description) setErrors((p) => ({ ...p, description: "" }));
+                }}
+                className={`${inputBase} resize-y`}
+              />
+              {errors.description && (
+                <p className="text-xs text-red-500 mt-1">{errors.description}</p>
+              )}
+            </div>
+
+            <AdditionalInfoSection
+              additionalFields={dynamicFields}
+              values={additionalValues}
+              setValues={setAdditionalValues}
+              errors={errors}
+            />
+
+            {canEditSeo && (
+              <SearchEngineSection
+                seo={seo}
+                setSeo={setSeo}
+                listingTitle={title}
+                listingDescription={description}
+                listingAddress={contact.city}
+              />
+            )}
+          </div>
+        )}
+
+        {/* STEP 2: PRODUCT PHOTOS */}
+        {step === 2 && (
+          <div className="space-y-2">
+            <ImageUploadSections
+              showLogo={false}
+              images={images}
+              onImagesChange={(next) => {
+                setImages(next);
+                if (next.length > 0 && errors.images) setErrors((p) => ({ ...p, images: "" }));
+              }}
+              maxImages={10}
+              galleryLabel="Product Photos *"
+              galleryHelperText="Add clear photos from front, side & close-up angles (max 10 images)."
+            />
+            {errors.images && (
+              <p data-error="true" className="text-xs font-medium text-red-500">
+                {errors.images}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* STEP 3: SELLER CONTACT */}
+        {step === 3 && (
+          <ContactAndSocialSection
+            value={contact}
+            onChange={(key, val) => {
+              setContact((p) => ({ ...p, [key]: val }));
+              if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
+            }}
+            cities={availableCities}
+            errors={errors}
+            showAddress
+            showAlternatePhone
+            showSocialAndWebsite={false}
+            heading="Seller Contact & Pickup Address"
+          />
+        )}
+
+        {/* STEP 4: PLANS */}
+        {step === 4 && (
+          <FormPricingTable
+            plans={plans}
+            selectedPlanId={selectedPlan?.id || ""}
+            onSelectPlan={setSelectedPlan}
+            planType="marketplace"
+          />
+        )}
+      </WizardShell>
+
+      <ChangeCategoryModal
+        isOpen={catModalOpen}
+        onClose={() => setCatModalOpen(false)}
+        currentCategoryId={activeLiveCategory ? String(activeLiveCategory.id) : ""}
+        categories={liveMarketplaceCategories.map((c) => ({
+          id: String(c.id),
+          name: c.name,
+          slug: c.slug,
+          icon: c.icon,
+          image: c.image,
+        }))}
+        onSelectCategory={(cat) => {
+          setSelectedCatId(cat.id);
+          const matched = liveMarketplaceCategories.find((x) => String(x.id) === String(cat.id));
+          setSubCategory(matched?.subCategories?.[0]?.name || "");
+          setAdditionalValues({});
+        }}
+      />
+    </>
+  );
+}
+
+export default function MarketplaceListingWizardPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Marketplace Wizard...</div>}>
+      <MarketplaceWizardInner />
+    </Suspense>
+  );
+}

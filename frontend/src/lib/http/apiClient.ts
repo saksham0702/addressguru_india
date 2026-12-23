@@ -1,0 +1,135 @@
+import { ENV } from "@/config/env";
+
+export interface ApiError {
+  status: number;
+  message: string;
+  details?: unknown;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+}
+
+type RequestOptions = Omit<RequestInit, "body"> & {
+  params?: Record<string, string | number | boolean | undefined | null>;
+  body?: unknown;
+  token?: string;
+};
+
+/**
+ * Unified HTTP Client for connecting to AddressGuru India API (`ENV.API_URL`).
+ * Automatically attaches Bearer token, serializes query strings, handles FormData
+ * vs JSON payloads, and normalizes API errors.
+ */
+class HttpClient {
+  private getAuthToken(explicitToken?: string): string | null {
+    if (explicitToken) return explicitToken;
+    if (typeof window !== "undefined") {
+      const impToken = sessionStorage.getItem("impersonationToken");
+      const impExpires = Number(sessionStorage.getItem("impersonationExpiresAt") || 0);
+      if (impToken && (!impExpires || impExpires > Date.now())) {
+        return impToken;
+      }
+      return (
+        localStorage.getItem("ag_token") ||
+        localStorage.getItem("authToken") ||
+        localStorage.getItem("token")
+      );
+    }
+    return null;
+  }
+
+  private buildUrl(
+    endpoint: string,
+    params?: Record<string, string | number | boolean | undefined | null>
+  ): string {
+    const base = ENV.API_URL.replace(/\/+$/, "");
+    const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    const url = new URL(`${base}${cleanEndpoint}`);
+
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== "") {
+          url.searchParams.set(key, String(value));
+        }
+      });
+    }
+    return url.toString();
+  }
+
+  async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+    const { params, body, token, headers: customHeaders, ...rest } = options;
+    const url = this.buildUrl(endpoint, params);
+    const authToken = this.getAuthToken(token);
+
+    const headers = new Headers(customHeaders);
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+
+    if (!isFormData && body !== undefined && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (authToken && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${authToken}`);
+    }
+
+    const response = await fetch(url, {
+      ...rest,
+      headers,
+      body: isFormData ? (body as BodyInit) : body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: "include",
+    });
+
+    const contentType = response.headers.get("content-type") || "";
+    const payload = contentType.includes("application/json")
+      ? await response.json().catch(() => null)
+      : await response.text().catch(() => null);
+
+    if (!response.ok) {
+      const error: ApiError = {
+        status: response.status,
+        message:
+          (payload && typeof payload === "object" && "message" in payload
+            ? String((payload as { message?: unknown }).message)
+            : null) || `Request failed with status ${response.status}`,
+        details: payload,
+      };
+      throw error;
+    }
+
+    if (
+      payload &&
+      typeof payload === "object" &&
+      "success" in payload &&
+      (payload as { success?: unknown }).success === true &&
+      "data" in payload
+    ) {
+      return (payload as { data: T }).data;
+    }
+
+    return payload as T;
+  }
+
+  get<T>(endpoint: string, params?: RequestOptions["params"], options?: Omit<RequestOptions, "params">) {
+    return this.request<T>(endpoint, { ...options, params, method: "GET" });
+  }
+
+  post<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, "body">) {
+    return this.request<T>(endpoint, { ...options, body, method: "POST" });
+  }
+
+  put<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, "body">) {
+    return this.request<T>(endpoint, { ...options, body, method: "PUT" });
+  }
+
+  patch<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, "body">) {
+    return this.request<T>(endpoint, { ...options, body, method: "PATCH" });
+  }
+
+  delete<T>(endpoint: string, options?: RequestOptions) {
+    return this.request<T>(endpoint, { ...options, method: "DELETE" });
+  }
+}
+
+export const apiClient = new HttpClient();

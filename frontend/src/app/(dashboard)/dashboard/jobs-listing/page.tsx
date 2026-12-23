@@ -1,0 +1,1037 @@
+"use client";
+
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useAuth } from "@/providers/AuthProvider";
+import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useToast } from "@/providers/ToastProvider";
+import { catalogService } from "@/services/catalog.service";
+import { jobService, JobMetaOption } from "@/services/job.service";
+import { JobListing, Plan } from "@/types";
+import {
+  DEFAULT_COUNTRY_CODE,
+  cleanAndFormatPhone,
+  parseStoredPhone,
+  validatePhoneDigits,
+} from "@/utils/phone";
+import { isValidEmail, validateDescriptionContent } from "@/utils/validation";
+import { FormStep } from "@/components/forms/FormSteps";
+import { DynamicStringListField, WizardShell, scrollToFirstError } from "@/components/forms/WizardShell";
+import ContactAndSocialSection, {
+  ContactAndSocialState,
+} from "@/components/forms/ContactAndSocialSection";
+import ImageUploadSections from "@/components/forms/ImageUploadSections";
+import FormPricingTable from "@/components/forms/FormPricingTable";
+import {
+  JOB_BENEFIT_OPTIONS,
+  JOB_EDUCATION_OPTIONS,
+  JOB_EXPERIENCE_OPTIONS,
+  JOB_GENDER_OPTIONS,
+  JOB_LANGUAGE_OPTIONS,
+  JOB_SALARY_OPTIONS,
+  JOB_SECTOR_OPTIONS,
+  JOB_TYPE_OPTIONS,
+  JOB_WORK_MODE_OPTIONS,
+} from "@/components/forms/CategoryCatalogs";
+
+const DRAFT_KEY = "ag_india_draft_job_v1";
+
+function JobsWizardInner() {
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatSlug = searchParams.get("category");
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+
+  const { user, authReady, isAdmin, city: preferredCity } = useAuth();
+  const { cities, categories, jobs, myJobs, createJob, updateJob } = useClassifieds();
+  const { showToast } = useToast();
+
+  const availableCities = cities;
+  const liveJobCategories = useMemo(
+    () => categories.filter((c) => String(c.type || "").toLowerCase() === "job"),
+    [categories]
+  );
+
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [successModal, setSuccessModal] = useState({
+    open: false,
+    title: "",
+    message: "",
+    redirectTo: "/dashboard/jobs",
+  });
+
+  // Step 1: Job Information (categories from DB — no dummy lists)
+  const [title, setTitle] = useState("");
+  const [jobCategory, setJobCategory] = useState("");
+  const [jobSubCategory, setJobSubCategory] = useState("");
+  const [sector, setSector] = useState(JOB_SECTOR_OPTIONS[0].value);
+  const [jobType, setJobType] = useState<string>("full-time");
+  const [salaryPeriod, setSalaryPeriod] = useState("monthly");
+  const [jobTypesMeta, setJobTypesMeta] = useState<JobMetaOption[]>([]);
+  const [jobPeriodsMeta, setJobPeriodsMeta] = useState<JobMetaOption[]>([]);
+  const [workMode, setWorkMode] = useState<NonNullable<JobListing["workMode"]>>("On-site");
+  const [experience, setExperience] = useState(JOB_EXPERIENCE_OPTIONS[1].value);
+  const [salaryBracket, setSalaryBracket] = useState("");
+  const [salaryMin, setSalaryMin] = useState("");
+  const [salaryMax, setSalaryMax] = useState("");
+  const [openings, setOpenings] = useState("");
+  const [education, setEducation] = useState(JOB_EDUCATION_OPTIONS[1].value);
+  const [ageLimit, setAgeLimit] = useState("");
+  const [genderPreference, setGenderPreference] = useState(JOB_GENDER_OPTIONS[0].value);
+  const [description, setDescription] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
+  const [responsibilities, setResponsibilities] = useState<string[]>([]);
+  const [requirements, setRequirements] = useState<string[]>([]);
+  const [benefits, setBenefits] = useState<string[]>([]);
+  const [languages, setLanguages] = useState<string[]>([]);
+
+  // Step 2: Company Information
+  const parsedPhone = parseStoredPhone(user?.phone);
+  const [usePreviousCompany, setUsePreviousCompany] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+  const [companyLogo, setCompanyLogo] = useState("");
+  const [companyDescription, setCompanyDescription] = useState("");
+  const [contact, setContact] = useState<ContactAndSocialState>({
+    name: user?.name || "",
+    email: user?.email || "",
+    countryCode: parsedPhone.countryCode || DEFAULT_COUNTRY_CODE,
+    mobile: parsedPhone.number || "",
+    altCountryCode: DEFAULT_COUNTRY_CODE,
+    altMobile: "",
+    address: "",
+    city: preferredCity || availableCities[0]?.name || "",
+    locality: "",
+    hasWebsite: false,
+    websiteLink: "",
+    videoLink: "",
+    facebook: "",
+    instagram: "",
+    linkedin: "",
+    youtube: "",
+  });
+
+  // Step 3: Pricing Plan (loaded from backend API — no dummy plans)
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+
+  useEffect(() => {
+    jobService
+      .getJobMeta()
+      .then((meta) => {
+        if (meta.jobTypes.length > 0) setJobTypesMeta(meta.jobTypes);
+        if (meta.jobPeriods.length > 0) setJobPeriodsMeta(meta.jobPeriods);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    catalogService
+      .getPlans()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setPlans(list);
+          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const activeLiveJobCat = useMemo(
+    () =>
+      liveJobCategories.find(
+        (c) =>
+          String(c.id) === String(jobCategory) ||
+          c.slug.toLowerCase() === jobCategory.toLowerCase() ||
+          c.name.toLowerCase() === jobCategory.toLowerCase()
+      ) || liveJobCategories[0],
+    [liveJobCategories, jobCategory]
+  );
+
+  const subCatOptions = useMemo(
+    () => (activeLiveJobCat?.subCategories || []).map((s) => ({ value: s.name, label: s.name })),
+    [activeLiveJobCat]
+  );
+
+  useEffect(() => {
+    if (!jobCategory && liveJobCategories.length > 0) {
+      setJobCategory(liveJobCategories[0].name);
+    }
+  }, [jobCategory, liveJobCategories]);
+
+  // Restore saved draft on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.title) setTitle(d.title);
+      if (d.jobCategory) setJobCategory(d.jobCategory);
+      if (d.jobSubCategory) setJobSubCategory(d.jobSubCategory);
+      if (d.sector) setSector(d.sector);
+      if (d.jobType) setJobType(d.jobType);
+      if (d.workMode) setWorkMode(d.workMode);
+      if (d.experience) setExperience(d.experience);
+      if (d.salaryMin) setSalaryMin(d.salaryMin);
+      if (d.salaryMax) setSalaryMax(d.salaryMax);
+      if (d.openings) setOpenings(d.openings);
+      if (d.education) setEducation(d.education);
+      if (d.description) setDescription(d.description);
+      if (Array.isArray(d.skills)) setSkills(d.skills);
+      if (Array.isArray(d.responsibilities)) setResponsibilities(d.responsibilities);
+      if (Array.isArray(d.requirements)) setRequirements(d.requirements);
+      if (d.companyName) setCompanyName(d.companyName);
+      if (d.companyDescription) setCompanyDescription(d.companyDescription);
+      if (d.contact) setContact((p) => ({ ...p, ...d.contact }));
+      setDraftRestored(true);
+    } catch {
+      // ignore corrupted draft
+    }
+  }, []);
+
+  const handleTogglePreviousCompany = (checked: boolean) => {
+    setUsePreviousCompany(checked);
+    if (!checked) return;
+    const prevJob = myJobs[0] || jobs[0];
+    const parsedPrev = parseStoredPhone(prevJob?.phone || user?.phone);
+    setCompanyName(prevJob?.companyName || `${user?.name || "Enterprise"} Pvt. Ltd.`);
+    setCompanyLogo(prevJob?.companyLogo || "/assets/Job/adxventure.png");
+    setCompanyDescription(
+      prevJob?.companyDescription ||
+        "Fast-growing Indian employer hiring across product, operations & sales."
+    );
+    setContact((prev) => ({
+      ...prev,
+      name: user?.name || prev.name,
+      email: prevJob?.email || user?.email || prev.email,
+      countryCode: prevJob?.countryCode || parsedPrev.countryCode,
+      mobile: prevJob?.phone || parsedPrev.number || prev.mobile,
+      city: prevJob?.city || user?.city || prev.city,
+      locality: prevJob?.locality || prev.locality,
+    }));
+    showToast("Auto-filled company details from your employer profile!");
+  };
+
+  useEffect(() => {
+    if (initialCatSlug && !editId && liveJobCategories.length > 0) {
+      const match = liveJobCategories.find(
+        (c) =>
+          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
+          c.name.toLowerCase() === initialCatSlug.toLowerCase() ||
+          String(c.id) === initialCatSlug
+      );
+      if (match) setJobCategory(match.name);
+    }
+  }, [initialCatSlug, editId, liveJobCategories]);
+
+  useEffect(() => {
+    if (!editId || !authReady) return;
+    let active = true;
+    const populateFromExisting = (existing: JobListing) => {
+      setEditingRecordId(String(existing.id));
+      setTitle(existing.title || "");
+      setCompanyName(existing.companyName || "");
+      setCompanyLogo(existing.companyLogo || "");
+      setCompanyDescription(existing.companyDescription || "");
+      setDescription(existing.description || "");
+      setSkills(existing.skills || []);
+      setResponsibilities(existing.responsibilities || []);
+      setRequirements(existing.requirements || []);
+      setJobType(existing.jobType || "full-time");
+      if ((existing as any).salaryPeriod) setSalaryPeriod(String((existing as any).salaryPeriod).toLowerCase());
+      if (existing.workMode) setWorkMode(existing.workMode);
+      if (existing.salaryMin) setSalaryMin(String(existing.salaryMin));
+      if (existing.salaryMax) setSalaryMax(String(existing.salaryMax));
+      if (existing.openings) setOpenings(String(existing.openings));
+      setContact((p) => ({
+        ...p,
+        email: existing.email || user?.email || "",
+        mobile: existing.phone || "",
+        city: existing.city || p.city,
+        locality: existing.locality || "",
+      }));
+    };
+
+    jobService
+      .getJobBySlug(editId, true)
+      .then((res) => {
+        if (active && res) populateFromExisting(res);
+      })
+      .catch(() => {
+        if (!active) return;
+        const fallback =
+          myJobs.find((j) => String(j.id) === String(editId) || j.slug === editId) ||
+          jobs.find((j) => String(j.id) === String(editId) || j.slug === editId);
+        if (fallback) populateFromExisting(fallback);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editId, authReady]);
+
+  const handleSaveDraft = () => {
+    try {
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          title,
+          jobCategory,
+          jobSubCategory,
+          sector,
+          jobType: jobType as JobListing["jobType"],
+          workMode,
+          experience,
+          salaryMin,
+          salaryMax,
+          openings,
+          education,
+          description,
+          skills,
+          responsibilities,
+          requirements,
+          companyName,
+          companyDescription,
+          contact,
+        })
+      );
+      showToast("Job posting draft saved!");
+    } catch {
+      showToast("Unable to save draft", "error");
+    }
+  };
+
+  const handleClearDraft = () => {
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    setTitle("");
+    setDescription("");
+    setSkills([]);
+    setResponsibilities([]);
+    setRequirements([]);
+    setDraftRestored(false);
+    showToast("Job draft discarded.");
+  };
+
+  const validateStep = (targetStep: number): boolean => {
+    const nextErrs: Record<string, string> = {};
+
+    if (targetStep === 1) {
+      if (!title.trim() || title.trim().length < 3) {
+        nextErrs.title = "Job title / role is required (min 3 chars)";
+      }
+      const descLen = description.trim().length;
+      if (descLen < 30) {
+        nextErrs.description = "Write a detailed job overview (min 30 characters)";
+      } else if (descLen > 2000) {
+        nextErrs.description = "Job description cannot exceed 2000 characters";
+      } else {
+        const ruleMsg = validateDescriptionContent(description);
+        if (ruleMsg) nextErrs.description = ruleMsg;
+      }
+      if (skills.length === 0) {
+        nextErrs.skills = "Add at least 1 required skill";
+      }
+      if (responsibilities.length === 0) {
+        nextErrs.responsibilities = "Add at least 1 key responsibility";
+      }
+      if (requirements.length === 0) {
+        nextErrs.requirements = "Add at least 1 requirement / eligibility criteria";
+      }
+    }
+
+    if (targetStep === 2) {
+      if (!companyName.trim()) nextErrs.companyName = "Company / Employer name is required";
+      if (!companyLogo.trim()) nextErrs.companyLogo = "Please upload company brand logo";
+      if (!companyDescription.trim() || companyDescription.trim().length < 20) {
+        nextErrs.companyDescription = "About Company is required (min 20 characters)";
+      }
+      if (!contact.name.trim()) nextErrs.name = "Recruiter full name is required";
+      if (!isValidEmail(contact.email)) nextErrs.email = "Enter a valid recruiter email";
+      const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Recruiter mobile");
+      if (phoneErr) nextErrs.mobile = phoneErr;
+      if (!contact.city.trim()) nextErrs.city = "Hiring city is required";
+    }
+
+    setErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0) {
+      showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
+      scrollToFirstError();
+      return false;
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(step)) return;
+    setStep((s) => Math.min(3, s + 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmit = async () => {
+    if (!validateStep(1)) {
+      setStep(1);
+      return;
+    }
+    if (!validateStep(2)) {
+      setStep(2);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const matchedCity = availableCities.find(
+        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+      );
+      const numericCatId = Number(activeLiveJobCat?.id);
+      const matchedSub = activeLiveJobCat?.subCategories?.find(
+        (s) => s.name.toLowerCase() === jobSubCategory.toLowerCase()
+      );
+      const numericSubCatId = Number(matchedSub?.id);
+      const numericCityId = Number(matchedCity?.id);
+      const fullDescription = [
+        description.trim(),
+        benefits.length ? `Benefits: ${benefits.join(", ")}.` : "",
+        languages.length ? `Languages: ${languages.join(", ")}.` : "",
+        genderPreference !== "Any Gender" ? `Gender Preference: ${genderPreference}.` : "",
+        ageLimit ? `Age Limit: ${ageLimit}.` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const jobPayload = {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : { categoryId: 1 }),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        title: title.trim(),
+        companyName: companyName.trim(),
+        companyLogo: companyLogo || "/assets/Job/adxventure.png",
+        companyDescription: companyDescription.trim() || undefined,
+        companyWebsite: contact.websiteLink.trim() || undefined,
+        city: contact.city,
+        locality: contact.locality.trim() || undefined,
+        area: contact.locality.trim() || contact.city,
+        address: contact.address.trim() || contact.city,
+        isRemote: workMode === "Remote",
+        jobType: jobType as JobListing["jobType"],
+        workMode,
+        sector: `${sector} (${jobCategory}${jobSubCategory ? ` - ${jobSubCategory}` : ""})`,
+        experienceLevel: experience,
+        noOfExperience: experience,
+        salaryMin: salaryMin ? Number(salaryMin) : undefined,
+        salaryMax: salaryMax ? Number(salaryMax) : undefined,
+        salaryFrom: salaryMin ? Number(salaryMin) : null,
+        salaryTo: salaryMax ? Number(salaryMax) : null,
+        salaryCurrency: "INR",
+        salaryPeriod,
+        currency: "INR",
+        experience,
+        education,
+        openings: Number(openings) || 1,
+        totalPositions: Number(openings) || 1,
+        description: fullDescription,
+        skills,
+        responsibilities,
+        requirements,
+        benefits,
+        countryCode: contact.countryCode,
+        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        email: contact.email.trim(),
+        plan: selectedPlan || undefined,
+        seo: {
+          title: `${title.trim()} at ${companyName.trim()}`,
+          description: description.trim().slice(0, 160),
+        },
+      };
+
+      const targetEditId = editingRecordId || editId;
+      const saved = targetEditId
+        ? await updateJob(targetEditId, jobPayload)
+        : await createJob(jobPayload);
+      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+
+      setSuccessModal({
+        open: true,
+        title: editId ? "Job Vacancy Updated!" : "Job Vacancy Posted!",
+        message: `"${saved?.title || title.trim()}" at ${saved?.companyName || companyName.trim()} is saved under /jobs/${saved?.slug || ""}.`,
+        redirectTo: isAdmin ? "/admin/jobs-listings" : "/dashboard/jobs",
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save job posting", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const steps: FormStep[] = [
+    { step: 1, title: "Job Info", description: "Role, Salary & Skills", active: step === 1, completed: step > 1 },
+    { step: 2, title: "Company Info", description: "Employer, Logo & HR", active: step === 2, completed: step > 2 },
+    { step: 3, title: "Select Plan", description: "Choose Job Package", active: step === 3, completed: false },
+  ];
+
+  const inputBase =
+    "w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm outline-none bg-white focus:border-[#FF6E04] focus:ring-2 focus:ring-orange-100";
+
+  return (
+    <WizardShell
+      categoryName="Job Vacancy"
+      subCategoryName={jobSubCategory || jobCategory}
+      fallbackBackHref="/dashboard/jobs"
+      steps={steps}
+      currentStep={step}
+      totalSteps={3}
+      onStepClick={(s) => setStep(s)}
+      onPrev={() => setStep((s) => Math.max(1, s - 1))}
+      onNext={handleNext}
+      onSubmit={handleSubmit}
+      onSaveDraft={handleSaveDraft}
+      draftRestored={draftRestored}
+      onClearDraft={handleClearDraft}
+      onSuccessClose={() => setSuccessModal((p) => ({ ...p, open: false }))}
+      submitting={submitting}
+      submitLabel="Publish Job Opening"
+      successModal={successModal}
+    >
+      {/* STEP 1: JOB INFORMATION */}
+      {step === 1 && (
+        <div className="space-y-6">
+          <div className="border-b border-gray-100 pb-3">
+            <h2 className="text-lg font-bold text-gray-800">Role Details & Compensation</h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Specify exact Indian compensation, work mode & required candidate profile.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="md:col-span-2">
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Job Title / Role <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Senior React & Next.js Developer / B2B Sales Manager"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (errors.title) setErrors((p) => ({ ...p, title: "" }));
+                }}
+                className={inputBase}
+              />
+              {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title}</p>}
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Job Category <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={jobCategory}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setJobCategory(val);
+                  const found = liveJobCategories.find((c) => c.name === val);
+                  setJobSubCategory(found?.subCategories?.[0]?.name || "");
+                }}
+                className={inputBase}
+              >
+                {liveJobCategories.length === 0 ? (
+                  <option value="">No job categories available</option>
+                ) : (
+                  liveJobCategories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            {subCatOptions.length > 0 && (
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                  Specialization / Sub-Category
+                </label>
+                <select
+                  value={jobSubCategory}
+                  onChange={(e) => setJobSubCategory(e.target.value)}
+                  className={inputBase}
+                >
+                  {subCatOptions.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Industry Sector
+              </label>
+              <select
+                value={sector}
+                onChange={(e) => setSector(e.target.value)}
+                className={inputBase}
+              >
+                {JOB_SECTOR_OPTIONS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Employment Type
+              </label>
+              <select
+                value={jobType}
+                onChange={(e) => setJobType(e.target.value as JobListing["jobType"])}
+                className={inputBase}
+              >
+                {jobTypesMeta.length > 0
+                  ? jobTypesMeta.map((t) => (
+                      <option key={t.id} value={t.slug}>
+                        {t.name}
+                      </option>
+                    ))
+                  : JOB_TYPE_OPTIONS.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Work Mode
+              </label>
+              <select
+                value={workMode}
+                onChange={(e) =>
+                  setWorkMode(e.target.value as NonNullable<JobListing["workMode"]>)
+                }
+                className={inputBase}
+              >
+                {JOB_WORK_MODE_OPTIONS.map((w) => (
+                  <option key={w.value} value={w.value}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+                Experience Level
+              </label>
+              <select
+                value={experience}
+                onChange={(e) => setExperience(e.target.value)}
+                className={inputBase}
+              >
+                {JOB_EXPERIENCE_OPTIONS.map((x) => (
+                  <option key={x.value} value={x.value}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Salary & Openings */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                Monthly Salary Bracket (₹ INR)
+              </label>
+              <select
+                value={salaryBracket}
+                onChange={(e) => {
+                  const chosen = JOB_SALARY_OPTIONS.find((s) => s.value === e.target.value);
+                  setSalaryBracket(e.target.value);
+                  if (chosen) {
+                    setSalaryMin(String(chosen.min));
+                    setSalaryMax(String(chosen.max));
+                  }
+                }}
+                className={inputBase}
+              >
+                {JOB_SALARY_OPTIONS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                Min Salary (₹/mo)
+              </label>
+              <input
+                type="number"
+                value={salaryMin}
+                onChange={(e) => setSalaryMin(e.target.value)}
+                className={inputBase}
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                Max Salary (₹)
+              </label>
+              <input
+                type="number"
+                value={salaryMax}
+                onChange={(e) => setSalaryMax(e.target.value)}
+                className={inputBase}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                Salary Period
+              </label>
+              <select
+                value={salaryPeriod}
+                onChange={(e) => setSalaryPeriod(e.target.value)}
+                className={inputBase}
+              >
+                {jobPeriodsMeta.length > 0
+                  ? jobPeriodsMeta.map((p) => (
+                      <option key={p.id} value={p.slug}>
+                        {p.name}
+                      </option>
+                    ))
+                  : [
+                      { slug: "hourly", name: "Hourly" },
+                      { slug: "weekly", name: "Weekly" },
+                      { slug: "monthly", name: "Monthly" },
+                      { slug: "yearly", name: "Yearly" },
+                    ].map((p) => (
+                      <option key={p.slug} value={p.slug}>
+                        {p.name}
+                      </option>
+                    ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                No. of Openings
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={openings}
+                onChange={(e) => setOpenings(e.target.value)}
+                className={inputBase}
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                Education Qualification
+              </label>
+              <select
+                value={education}
+                onChange={(e) => setEducation(e.target.value)}
+                className={inputBase}
+              >
+                {JOB_EDUCATION_OPTIONS.map((ed) => (
+                  <option key={ed.value} value={ed.value}>
+                    {ed.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                Gender Preference
+              </label>
+              <select
+                value={genderPreference}
+                onChange={(e) => setGenderPreference(e.target.value)}
+                className={inputBase}
+              >
+                {JOB_GENDER_OPTIONS.map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-gray-700 block mb-1.5">
+                Age Limit (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. 21 - 35 Years"
+                value={ageLimit}
+                onChange={(e) => setAgeLimit(e.target.value)}
+                className={inputBase}
+              />
+            </div>
+          </div>
+
+          {/* Job Description */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-sm font-semibold text-gray-700">
+                Job Description & Overview <span className="text-red-500">*</span>
+              </label>
+              <span className="text-[11px] text-gray-400">
+                {description.length}/2000 chars (min 30, max 2000 — no phones/URLs)
+              </span>
+            </div>
+            <textarea
+              rows={4}
+              maxLength={2000}
+              placeholder="Outline team context, daily workflow, shift timings, and growth opportunities..."
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (errors.description) setErrors((p) => ({ ...p, description: "" }));
+              }}
+              className={`${inputBase} resize-y`}
+            />
+            {errors.description && (
+              <p className="text-xs text-red-500 mt-1">{errors.description}</p>
+            )}
+          </div>
+
+          {/* Dynamic Skills, Responsibilities & Requirements */}
+          <div className="pt-4 border-t border-gray-100 space-y-5">
+            <DynamicStringListField
+              label="Key Skills Required"
+              required
+              items={skills}
+              onChange={(next) => {
+                setSkills(next);
+                if (errors.skills) setErrors((p) => ({ ...p, skills: "" }));
+              }}
+              suggestions={["Communication", "React / Next.js", "Tally / GST", "Excel", "B2B Sales", "Team Handling"]}
+              placeholder="Add skill (e.g. TypeScript)..."
+              error={errors.skills}
+            />
+
+            <DynamicStringListField
+              label="Key Responsibilities"
+              required
+              items={responsibilities}
+              onChange={(next) => {
+                setResponsibilities(next);
+                if (errors.responsibilities) setErrors((p) => ({ ...p, responsibilities: "" }));
+              }}
+              placeholder="e.g. Lead client onboarding calls & weekly reporting..."
+              error={errors.responsibilities}
+              asBulletRows
+            />
+
+            <DynamicStringListField
+              label="Candidate Requirements / Eligibility"
+              required
+              items={requirements}
+              onChange={(next) => {
+                setRequirements(next);
+                if (errors.requirements) setErrors((p) => ({ ...p, requirements: "" }));
+              }}
+              placeholder="e.g. Minimum 2 years hands-on SaaS sales experience..."
+              error={errors.requirements}
+              asBulletRows
+            />
+
+            {/* Benefits & Languages */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-2">
+                  Perks &amp; Employee Benefits
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {JOB_BENEFIT_OPTIONS.map((b) => {
+                    const active = benefits.includes(b);
+                    return (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() =>
+                          setBenefits((p) =>
+                            p.includes(b) ? p.filter((x) => x !== b) : [...p, b]
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          active
+                            ? "bg-orange-50 border-[#FF6E04] text-[#FF6E04]"
+                            : "bg-white border-gray-300 text-gray-700"
+                        }`}
+                      >
+                        {active ? "✓ " : "+ "}
+                        {b}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-semibold text-gray-700 block mb-2">
+                  Languages Spoken
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {JOB_LANGUAGE_OPTIONS.map((lang) => {
+                    const active = languages.includes(lang);
+                    return (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() =>
+                          setLanguages((p) =>
+                            p.includes(lang) ? p.filter((x) => x !== lang) : [...p, lang]
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          active
+                            ? "bg-orange-50 border-[#FF6E04] text-[#FF6E04]"
+                            : "bg-white border-gray-300 text-gray-700"
+                        }`}
+                      >
+                        {active ? "✓ " : "+ "}
+                        {lang}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: COMPANY & HR INFORMATION */}
+      {step === 2 && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-orange-50 border border-orange-200 rounded-xl px-4 py-3">
+            <div>
+              <p className="text-sm font-bold text-gray-900">Employer Details Auto-Fill</p>
+              <p className="text-xs text-gray-600">
+                Save time by pre-populating your company name, logo &amp; HR contact.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#FF6E04] cursor-pointer bg-white px-3.5 py-2 rounded-lg border border-orange-300 shadow-2xs">
+              <input
+                type="checkbox"
+                checked={usePreviousCompany}
+                onChange={(e) => handleTogglePreviousCompany(e.target.checked)}
+                className="w-4 h-4 accent-[#FF6E04]"
+              />
+              <span>Use my previous company details</span>
+            </label>
+          </div>
+
+          <div>
+            <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+              Hiring Company / Organization Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. AdxVenture India Digital Solutions"
+              value={companyName}
+              onChange={(e) => {
+                setCompanyName(e.target.value);
+                if (errors.companyName) setErrors((p) => ({ ...p, companyName: "" }));
+              }}
+              className={inputBase}
+            />
+            {errors.companyName && (
+              <p className="text-xs text-red-500 mt-1">{errors.companyName}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <ImageUploadSections
+              showLogo
+              showGallery={false}
+              logo={companyLogo}
+              onLogoChange={(url) => {
+                setCompanyLogo(url);
+                if (url && errors.companyLogo) setErrors((p) => ({ ...p, companyLogo: "" }));
+              }}
+              images={[]}
+              onImagesChange={() => undefined}
+              logoLabel="Company Brand Logo *"
+            />
+            {errors.companyLogo && (
+              <p data-error="true" className="text-xs text-red-500">
+                {errors.companyLogo}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+              About Company <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              rows={3}
+              maxLength={1500}
+              placeholder="Brief company overview, culture, and core domain..."
+              value={companyDescription}
+              onChange={(e) => {
+                setCompanyDescription(e.target.value);
+                if (errors.companyDescription) setErrors((p) => ({ ...p, companyDescription: "" }));
+              }}
+              className={`${inputBase} resize-y`}
+            />
+            {errors.companyDescription && (
+              <p data-error="true" className="text-xs text-red-500 mt-1">
+                {errors.companyDescription}
+              </p>
+            )}
+          </div>
+
+          <ContactAndSocialSection
+            value={contact}
+            onChange={(key, val) => {
+              setContact((p) => ({ ...p, [key]: val }));
+              if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
+            }}
+            cities={availableCities}
+            errors={errors}
+            showAddress={false}
+            showAlternatePhone={false}
+            showSocialAndWebsite
+            heading="HR Recruiter Contact & Interview City"
+          />
+        </div>
+      )}
+
+      {/* STEP 3: JOB PLAN SELECTION */}
+      {step === 3 && (
+        <FormPricingTable
+          plans={plans}
+          selectedPlanId={selectedPlan?.id || ""}
+          onSelectPlan={setSelectedPlan}
+          planType="job"
+        />
+      )}
+    </WizardShell>
+  );
+}
+
+export default function JobsListingWizardPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Job Wizard...</div>}>
+      <JobsWizardInner />
+    </Suspense>
+  );
+}

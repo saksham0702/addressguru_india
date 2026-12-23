@@ -1,0 +1,70 @@
+services:
+  backend:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: addressguru_india_api
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
+    env_file:
+      - ./api/.env
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+    volumes:
+      - india-uploads:/app/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - sh
+      - -c
+      - |
+        case "$$DATABASE_URL" in
+          *@localhost:*|*@127.0.0.1:*)
+            echo "[docker] DATABASE_URL uses localhost; switching host to host.docker.internal"
+            DATABASE_URL="$$(printf '%s' "$$DATABASE_URL" | sed -E 's/@(localhost|127\.0\.0\.1):/@host.docker.internal:/')"
+            export DATABASE_URL
+            ;;
+        esac
+        exec node dist/server.js
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME:-AddressGuru India}
+        - NEXT_PUBLIC_APP_TAGLINE=${NEXT_PUBLIC_APP_TAGLINE:-Search Just One Click Away - India's Trusted Local Search Engine}
+        - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+        - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL}
+        - NEXT_PUBLIC_LEGACY_MEDIA_URL=${NEXT_PUBLIC_LEGACY_MEDIA_URL:-https://www.addressguru.in/images}
+        - NEXT_PUBLIC_LEGACY_STORAGE_URL=${NEXT_PUBLIC_LEGACY_STORAGE_URL:-https://www.addressguru.in/storage}
+        - NEXT_PUBLIC_DEFAULT_CITY=${NEXT_PUBLIC_DEFAULT_CITY:-Dehradun}
+        - NEXT_PUBLIC_COUNTRY=${NEXT_PUBLIC_COUNTRY:-India}
+        - NEXT_PUBLIC_COUNTRY_CODE=${NEXT_PUBLIC_COUNTRY_CODE:-+91}
+        - NEXT_PUBLIC_DEFAULT_CURRENCY=${NEXT_PUBLIC_DEFAULT_CURRENCY:-INR}
+        - NEXT_PUBLIC_CURRENCY_SYMBOL=${NEXT_PUBLIC_CURRENCY_SYMBOL:-₹}
+        - NEXT_PUBLIC_USE_MOCK_DATA=${NEXT_PUBLIC_USE_MOCK_DATA:-false}
+        - NEXT_PUBLIC_GOOGLE_CLIENT_ID=${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+    container_name: addressguru_india_web
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - INTERNAL_API_URL=http://backend:4000/api/v1
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+      - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL}
+      - NEXT_PUBLIC_LEGACY_MEDIA_URL=${NEXT_PUBLIC_LEGACY_MEDIA_URL:-https://www.addressguru.in/images}
+      - NEXT_PUBLIC_LEGACY_STORAGE_URL=${NEXT_PUBLIC_LEGACY_STORAGE_URL:-https://www.addressguru.in/storage}
+      - NEXT_PUBLIC_USE_MOCK_DATA=${NEXT_PUBLIC_USE_MOCK_DATA:-false}
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  india-uploads:

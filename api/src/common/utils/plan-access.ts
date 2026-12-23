@@ -1,0 +1,187 @@
+import type { Request } from "express";
+import { NotFoundError } from "../errors/app-error.js";
+
+export interface PlanAccessResult {
+  websiteAllowed: boolean;
+  socialAllowed: boolean;
+  videoAllowed: boolean;
+  leadFormAllowed: boolean;
+  isActivePaidPlan: boolean;
+}
+
+/**
+ * Shared guard for single-listing public endpoints:
+ * - APPROVED listings are publicly visible.
+ * - Unapproved listings (PENDING, REJECTED, DRAFT, etc.) return 404 unless
+ *   the requester is an ADMIN/MODERATOR or the logged-in listing owner.
+ */
+export function assertPublicOrAuthorizedListing(
+  listing: { status?: string; createdById?: number | null },
+  req: Request,
+  notFoundMessage = "Listing not found"
+): { isAdminOrMod: boolean; isOwner: boolean; isEditMode: boolean } {
+  const roles = req.user?.roles || [];
+  const isAdminOrMod = roles.includes("ADMIN") || roles.includes("MODERATOR");
+  const isOwner =
+    Boolean(req.user?.id) &&
+    listing.createdById !== null &&
+    listing.createdById !== undefined &&
+    Number(listing.createdById) === Number(req.user?.id);
+  const isEditMode = req.query["forEdit"] === "true" || req.query["preview"] === "true";
+
+  if (listing.status !== "APPROVED" && !isAdminOrMod && !isOwner) {
+    throw new NotFoundError(notFoundMessage);
+  }
+
+  return { isAdminOrMod, isOwner, isEditMode };
+}
+
+function normalizeToken(val: unknown): string {
+  return String(val || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function toBool(val: unknown): boolean {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val > 0;
+  const s = String(val ?? "").trim().toLowerCase();
+  if (!s || s === "false" || s === "0" || s === "no" || s === "none") return false;
+  return true;
+}
+
+/**
+ * Evaluates plan feature flags & active payment/expiry state for a BusinessListing.
+ */
+export function resolveBusinessPlanAccess(listing: any): PlanAccessResult {
+  const plan = listing?.plan;
+  const planStatus = String(listing?.planStatus || "").toUpperCase();
+  const paymentStatus = String(listing?.paymentStatus || "").toUpperCase();
+  const expiry = listing?.planExpiryDate ? new Date(listing.planExpiryDate) : null;
+  const isExpired = expiry ? expiry.getTime() < Date.now() : false;
+
+  const isFreeSlug =
+    plan?.slug === "free-plan" ||
+    plan?.slug === "free" ||
+    (typeof plan?.name === "string" && /^free\b/i.test(plan.name.trim()));
+
+  const isPaidStatus =
+    planStatus === "ADMIN_ASSIGNED" ||
+    planStatus === "ROLE_FREE" ||
+    paymentStatus === "PAID" ||
+    paymentStatus === "COMPLETED" ||
+    Boolean(listing?.paid) ||
+    (planStatus === "ACTIVE" && !isExpired);
+
+  const isFreeOrUnpaid =
+    !plan ||
+    isFreeSlug ||
+    planStatus === "EXPIRED" ||
+    planStatus === "CANCELLED" ||
+    isExpired ||
+    (Number(plan.price || 0) <= 0 && !isPaidStatus);
+
+  const flags = (plan?.flags && typeof plan.flags === "object" ? plan.flags : {}) as Record<
+    string,
+    any
+  >;
+  const tableFeatures = Array.isArray(plan?.tableFeatures) ? plan.tableFeatures : [];
+
+  const tableAllows = (exactKeys: string[], keywords: string[], fallback: boolean): boolean => {
+    const exactSet = new Set(exactKeys.map(normalizeToken));
+    const exact = tableFeatures.find((tf: any) => exactSet.has(normalizeToken(tf?.key)));
+    if (exact && exact.value !== undefined) return toBool(exact.value);
+
+    const match = tableFeatures.find((tf: any) =>
+      keywords.some((kw) =>
+        `${tf?.key || ""} ${tf?.label || ""}`.toLowerCase().includes(kw)
+      )
+    );
+    if (!match || match.value === undefined) return fallback;
+    return toBool(match.value);
+  };
+
+  if (isFreeOrUnpaid) {
+    return {
+      websiteAllowed: tableAllows(
+        ["websiteLinkDisplay"],
+        ["website"],
+        false
+      ) && !isExpired && Boolean(plan) && !isFreeSlug,
+      socialAllowed: tableAllows(
+        ["socialMediaLinks"],
+        ["social"],
+        false
+      ) && !isExpired && Boolean(plan) && !isFreeSlug,
+      videoAllowed: false,
+      leadFormAllowed: Boolean(flags["leadEnquiryForm"] ?? true),
+      isActivePaidPlan: false,
+    };
+  }
+
+  return {
+    websiteAllowed: tableAllows(
+      ["websiteLinkDisplay"],
+      ["website"],
+      Boolean(flags["websiteLinkAllowed"] ?? true)
+    ),
+    socialAllowed: tableAllows(
+      ["socialMediaLinks"],
+      ["social"],
+      Boolean(flags["socialMediaLinks"] ?? flags["websiteLinkAllowed"] ?? true)
+    ),
+    videoAllowed: tableAllows(
+      ["videoLinkAllowed"],
+      ["video"],
+      Boolean(flags["websiteLinkAllowed"] ?? true)
+    ),
+    leadFormAllowed: tableAllows(
+      ["leadEnquiryForm"],
+      ["lead", "enquiry"],
+      Boolean(flags["leadEnquiryForm"] ?? true)
+    ),
+    isActivePaidPlan: true,
+  };
+}
+
+/**
+ * Strips gated business fields on public responses when the active plan does not allow them.
+ * Preserves all saved fields when bypassPublicPlanGate is true (admin/mod or logged-in owner).
+ */
+export function applyBusinessPlanGating<T extends Record<string, any>>(
+  listing: T,
+  { bypassPublicPlanGate = false }: { bypassPublicPlanGate?: boolean } = {}
+): T {
+  if (!listing) return listing;
+
+  const access = resolveBusinessPlanAccess(listing);
+  const gated = { ...listing } as Record<string, any>;
+
+  if (!bypassPublicPlanGate) {
+    if (!access.websiteAllowed) {
+      gated["websiteLink"] = null;
+    }
+    if (!access.socialAllowed) {
+      gated["socialLinks"] = null;
+    }
+    if (!access.videoAllowed) {
+      gated["videoLink"] = null;
+    }
+    delete gated["plan"];
+    delete gated["createdById"];
+  }
+
+  gated["isTrusted"] = access.isActivePaidPlan;
+  gated["planAccess"] = bypassPublicPlanGate
+    ? {
+        websiteAllowed: true,
+        socialAllowed: true,
+        videoAllowed: true,
+        leadFormAllowed: true,
+        isActivePaidPlan: access.isActivePaidPlan,
+      }
+    : access;
+
+  return gated as T;
+}

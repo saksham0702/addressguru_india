@@ -1,0 +1,37 @@
+node_modules
+dist
+coverage
+.git
+.gitignore
+
+# Secrets — never bake .env into Docker images (passed via env_file at runtime)
+.env
+.env.*
+!.env.example
+
+# Runtime uploads — mounted as a Docker volume at /app/uploads
+uploads
+
+# Generated client — freshly regenerated inside the Docker build stage
+src/generated
+
+# Tests & one-off data migration scripts — not needed in production image
+tests
+prisma/migrate-*.ts
+prisma/import-legacy-*.ts
+prisma/dedupe-*.ts
+prisma/fix-listing-owners.ts
+prisma/realign-*.ts
+src/modules/**/*.migration.ts
+
+# Logs, docs & build noise
+docs
+skills-lock.json
+*.md
+*.log
+npm-debug.log*
+*.tsbuildinfo
+
+# Docker meta files
+Dockerfile
+.dockerignore

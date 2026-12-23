@@ -1,0 +1,251 @@
+import { ENV } from "@/config/env";
+import { apiClient } from "@/lib/http/apiClient";
+import { JobListing, ListingStatus } from "@/types";
+import { MOCK_JOBS } from "@/data/mock";
+
+let jobStore: JobListing[] = [...MOCK_JOBS];
+
+export interface GetJobsParams {
+  search?: string;
+  city?: string;
+  category?: string;
+  jobType?: string;
+  workMode?: string;
+  salaryPeriod?: string;
+  status?: string;
+  isPublished?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface JobMetaOption {
+  id: number;
+  name: string;
+  slug: string;
+  sortOrder?: number;
+}
+
+function normalizeJobRow(item: any): JobListing {
+  return {
+    ...item,
+    id: String(item.id),
+    city:
+      typeof item.city === "object" && item.city !== null
+        ? item.city.name || ""
+        : item.city || "",
+    category:
+      typeof item.category === "object" && item.category !== null
+        ? item.category.name || ""
+        : item.category || "",
+    subCategory:
+      typeof item.subCategory === "object" && item.subCategory !== null
+        ? item.subCategory.name || ""
+        : item.subCategory || "",
+    applicantsCount: Number(item.applicantsCount ?? item.applications ?? item._count?.applications ?? 0) || 0,
+    views: Number(item.views ?? 0) || 0,
+    salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
+    salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
+    experience: item.experience || item.noOfExperience || item.experienceLevel || "",
+    companyName: item.companyName || item.contactPersonName || "Employer",
+    status: String(item.status || "pending").toLowerCase() as ListingStatus,
+  };
+}
+
+export const jobService = {
+  async getJobMeta(): Promise<{ jobTypes: JobMetaOption[]; jobPeriods: JobMetaOption[] }> {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/jobs/meta");
+      return {
+        jobTypes: Array.isArray(raw?.jobTypes) ? raw.jobTypes : [],
+        jobPeriods: Array.isArray(raw?.jobPeriods) ? raw.jobPeriods : [],
+      };
+    }
+    return { jobTypes: [], jobPeriods: [] };
+  },
+  async getJobs(params: GetJobsParams = {}) {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/jobs", params as Record<string, string | number>);
+      const rawList = Array.isArray(raw?.jobs)
+        ? raw.jobs
+        : Array.isArray(raw?.listings)
+          ? raw.listings
+          : [];
+      const list: JobListing[] = rawList.map(normalizeJobRow);
+      return {
+        jobs: list,
+        total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+        page: Number(raw?.page ?? raw?.pagination?.page ?? 1),
+        limit: Number(raw?.limit ?? raw?.pagination?.limit ?? (params.limit || 20)),
+        totalPages: Number(raw?.totalPages ?? raw?.pagination?.totalPages ?? 1),
+      };
+    }
+
+    const {
+      search = "",
+      city = "",
+      jobType = "all",
+      workMode = "all",
+      status = "all",
+      page = 1,
+      limit = 20,
+    } = params;
+
+    let filtered = [...jobStore];
+
+    if (status && status !== "all") {
+      filtered = filtered.filter((j) => j.status === status);
+    }
+    if (jobType && jobType !== "all") {
+      filtered = filtered.filter((j) => j.jobType.toLowerCase() === jobType.toLowerCase());
+    }
+    if (workMode && workMode !== "all") {
+      filtered = filtered.filter((j) => j.workMode?.toLowerCase() === workMode.toLowerCase());
+    }
+    if (city && city !== "all" && city !== "india") {
+      filtered = filtered.filter((j) => j.city.toLowerCase().includes(city.toLowerCase()));
+    }
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      filtered = filtered.filter(
+        (j) =>
+          j.title.toLowerCase().includes(q) ||
+          j.companyName.toLowerCase().includes(q) ||
+          j.description.toLowerCase().includes(q) ||
+          j.skills?.some((s) => s.toLowerCase().includes(q))
+      );
+    }
+
+    const total = filtered.length;
+    const startIndex = (page - 1) * limit;
+    const paginated = filtered.slice(startIndex, startIndex + limit);
+
+    return {
+      jobs: paginated,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    };
+  },
+
+  async getJobBySlug(slug: string, forEdit = false): Promise<JobListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>(
+        `/jobs/${slug}`,
+        forEdit ? { forEdit: true } : undefined
+      );
+      return raw ? normalizeJobRow(raw) : null;
+    }
+    const found = jobStore.find(
+      (j) => j.slug.toLowerCase() === slug.toLowerCase() || j.id === slug
+    );
+    return found ? { ...found } : null;
+  },
+
+  async createJob(data: Partial<JobListing>): Promise<JobListing> {
+    if (!ENV.USE_MOCK_DATA) {
+      return apiClient.post<JobListing>("/jobs", data);
+    }
+    const baseSlug = (data.title || "new-job")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const now = new Date().toISOString();
+
+    const newJob: JobListing = {
+      id: `job-${Date.now()}`,
+      title: data.title || "New Job Opening",
+      slug: `${baseSlug}-${Date.now().toString().slice(-4)}`,
+      companyName: data.companyName || "Leading Enterprise",
+      companyLogo: data.companyLogo || "/assets/Job/adxventure.png",
+      city: data.city || "Bengaluru",
+      jobType: data.jobType || "Full Time",
+      workMode: data.workMode || "On-site",
+      currency: "INR",
+      salaryMin: data.salaryMin || 400000,
+      salaryMax: data.salaryMax || 800000,
+      experience: data.experience || "1 - 3 Years",
+      description: data.description || "",
+      status: "approved",
+      countryCode: data.countryCode || "+91",
+      phone: data.phone || "",
+      email: data.email || "",
+      applicantsCount: 0,
+      views: 1,
+      createdAt: now,
+      updatedAt: now,
+      ...data,
+    };
+    jobStore = [newJob, ...jobStore];
+    return newJob;
+  },
+
+  async applyToJob(jobId: string): Promise<boolean> {
+    if (!ENV.USE_MOCK_DATA) {
+      await apiClient.post(`/jobs/${jobId}/apply`);
+      return true;
+    }
+    const job = jobStore.find((j) => j.id === jobId);
+    if (!job) return false;
+    job.applicantsCount += 1;
+    return true;
+  },
+
+  async getMyJobs(page = 1, limit = 50, userId?: string) {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/jobs/user/me", { page, limit });
+      const rawList = Array.isArray(raw?.jobs)
+        ? raw.jobs
+        : Array.isArray(raw?.listings)
+          ? raw.listings
+          : [];
+      const list: JobListing[] = rawList.map(normalizeJobRow);
+      return {
+        jobs: list,
+        total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+      };
+    }
+    const mine = userId
+      ? jobStore.filter((j) => !j.createdById || j.createdById === userId)
+      : [...jobStore];
+    return { jobs: mine, total: mine.length };
+  },
+
+  async updateJob(id: string, updates: Partial<JobListing>): Promise<JobListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      return apiClient.put<JobListing>(`/jobs/${id}`, updates);
+    }
+    const idx = jobStore.findIndex((j) => j.id === id);
+    if (idx === -1) return null;
+    jobStore[idx] = { ...jobStore[idx], ...updates, updatedAt: new Date().toISOString() };
+    return jobStore[idx];
+  },
+
+  async updateJobStatus(
+    id: string,
+    status: ListingStatus,
+    rejectionReason?: string
+  ): Promise<boolean> {
+    if (!ENV.USE_MOCK_DATA) {
+      await apiClient.patch(`/jobs/${id}/status`, {
+        status,
+        ...(rejectionReason ? { rejectionReason } : {}),
+      });
+      return true;
+    }
+    const job = jobStore.find((j) => j.id === id);
+    if (!job) return false;
+    job.status = status;
+    job.updatedAt = new Date().toISOString();
+    return true;
+  },
+
+  async deleteJob(id: string): Promise<boolean> {
+    if (!ENV.USE_MOCK_DATA) {
+      await apiClient.delete(`/jobs/${id}`);
+      return true;
+    }
+    jobStore = jobStore.filter((j) => j.id !== id);
+    return true;
+  },
+};

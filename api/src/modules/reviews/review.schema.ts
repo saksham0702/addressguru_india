@@ -1,0 +1,17 @@
+import { z } from "zod";
+
+export const submitReviewSchema = z.object({
+  fullName: z.string().min(2, "Full name is required"),
+  email: z.string().email("Valid email is required"),
+  rating: z.number().int().min(1, "Minimum rating is 1").max(5, "Maximum rating is 5"),
+  reviewText: z.string().max(2000).optional(),
+});
+
+export const reviewParamsSchema = z.object({
+  type: z.string().min(1, "Listing type is required"),
+  slug: z.string().min(1, "Listing slug is required"),
+});
+
+export const updateReviewStatusSchema = z.object({
+  status: z.enum(["approved", "rejected", "pending", "APPROVED", "REJECTED", "PENDING"]),
+});

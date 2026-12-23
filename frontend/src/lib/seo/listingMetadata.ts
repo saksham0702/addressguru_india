@@ -1,0 +1,126 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ENV } from "@/config/env";
+
+export type ListingKind = "business" | "property" | "marketplace" | "job";
+
+const ENDPOINT_MAP: Record<ListingKind, string> = {
+  business: "/businesses",
+  property: "/properties",
+  marketplace: "/marketplace",
+  job: "/jobs",
+};
+
+const ROUTE_PREFIX_MAP: Record<ListingKind, string> = {
+  business: "",
+  property: "/properties",
+  marketplace: "/marketplace",
+  job: "/jobs",
+};
+
+export async function buildListingMetadata(
+  kind: ListingKind,
+  slug: string
+): Promise<Metadata> {
+  const cleanSlug = decodeURIComponent(slug || "").trim();
+  const canonical = `${ENV.SITE_URL}${ROUTE_PREFIX_MAP[kind]}/${cleanSlug}`;
+  const fallbackTitle = cleanSlug
+    .split("-")
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
+
+  if (ENV.USE_MOCK_DATA) {
+    return {
+      title: `${fallbackTitle} | ${ENV.APP_NAME}`,
+      description: `Explore ${fallbackTitle} on ${ENV.APP_NAME}. Verified details, contact info, and reviews.`,
+      alternates: { canonical },
+    };
+  }
+
+  try {
+    const res = await fetch(
+      `${ENV.API_URL.replace(/\/+$/, "")}${ENDPOINT_MAP[kind]}/${encodeURIComponent(cleanSlug)}`,
+      { cache: "no-store" }
+    );
+
+    if (res.status === 404) {
+      if (kind === "business") {
+        // [slug]/layout.tsx also wraps /[slug] and /[slug]/[city] category/city routes — check category and city before 404
+        const [catRes, cityRes] = await Promise.all([
+          fetch(
+            `${ENV.API_URL.replace(/\/+$/, "")}/categories/${encodeURIComponent(cleanSlug)}`,
+            { cache: "no-store" }
+          ).catch(() => null),
+          fetch(
+            `${ENV.API_URL.replace(/\/+$/, "")}/locations/${encodeURIComponent(cleanSlug)}`,
+            { cache: "no-store" }
+          ).catch(() => null),
+        ]);
+        if (catRes?.ok) {
+          return {
+            title: `Best ${fallbackTitle} in ${ENV.DEFAULT_CITY} | ${ENV.APP_NAME}`,
+            description: `Find top rated ${fallbackTitle} providers on ${ENV.APP_NAME}.`,
+            alternates: { canonical },
+          };
+        }
+        if (cityRes?.ok) {
+          return {
+            title: `Verified Businesses in ${fallbackTitle} | ${ENV.APP_NAME}`,
+            description: `Explore verified local businesses and services in ${fallbackTitle} on ${ENV.APP_NAME}.`,
+            alternates: { canonical },
+          };
+        }
+      }
+      notFound();
+    }
+
+    if (!res.ok) {
+      return {
+        title: `${fallbackTitle} | ${ENV.APP_NAME}`,
+        alternates: { canonical },
+      };
+    }
+
+    const json = await res.json();
+    const item = json?.data ?? json;
+
+    if (!item || (item.status && String(item.status).toUpperCase() !== "APPROVED")) {
+      notFound();
+    }
+
+    const title =
+      item?.seo?.title ||
+      item?.businessName ||
+      item?.title ||
+      fallbackTitle;
+    const cityName = item?.city?.name || item?.city || ENV.DEFAULT_CITY;
+    const rawDesc =
+      item?.seo?.description ||
+      item?.description ||
+      `${title} in ${cityName} on ${ENV.APP_NAME}.`;
+    const description = String(rawDesc).slice(0, 160);
+    const firstImage = Array.isArray(item?.images) && item.images[0] ? item.images[0] : null;
+
+    return {
+      title: `${title} - ${cityName} | ${ENV.APP_NAME}`,
+      description,
+      alternates: { canonical },
+      openGraph: {
+        title: `${title} - ${cityName}`,
+        description,
+        url: canonical,
+        type: "website",
+        ...(firstImage ? { images: [{ url: firstImage }] } : {}),
+      },
+    };
+  } catch (err) {
+    // Re-throw Next.js notFound() digest error
+    if (err && typeof err === "object" && "digest" in err) {
+      throw err;
+    }
+    return {
+      title: `${fallbackTitle} | ${ENV.APP_NAME}`,
+      alternates: { canonical },
+    };
+  }
+}

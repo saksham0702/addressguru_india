@@ -1,0 +1,1518 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum Role {
+  USER
+  BUSINESS_OWNER
+  ADMIN
+  MODERATOR
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CategoryType {
+  BUSINESS
+  MARKETPLACE
+  JOB
+  PROPERTY
+}
+
+enum LocationType {
+  STATE
+  CITY
+  LOCALITY
+}
+
+enum FeatureType {
+  FACILITY
+  SERVICE
+  COURSE
+  PAYMENT_MODE
+}
+
+enum PlanType {
+  BUSINESS
+  MARKETPLACE
+  PROPERTY
+  JOB
+}
+
+enum BillingCycle {
+  YEAR
+  MONTH
+  ONE_TIME
+}
+
+enum ListingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeadStatus {
+  HOT
+  WARM
+  COLD
+  NEW
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum PlanStatus {
+  FREE
+  ACTIVE
+  EXPIRED
+  ROLE_FREE
+  ADMIN_ASSIGNED
+}
+
+// ============================================================================
+// MODULE 1: USERS & PROFILES (Full 21 Legacy Fields + Modern RBAC & Security)
+// ============================================================================
+
+model User {
+  id Int @id @default(autoincrement()) // Legacy: id
+
+  // ==========================================================================
+  // 1. Core Identity & Legacy Account Fields
+  // ==========================================================================
+  name         String // Legacy: name
+  email        String?       @unique // Legacy: email
+  phone        String?       @unique // Legacy: mobile_number
+  passwordHash String? // Legacy: password
+  avatar       String? // Legacy: photo
+  dob          DateTime? // Legacy: dob (Date of birth)
+  isActive     Boolean       @default(true) // Legacy: is_active (1 = active, 0 = inactive)
+  status       AccountStatus @default(ACTIVE)
+
+  // ==========================================================================
+  // 2. Authentication, OTP, Verification & Provider
+  // ==========================================================================
+  provider      String? // Legacy: provider (e.g. google, phone, standard)
+  providerId    String? // Legacy: provider_id (OAuth external ID)
+  verifiedEmail Boolean   @default(false) // Legacy: verify
+  verifiedPhone Boolean   @default(false) // Legacy: verify
+  otp           String? // Legacy: otp
+  otpCreatedAt  DateTime? // Legacy: otp_timestamp
+  rememberToken String? // Legacy: remember_token
+  loginType     String    @default("standard")
+
+  // ==========================================================================
+  // 3. Modern RBAC Roles & Fine-Grained Permissions
+  // ==========================================================================
+  legacyRoleId          Int? // Legacy: role_id (1 = Admin, 2 = Moderator, 3 = Business Owner, 4 = User)
+  roles                 Role[]   @default([USER])
+  permissions           String[] @default([])
+  refreshTokenEncrypted String? // Modern rotated JWT refresh/authorize token
+
+  // ==========================================================================
+  // 4. Contact, Location & Legacy Regional Relationships
+  // ==========================================================================
+  countryCode  String    @default("+91")
+  whatsappSame Boolean   @default(false)
+  categoryId   Int? // Legacy: category_id
+  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  stateId      Int? // Legacy: state_id (Location State ID)
+  state        Location? @relation("UserState", fields: [stateId], references: [id], onDelete: SetNull)
+  cityId       Int? // Legacy: city_id (Location City ID)
+  city         Location? @relation("UserCity", fields: [cityId], references: [id], onDelete: SetNull)
+
+  // ==========================================================================
+  // 5. Profile Details & Social Links
+  // ==========================================================================
+  hobbies             String[] @default([])
+  socialLinks         Json?
+  bio                 String?
+  designation         String?
+  website             String?
+  locationEmirate     String?
+  locationArea        String?
+  locationCoordinates Json?
+  savedJobIds         Int[]    @default([])
+
+  // ==========================================================================
+  // 6. Membership & Tier
+  // ==========================================================================
+  membershipType      String    @default("free")
+  membershipExpiresAt DateTime?
+
+  // ==========================================================================
+  // 7. Profile Aggregated Statistics (Fast cached counters)
+  // ==========================================================================
+  statsTotalListings       Int   @default(0)
+  statsProductListings     Int   @default(0)
+  statsMarketplaceListings Int   @default(0)
+  statsJobsListings        Int   @default(0)
+  statsPropertiesListings  Int   @default(0)
+  statsTotalViews          Int   @default(0)
+  statsTotalCalls          Int   @default(0)
+  statsTotalLeads          Int   @default(0)
+  statsTotalReviews        Int   @default(0)
+  statsTotalWebsiteVisits  Int   @default(0)
+  statsRating              Float @default(0.0)
+  statsActiveListings      Int   @default(0)
+  statsSoldItems           Int   @default(0)
+
+  // ==========================================================================
+  // 8. Notification & App Preferences
+  // ==========================================================================
+  notifyEmail Boolean @default(true)
+  notifySms   Boolean @default(true)
+  notifyPush  Boolean @default(true)
+  language    String  @default("en")
+
+  // ==========================================================================
+  // 9. Session & Device Metadata
+  // ==========================================================================
+  lastLoginIp      String?
+  lastLoginBrowser String?
+  lastSeenAt       DateTime?
+  lastLoginAt      DateTime?
+  lastLogoutAt     DateTime?
+  fcmToken         String?
+  isOnline         Boolean   @default(false)
+
+  // ==========================================================================
+  // 10. Registration Source & Attribution Tracking
+  // ==========================================================================
+  registrationSource String?
+  registrationUrl    String?
+  lastPage           String?
+  secondLastPage     String?
+  referrer           String?
+  utmSource          String?
+  utmMedium          String?
+  utmCampaign        String?
+  utmTerm            String?
+  utmContent         String?
+
+  // ==========================================================================
+  // 11. Lifecycle, Legacy Flag & Timestamps
+  // ==========================================================================
+  isLegacy         Boolean   @default(false) // true = migrated old SQL data, false = new platform data
+  legacyPhone      String? // Original mobile_number when duplicate across legacy rows
+  legacyVerifyCode String? // Legacy: verify column
+  createdAt        DateTime  @default(now()) // Legacy: created_at
+  updatedAt        DateTime  @updatedAt // Legacy: updated_at
+  deletedAt        DateTime? // Legacy: deleted_at
+
+  // ==========================================================================
+  // 12. Relations & Audit Hierarchy
+  // ==========================================================================
+  createdById  Int?
+  createdBy    User?  @relation("UserCreatedUsers", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers User[] @relation("UserCreatedUsers")
+
+  // Multi-Provider Social Logins
+  socialLogins   UserSocialLogin[]
+  locationsAdded Location[]        @relation("LocationAddedBy")
+
+  // Business Listings Relations
+  createdBusinessListings  BusinessListing[] @relation("BusinessListingCreatedBy")
+  rejectedBusinessListings BusinessListing[] @relation("BusinessListingRejectedBy")
+  approvedBusinessListings BusinessListing[] @relation("BusinessListingApprovedBy")
+  claimedBusinessListings  BusinessListing[] @relation("BusinessListingClaimedBy")
+  createdAdditionalFields  AdditionalField[] @relation("AdditionalFieldCreatedBy")
+
+  // Jobs Relations
+  jobListingsCreated  JobListing[]     @relation("JobCreatedBy")
+  jobListingsApproved JobListing[]     @relation("JobApprovedBy")
+  jobListingsRejected JobListing[]     @relation("JobRejectedBy")
+  jobListingsClaimed  JobListing[]     @relation("JobClaimedBy")
+  jobApplications     JobApplication[] @relation("UserJobApplications")
+
+  // Property Listings Relations
+  propertyListingsCreated  PropertyListing[] @relation("PropertyCreatedBy")
+  propertyListingsApproved PropertyListing[] @relation("PropertyApprovedBy")
+  propertyListingsRejected PropertyListing[] @relation("PropertyRejectedBy")
+  propertyListingsClaimed  PropertyListing[] @relation("PropertyClaimedBy")
+
+  // Marketplace Listings Relations
+  marketplaceListingsCreated  MarketplaceListing[] @relation("MarketplaceCreatedBy")
+  marketplaceListingsApproved MarketplaceListing[] @relation("MarketplaceApprovedBy")
+  marketplaceListingsRejected MarketplaceListing[] @relation("MarketplaceRejectedBy")
+  marketplaceListingsClaimed  MarketplaceListing[] @relation("MarketplaceClaimedBy")
+
+  // Cross-Cutting Relations
+  enquiriesReceived  ListingEnquiry[] @relation("EnquiriesReceived")
+  enquiriesSubmitted ListingEnquiry[] @relation("EnquiriesSubmitted")
+  claimsSubmitted    ListingClaim[]   @relation("ClaimsSubmitted")
+  claimsReviewed     ListingClaim[]   @relation("ClaimsReviewed")
+  reviewsWritten     ListingReview[]  @relation("ReviewsWritten")
+  reviewsApproved    ListingReview[]  @relation("ReviewsApproved")
+  statsEvents        ListingStat[]    @relation("StatsUserEvents")
+  blogsAuthored      Blog[]           @relation("BlogsAuthored")
+  blogsUpdated       Blog[]           @relation("BlogsUpdated")
+  payments           Payment[]        @relation("UserPayments")
+  reportsSubmitted   ReportedListing[] @relation("ReportsSubmitted")
+  reportsReviewed    ReportedListing[] @relation("ReportsReviewed")
+
+  @@index([email])
+  @@index([phone])
+  @@index([status])
+  @@index([cityId])
+  @@index([stateId])
+  @@index([categoryId])
+  @@index([registrationSource])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserSocialLogin {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   String
+  providerId String
+  email      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([provider, providerId])
+  @@index([userId])
+  @@map("user_social_logins")
+}
+
+// ============================================================================
+// MODULE 2: CATEGORIES
+// ============================================================================
+
+model Category {
+  id          Int          @id @default(autoincrement()) // Legacy: id
+  legacyCatId Int? // Legacy: cat_id (Original parent category id)
+  name        String // Legacy: name
+  slug        String       @unique // Legacy: slug
+  description String? // Legacy: des
+  type        CategoryType @default(BUSINESS) // Legacy: type (business, job, property, marketplace)
+
+  // Hierarchy (Self-referencing for Subcategories)
+  parentId         Int? // Maps legacy cat_id (when cat_id > 0)
+  parent           Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  subCategories    Category[] @relation("CategoryHierarchy")
+  hasSubCategories Boolean    @default(false)
+
+  // Visuals & Layout
+  image     String? // Legacy: image
+  icon      String? // Legacy: icon
+  iconSvg   String?
+  iconPng   String?
+  color     String? // Legacy: colors
+  textColor String?
+  sortOrder Int      @default(0) // Legacy: sort
+  isPopular Boolean  @default(false) // Legacy: pop
+  tags      String[] @default([])
+
+  // Listing Customization
+  imageLayout        String  @default("slider") // slider | grid
+  ctaButtonText      String  @default("Enquire Now") // Enquire Now | Book Now
+  enableBookingRooms Boolean @default(false)
+
+  // SEO Fields
+  seoTitle       String?
+  seoDescription String?
+  seoOgImage     String?
+
+  // Status & Timestamps
+  isActive  Boolean   @default(true)
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  createdAt DateTime  @default(now()) // Legacy: created_at
+  updatedAt DateTime  @updatedAt // Legacy: updated_at
+  deletedAt DateTime? // Legacy: deleted_at
+
+  // Relations
+  users               User[]
+  businessListings    BusinessListing[]
+  jobListings         JobListing[]
+  propertyListings    PropertyListing[]
+  marketplaceListings MarketplaceListing[]
+  categoryFeatures    CategoryFeature[]
+  additionalFields    AdditionalField[]
+  seoContents         CategorySeoContent[]
+
+  @@index([type])
+  @@index([parentId])
+  @@index([isPopular])
+  @@index([isActive])
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+// ============================================================================
+// MODULE 3: LOCATIONS
+// ============================================================================
+
+model Location {
+  id   Int          @id @default(autoincrement()) // Legacy: id
+  name String // Legacy: name
+  slug String // Legacy: slug
+  type LocationType // Enum: STATE, CITY, LOCALITY
+
+  // ==========================================================================
+  // 1. Hierarchy & Legacy Cross-References
+  // ==========================================================================
+  // Self-referencing Hierarchy: State -> City -> Locality
+  parentId Int?
+  parent   Location?  @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children Location[] @relation("LocationHierarchy")
+
+  // Legacy Preservation
+  stateName        String? // Legacy: state_name (Denormalized for fast display)
+  legacyDistrictId Int? // Legacy: district_id
+  legacyStateId    Int? // Legacy: state_id
+
+  // ==========================================================================
+  // 2. Modern Discovery & Navigation Features
+  // ==========================================================================
+  isPopular    Boolean  @default(false) // Top tier metro cities (Mumbai, Delhi, Bengaluru, etc.)
+  displayOrder Int      @default(0) // Dropdown and selector sorting priority
+  isDefault    Boolean  @default(false) // Default fallback city
+  iconSvg      String? // Skyline / landmark SVG icon
+  image        String? // City banner / photo
+  pincodes     String[] @default([]) // Array of postal pincodes in this location
+  lat          Float? // Geographic latitude for distance sorting & geofencing
+  lng          Float? // Geographic longitude for distance sorting & geofencing
+
+  // SEO & Metadata
+  metaTitle       String?
+  metaDescription String?
+
+  // ==========================================================================
+  // 3. Status, Audit & Lifecycle
+  // ==========================================================================
+  status    Boolean @default(true) // Legacy: status (1 = active, 0 = inactive)
+  addedById Int? // Legacy: added_by (References users.id)
+  addedBy   User?   @relation("LocationAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  isLegacy  Boolean @default(false)
+
+  createdAt DateTime  @default(now()) // Legacy: created_at
+  updatedAt DateTime  @updatedAt // Legacy: updated_at
+  deletedAt DateTime? // Legacy: deleted_at
+
+  // ==========================================================================
+  // 4. Relational Connections Across Domain Modules
+  // ==========================================================================
+  usersInState        User[]               @relation("UserState")
+  usersInCity         User[]               @relation("UserCity")
+  businessListings    BusinessListing[]
+  jobListings         JobListing[]
+  propertyListings    PropertyListing[]
+  marketplaceListings MarketplaceListing[]
+  seoContents         CategorySeoContent[]
+
+  @@unique([type, slug, parentId])
+  @@index([type])
+  @@index([parentId])
+  @@index([status])
+  @@index([isPopular])
+  @@index([displayOrder])
+  @@index([isDefault])
+  @@index([slug])
+  @@map("locations")
+}
+
+// ============================================================================
+// MODULE 4: FEATURES & CATEGORY FEATURES
+// ============================================================================
+
+model Feature {
+  id        Int         @id @default(autoincrement())
+  name      String      @unique
+  slug      String      @unique
+  type      FeatureType
+  iconSvg   String?
+  isActive  Boolean     @default(true)
+  isDeleted Boolean     @default(false)
+  isLegacy  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([type, isActive])
+  @@index([isDeleted])
+  @@map("features")
+}
+
+model CategoryFeature {
+  id            Int      @id @default(autoincrement())
+  categoryId    Int
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategoryId Int?
+  facilities    Int[]    @default([])
+  services      Int[]    @default([])
+  courses       Int[]    @default([])
+  paymentModes  Int[]    @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([categoryId, subCategoryId])
+  @@index([categoryId])
+  @@map("category_features")
+}
+
+// ============================================================================
+// MODULE 5: PLANS & SUBSCRIPTIONS
+// ============================================================================
+
+model Plan {
+  id                 Int          @id @default(autoincrement())
+  name               String
+  planType           PlanType     @default(BUSINESS)
+  slug               String       @unique
+  tagline            String?
+  displayOrder       Int          @default(0)
+  durationInDays     Int          @default(0)
+  planCode           String
+  currency           String       @default("INR") // Default INR for India
+  price              Float        @default(0)
+  actualPrice        Float?
+  discountPercentage Int          @default(0)
+  billingCycle       BillingCycle @default(YEAR)
+
+  // Comparison & Feature table
+  tableFeatures Json? // Array of { key, label, value }
+  features      String[] @default([])
+  limits        Json? // { descriptionWords: number, businessImages: number }
+  flags         Json? // { websiteLinkAllowed: boolean, imagesGalleryAllowed: boolean, ... }
+
+  // UI styling
+  theme         String  @default("default") // default, blue, green, gold
+  ctaLabel      String  @default("Get Started")
+  isHighlighted Boolean @default(false)
+
+  // Status
+  isActive  Boolean  @default(true)
+  isDeleted Boolean  @default(false)
+  isLegacy  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  businessListings    BusinessListing[]
+  jobListings         JobListing[]
+  propertyListings    PropertyListing[]
+  marketplaceListings MarketplaceListing[]
+  payments            Payment[]            @relation("PlanPayments")
+
+  @@index([isActive, isDeleted])
+  @@index([displayOrder])
+  @@map("plans")
+}
+
+// ============================================================================
+// MODULE 6: BUSINESS LISTINGS
+// ============================================================================
+
+model BusinessListing {
+  id Int @id @default(autoincrement())
+
+  // ==========================================================================
+  // 1. Core Identity & Legacy Taxonomy Mapping
+  // ==========================================================================
+  categoryId      Int // Legacy: category_id
+  category        Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subCategoryId   Int? // Legacy: subcategory_id
+  stateId         Int? // Legacy: state_id (Indian State ID)
+  cityId          Int? // Legacy: city_id (City/District ID)
+  city            Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  cityNameLower   String?   @default("")
+  locality        String? // Micro-market / Locality neighborhood
+  businessName    String // Legacy: business_name
+  slug            String    @unique // Legacy: slug
+  businessAddress String // Legacy: business_address
+  description     String // Legacy: ad_description
+  establishedYear Int? // Legacy: est_year (Year founded)
+  taxNumber       String? // Legacy: gst_no (Indian GSTIN / Tax ID)
+  gstNo           String? // Legacy: gst_no (Direct alias for seamless migration)
+  ifsc            String? // Legacy: ifsc (Bank IFSC code)
+
+  // ==========================================================================
+  // 2. Geospatial, Maps & Contact Channels
+  // ==========================================================================
+  mapUrl                String? // Legacy: map (Google Maps embed iframe or URL)
+  lat                   Float? // Legacy: lat (Latitude coordinate)
+  lng                   Float? // Legacy: lng (Longitude coordinate)
+  hasWebsite            Boolean?
+  websiteLink           String? // Legacy: web_link (Official Website)
+  videoLink             String? // Legacy: video (YouTube / Video Showcase URL)
+  socialLinks           Json? // Social links { facebook, instagram, linkedin, twitter }
+  contactPersonName     String?
+  email                 String?
+  countryCode           String?  @default("+91")
+  mobileNumber          String?
+  altCountryCode        String?
+  alternateMobileNumber String?
+
+  // ==========================================================================
+  // 3. Media, Photos & File System Paths
+  // ==========================================================================
+  photo  String? // Legacy: photo (Cover / Primary Storefront Photo)
+  path   String? // Legacy: path (Relative disk storage path)
+  logo   String? // Company square logo
+  images String[] @default([]) // Gallery images array
+  seo    Json? // SEO meta tags { title, description, keywords }
+
+  // ==========================================================================
+  // 4. Feature Taxonomy & Array Relations (Facilities, Services, Courses, Payment)
+  // ==========================================================================
+  facilities       Int[] @default([]) // Legacy: facility (Array of Feature IDs)
+  services         Int[] @default([]) // Legacy: service (Array of Feature IDs)
+  courses          Int[] @default([]) // Legacy: course (Array of Feature IDs)
+  paymentModes     Int[] @default([]) // Legacy: payment (Array of Feature IDs)
+  workingHours     Json? // Working hours schedule
+  additionalFields Json? // Category dynamic custom field answers
+
+  // ==========================================================================
+  // 5. Hospitality, PG / Hostels, Real Estate & Space Attributes
+  // ==========================================================================
+  rType         String? // Legacy: r_type (Property/Room/Restaurant Type)
+  hStar         Int? // Legacy: h_star (Hotel Star Rating 1-7)
+  floor         String? // Legacy: floor (e.g. "Ground", "1st", "Penthouse")
+  area          Float? // Legacy: area (Carpet/Built-up area in Sq. Ft.)
+  furnished     String? // Legacy: furnished ("furnished", "semi-furnished", "unfurnished")
+  bathroomCount Int? // Legacy: bathroom (Attached/Common washroom count)
+  roomSharing   String? // Legacy: room_sharing ("single", "double", "triple", "four_sharing")
+  religionView  String? // Legacy: religion_view ("any", "hindu", "muslim", "jain", "christian")
+  onlyFor       String? // Legacy: only_for ("boys", "girls", "family", "professionals", "anyone")
+  rent          Float? // Legacy: rent (Monthly rent tariff in INR)
+  minSeat       Int? // Legacy: min_seat (Banquet/Restaurant minimum capacity)
+  maxSeat       Int? // Legacy: max_seat (Banquet/Restaurant maximum capacity)
+  priceVegp     Float? // Legacy: price_vegp (Banquet Veg plate price in INR)
+  priceNvegp    Float? // Legacy: price_nvegp (Banquet Non-Veg plate price in INR)
+  priceRoom     Float? // Legacy: price_room (Standard room tariff per night in INR)
+  businessRooms Json? // Legacy: business_rooms (JSON room inventory array)
+
+  // ==========================================================================
+  // 6. Plans, Packages, Paid Flags & Subscription State
+  // ==========================================================================
+  planId         Int? // Modern Plan relation
+  plan           Plan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  package        String? // Legacy: package (Subscription tier/package name)
+  paid           Boolean       @default(false) // Legacy: paid (1 = Paid Listing, 0 = Free)
+  paymentStatus  PaymentStatus @default(PENDING)
+  planStartedAt  DateTime?
+  planExpiryDate DateTime?
+  planStatus     PlanStatus    @default(FREE)
+
+  // ==========================================================================
+  // 7. Workflow, Verification, Moderation & Audit Trail
+  // ==========================================================================
+  stepCompleted Int     @default(1)
+  isVerified    Boolean @default(false)
+  isPublished   Boolean @default(false)
+  isActive      Boolean @default(true) // Legacy: is_active (Operational status)
+  postStatus    String? @default("published") // Legacy: post_status ("published", "draft", "expired")
+
+  createdById Int // Legacy: user_id (Listing creator)
+  createdBy   User    @relation("BusinessListingCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  ip          String? // Legacy: ip (Creation IP address)
+
+  leadStatus LeadStatus    @default(NEW)
+  status     ListingStatus @default(PENDING) // Legacy: status
+
+  approvedById Int? // Legacy: approvedBy
+  approvedBy   User? @relation("BusinessListingApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  rejectedById    Int? // Legacy: rejectedBy
+  rejectedBy      User?   @relation("BusinessListingRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectionReason String?
+  adminNote       String?
+
+  isClaimed   Boolean @default(false)
+  claimedById Int?
+  claimedBy   User?   @relation("BusinessListingClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  provider      String  @default("user") // google, user
+  searchText    String?
+  googlePlaceId String?
+  source        String  @default("user")
+
+  views        Int       @default(0)
+  isDeleted    Boolean   @default(false)
+  isLegacy     Boolean   @default(false)
+  legacyPostId Int?
+  deletedAt    DateTime? // Legacy: deleted_at
+  createdAt DateTime  @default(now()) // Legacy: created_at
+  updatedAt DateTime  @updatedAt // Legacy: updated_at
+
+  @@index([businessName, isDeleted])
+  @@index([categoryId, subCategoryId])
+  @@index([cityId, stateId])
+  @@index([status, isDeleted, isPublished, isActive])
+  @@index([paid, planStatus, planExpiryDate])
+  @@index([searchText])
+  @@index([rent, hStar, rType])
+  @@map("business_listings")
+}
+
+// ============================================================================
+// MODULE 7: ADDITIONAL FIELDS (Category-Dynamic Listing Attributes)
+// ============================================================================
+
+model AdditionalField {
+  id            Int       @id @default(autoincrement())
+  categoryId    Int
+  category      Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategoryId Int?
+  fieldLabel    String
+  fieldType     String // text, number, price, checkbox, dropdown, date
+  isLogo        Boolean   @default(false)
+  isQuickinfo   Boolean   @default(false)
+  isDescription Boolean   @default(false)
+  isAdditional  Boolean   @default(false)
+  isInsideForm  Boolean   @default(true)
+  checkboxItems String[]  @default([])
+  dropdownItems String[]  @default([])
+  isFilterOut   Boolean   @default(false)
+  isRequired    Boolean   @default(false)
+  placeholder   String?
+  displayOrder  Int       @default(0)
+  isActive      Boolean   @default(true)
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  createdById   Int?
+  createdBy     User?     @relation("AdditionalFieldCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([categoryId, subCategoryId])
+  @@index([isActive, isDeleted])
+  @@map("additional_fields")
+}
+
+// ============================================================================
+// MODULE 8: JOBS & RECRUITMENT
+// ============================================================================
+
+model JobListing {
+  id Int @id @default(autoincrement())
+
+  // Core Info & Taxonomy
+  title         String
+  slug          String   @unique
+  categoryId    Int
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subCategoryId Int?
+
+  // Details & Qualifications
+  description      String?
+  requirements     String[] @default([])
+  responsibilities String[] @default([])
+  benefits         String[] @default([])
+  skills           String[] @default([])
+
+  // Sector, Type & Experience
+  sector          String // it, commerce, finance, healthcare, etc.
+  jobType         String // full-time, part-time, contract, freelance, internship, temporary
+  workMode        String  @default("on-site") // on-site, remote, hybrid
+  experienceLevel String // entry, junior, mid, senior, lead, executive
+  education       String  @default("any") // none, matric, intermediate, bachelor, master, phd, any
+  noOfExperience  String? @default("")
+
+  // Salary Configuration
+  salaryFrom         Float?
+  salaryTo           Float?
+  salaryCurrency     String  @default("INR")
+  salaryPeriod       String  @default("monthly") // monthly, yearly, weekly, daily, hourly
+  isSalaryNegotiable Boolean @default(false)
+  isSalaryHidden     Boolean @default(false)
+
+  // Location & Demographics
+  cityId       Int?
+  city         Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  area         String?
+  address      String?
+  isRemote     Boolean   @default(false)
+  localities   String[]  @default([])
+  gender       String    @default("any") // male, female, any
+  ageRangeFrom Int?
+  ageRangeTo   Int?
+  nationality  String[]  @default([])
+  language     String[]  @default([])
+
+  // Contact Info
+  contactPersonName     String?
+  countryCode           String? @default("+91")
+  mobileNumber          String?
+  phone                 String?
+  altCountryCode        String?
+  alternateMobileNumber String?
+  email                 String?
+  whatsapp              String?
+  website               String?
+  applyEmail            String?
+
+  // Company Info
+  companyName        String?
+  companyLogo        String?
+  companyWebsite     String?
+  companyDescription String?
+  companySize        String? // 1-10, 11-50, 51-200, 201-500, 500+
+  companyAddress     String?
+  companyLocality    String?
+
+  // Media & Metadata
+  images              String[]      @default([])
+  totalPositions      Int           @default(1)
+  applicationDeadline DateTime?
+  availableStatus     String        @default("open") // open, closed, expired, pending
+  leadStatus          LeadStatus    @default(NEW)
+  status              ListingStatus @default(PENDING)
+
+  isFeatured  Boolean @default(false)
+  isUrgent    Boolean @default(false)
+  isVerified  Boolean @default(false)
+  isClaimed   Boolean @default(false)
+  claimedById Int?
+  claimedBy   User?   @relation("JobClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  isActive    Boolean   @default(false)
+  isPublished Boolean   @default(false)
+  isDeleted   Boolean   @default(false)
+  deletedAt   DateTime?
+
+  planId         Int?
+  plan           Plan?      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  planStartedAt  DateTime?
+  planExpiryDate DateTime?
+  planStatus     PlanStatus @default(FREE)
+  stepCompleted  Int        @default(1)
+
+  createdById     Int?
+  createdBy       User?   @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById    Int?
+  approvedBy      User?   @relation("JobApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedById    Int?
+  rejectedBy      User?   @relation("JobRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectionReason String?
+  provider        String  @default("user")
+
+  seo Json?
+
+  // Stats Counters
+  views             Int     @default(0)
+  impressions       Int     @default(0)
+  clicks            Int     @default(0)
+  applications      Int     @default(0)
+  applicationClicks Int     @default(0)
+  paid              Boolean @default(false)
+  legacyPostId      Int?
+  isLegacy          Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  applicationsList JobApplication[]
+
+  @@index([title, isDeleted])
+  @@index([categoryId, subCategoryId])
+  @@index([cityId])
+  @@index([sector, jobType, workMode])
+  @@index([status, isDeleted, isPublished])
+  @@index([salaryFrom, salaryTo])
+  @@index([paid, isFeatured])
+  @@index([legacyPostId])
+  @@map("job_listings")
+}
+
+model JobApplication {
+  id          Int        @id @default(autoincrement())
+  jobId       Int
+  job         JobListing @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  applicantId Int?
+  applicant   User?      @relation("UserJobApplications", fields: [applicantId], references: [id], onDelete: SetNull)
+
+  fullName String
+  email    String
+  phone    String?
+  whatsapp String?
+
+  coverLetter     String?
+  expectedSalary  Float?
+  availableFrom   DateTime?
+  currentJobTitle String?
+  currentCompany  String?
+  totalExperience Float?
+
+  portfolioUrl String?
+  linkedinUrl  String?
+  githubUrl    String?
+
+  resumeUrl          String?
+  resumeOriginalName String?
+
+  status    String    @default("pending") // pending, reviewing, shortlisted, interview, offered, hired, rejected, withdrawn
+  adminNote String?
+  source    String    @default("website") // website, referral, email, whatsapp, other
+  isRead    Boolean   @default(false)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([jobId, email])
+  @@index([jobId, status])
+  @@index([applicantId])
+  @@index([isDeleted, createdAt])
+  @@map("job_applications")
+}
+
+// ============================================================================
+// MODULE 9: PROPERTIES
+// ============================================================================
+
+model PropertyListing {
+  id Int @id @default(autoincrement())
+
+  categoryId    Int
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subCategoryId Int?
+
+  soldBy    String  @default("owner") // broker, agency, owner
+  caeNumber String?
+
+  title       String
+  description String
+  slug        String @unique
+  purpose     String // sale, rent, lease
+
+  // Price & Area
+  priceAmount     Float?
+  priceCurrency   String  @default("INR")
+  priceNegotiable Boolean @default(false)
+  pricePeriod     String  @default("one-time") // monthly, yearly, weekly, one-time
+
+  areaSize Float?
+  areaUnit String @default("sqft") // sqft, sqm
+
+  additionalFields Json?
+  paymentModes     Int[] @default([])
+
+  images String[] @default([])
+
+  // Contact & Location
+  contactPersonName     String?
+  email                 String?
+  cityId                Int?
+  city                  Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  cityNameLower         String?   @default("")
+  countryCode           String?   @default("+91")
+  mobileNumber          String?
+  altCountryCode        String?
+  alternateMobileNumber String?
+
+  address  String?
+  locality String?
+  mapLat   Float?
+  mapLng   Float?
+
+  // Social & Web
+  hasWebsite  Boolean?
+  websiteLink String?
+  videoLink   String?
+  socialLinks Json?
+
+  seo Json?
+
+  planId Int?
+  plan   Plan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  status          ListingStatus @default(PENDING)
+  approvedById    Int?
+  approvedBy      User?         @relation("PropertyApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedById    Int?
+  rejectedBy      User?         @relation("PropertyRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectionReason String?
+  adminNote       String?
+
+  stepCompleted Int     @default(1)
+  isVerified    Boolean @default(false)
+  isPublished   Boolean @default(false)
+  isSold        Boolean @default(false)
+
+  createdById Int?
+  createdBy   User? @relation("PropertyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  leadStatus    LeadStatus    @default(NEW)
+  paymentStatus PaymentStatus @default(PENDING)
+  provider      String        @default("user")
+
+  isClaimed   Boolean @default(false)
+  claimedById Int?
+  claimedBy   User?   @relation("PropertyClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  views         Int       @default(0)
+  isDeleted     Boolean   @default(false)
+  isLegacy      Boolean   @default(false)
+  legacyPostId  Int?
+  paid          Boolean   @default(false)
+  isFeatured    Boolean   @default(false)
+  planStatus    PlanStatus @default(FREE)
+  planExpiryDate DateTime?
+  deletedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([title, isDeleted])
+  @@index([categoryId, subCategoryId])
+  @@index([cityId])
+  @@index([purpose, priceAmount])
+  @@index([status, isDeleted, isPublished])
+  @@index([paid, isFeatured, planStatus])
+  @@index([legacyPostId])
+  @@index([isSold])
+  @@map("property_listings")
+}
+
+// ============================================================================
+// MODULE 10: MARKETPLACE
+// ============================================================================
+
+model MarketplaceListing {
+  id Int @id @default(autoincrement())
+
+  categoryId    Int
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subCategoryId Int?
+
+  title       String
+  description String
+  slug        String @unique
+  condition   String // new, like_new, good, fair
+
+  // Price
+  priceAmount   Float?
+  priceCurrency String  @default("INR")
+  isNegotiable  Boolean @default(false)
+  isFixed       Boolean @default(false)
+  isFree        Boolean @default(false)
+  priceType     String  @default("amount") // amount, free, contact_for_price
+
+  additionalFields Json?
+  images           String[] @default([])
+
+  // Contact & Location
+  contactPersonName     String?
+  email                 String?
+  countryCode           String?   @default("+91")
+  mobileNumber          String?
+  altCountryCode        String?
+  alternateMobileNumber String?
+  locality              String?
+  address               String?
+  cityId                Int?
+  city                  Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+
+  hasWebsite  Boolean?
+  websiteLink String?
+  videoLink   String?
+  socialLinks Json?
+
+  seo Json?
+
+  planId Int?
+  plan   Plan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  status          ListingStatus @default(PENDING)
+  approvedById    Int?
+  approvedBy      User?         @relation("MarketplaceApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedById    Int?
+  rejectedBy      User?         @relation("MarketplaceRejectedBy", fields: [rejectedById], references: [id], onDelete: SetNull)
+  rejectionReason String?
+
+  stepCompleted Int     @default(1)
+  isVerified    Boolean @default(false)
+  isClaimed     Boolean @default(false)
+  claimedById   Int?
+  claimedBy     User?   @relation("MarketplaceClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  isPublished    Boolean    @default(false)
+  isSold         Boolean    @default(false)
+  views          Int        @default(0)
+  paid           Boolean    @default(false)
+  isFeatured     Boolean    @default(false)
+  planStatus     PlanStatus @default(FREE)
+  planExpiryDate DateTime?
+  legacyPostId   Int?
+
+  createdById Int?
+  createdBy   User? @relation("MarketplaceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([title, isDeleted])
+  @@index([categoryId, subCategoryId])
+  @@index([cityId])
+  @@index([priceAmount])
+  @@index([condition])
+  @@index([status, isDeleted, isPublished])
+  @@index([paid, isFeatured, planStatus])
+  @@index([legacyPostId])
+  @@index([isSold])
+  @@map("marketplace_listings")
+}
+
+// ============================================================================
+// MODULE 11: ENQUIRIES & LEADS (Cross-cutting Polymorphic)
+// ============================================================================
+
+model ListingEnquiry {
+  id Int @id @default(autoincrement()) // Legacy: id
+
+  // ==========================================================================
+  // 1. Polymorphic Target (BusinessListing, Job, PropertyListing, MarketplaceListing)
+  // ==========================================================================
+  listingId    Int // Target listing ID
+  listingModel String // BusinessListing, Job, PropertyListing, MarketplaceListing
+  listingSlug  String
+
+  // ==========================================================================
+  // 2. Legacy Cross-References & Target IDs
+  // ==========================================================================
+  userId    Int? // Legacy: user_id (Inquirer / applicant user)
+  user      User?  @relation("EnquiriesSubmitted", fields: [userId], references: [id], onDelete: SetNull)
+  postId    Int? // Legacy: post_id (Business / Post ID)
+  productId Int? // Legacy: product_id (Marketplace product ID)
+  jobId     Int? // Legacy: job_id (Job post ID)
+
+  // ==========================================================================
+  // 3. Submitter Details & Legacy Qualifications
+  // ==========================================================================
+  fullName     String // Legacy: name
+  email        String // Legacy: email
+  countryCode  String  @default("+91")
+  mobileNumber String // Legacy: ph_number
+  message      String? // Legacy: message
+  skills       String? // Legacy: skills (Applicant skills)
+  exp          String? // Legacy: exp (Experience duration)
+
+  // ==========================================================================
+  // 4. Listing Owner & Moderation
+  // ==========================================================================
+  listingOwnerId Int?
+  listingOwner   User? @relation("EnquiriesReceived", fields: [listingOwnerId], references: [id], onDelete: SetNull)
+
+  status    String? @default("new") // new, read, replied
+  ipAddress String?
+  userAgent String?
+
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  legacyId  Int?      @unique
+  deletedAt DateTime? // Legacy: deleted_at
+
+  createdAt DateTime @default(now()) // Legacy: created_at
+  updatedAt DateTime @updatedAt // Legacy: updated_at
+
+  @@index([listingId, listingModel])
+  @@index([listingOwnerId, status])
+  @@index([userId])
+  @@index([postId])
+  @@index([productId])
+  @@index([jobId])
+  @@index([listingSlug])
+  @@index([createdAt])
+  @@index([isDeleted])
+  @@map("listing_enquiries")
+}
+
+// ============================================================================
+// MODULE 12: CLAIMS & OWNERSHIP TRANSFERS (Cross-cutting Polymorphic)
+// ============================================================================
+
+model ListingClaim {
+  id Int @id @default(autoincrement()) // Legacy: id
+
+  // ==========================================================================
+  // 1. Polymorphic Target (BusinessListing, Job, PropertyListing, MarketplaceListing)
+  // ==========================================================================
+  listingId    Int // Legacy: post_id
+  listingModel String @default("BusinessListing") // BusinessListing, Job, PropertyListing, MarketplaceListing
+  listingSlug  String @default("")
+
+  claimedById Int? // Legacy: user_id
+  claimedBy   User? @relation("ClaimsSubmitted", fields: [claimedById], references: [id], onDelete: SetNull)
+
+  // ==========================================================================
+  // 2. Claimant Details & Legacy Fields
+  // ==========================================================================
+  fullName       String // Legacy: name
+  email          String // Legacy: email
+  countryCode    String  @default("+91")
+  mobileNumber   String // Legacy: mobile_number
+  message        String? // Legacy: message
+  idProofImage   String? // Modern: ID proof document / image URL
+  reasonForClaim String? // Modern: Detailed reason for claim
+
+  // ==========================================================================
+  // 3. Workflow, Moderation & Audit
+  // ==========================================================================
+  status       String    @default("pending") // pending, approved, rejected
+  adminNote    String?
+  approvedById Int?
+  approvedBy   User?     @relation("ClaimsReviewed", fields: [approvedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  ipAddress String?
+  userAgent String?
+
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  legacyId  Int?      @unique
+  deletedAt DateTime? // Legacy: deleted_at
+
+  createdAt DateTime @default(now()) // Legacy: created_at
+  updatedAt DateTime @updatedAt // Legacy: updated_at
+
+  @@index([listingId, listingModel, status])
+  @@index([claimedById])
+  @@index([email])
+  @@index([isDeleted])
+  @@map("listing_claims")
+}
+
+// ============================================================================
+// MODULE 13: REVIEWS & RATINGS (Cross-cutting Polymorphic)
+// ============================================================================
+
+model ListingReview {
+  id Int @id @default(autoincrement())
+
+  listingId    Int
+  listingModel String // BusinessListing, Job, PropertyListing, MarketplaceListing
+  listingSlug  String
+
+  reviewerId Int?
+  reviewer   User? @relation("ReviewsWritten", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  fullName   String
+  email      String
+  rating     Int // 1 to 5
+  reviewText String?
+
+  status       String @default("pending") // pending, approved, rejected
+  approvedById Int?
+  approvedBy   User?  @relation("ReviewsApproved", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  ipAddress String?
+  userAgent String?
+
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  legacyId  Int?      @unique
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([listingId, listingModel, email])
+  @@index([listingId, listingModel, status])
+  @@index([reviewerId])
+  @@index([isDeleted])
+  @@map("listing_reviews")
+}
+
+// ============================================================================
+// MODULE 14: LISTING STATS & ANALYTICS (Cross-cutting Polymorphic)
+// ============================================================================
+
+model ListingStat {
+  id Int @id @default(autoincrement())
+
+  listingId    Int
+  listingModel String // BusinessListing, Job, PropertyListing, MarketplaceListing
+  type         String // view, call, website_visit, lead, review, whatsapp, impression, click, application_click
+
+  userId Int?
+  user   User? @relation("StatsUserEvents", fields: [userId], references: [id], onDelete: SetNull)
+
+  ipAddress String  @default("Unknown")
+  userAgent String?
+  legacyKey String? @unique
+  count     Int     @default(1)
+
+  createdAt DateTime @default(now())
+
+  @@index([listingId, listingModel, type, createdAt])
+  @@index([listingId, listingModel, type, ipAddress, createdAt])
+  @@index([createdAt])
+  @@map("listing_stats")
+}
+
+// ============================================================================
+// MODULE 15: ROLES & PERMISSIONS (RBAC Dynamic Management)
+// ============================================================================
+
+model RoleEntity {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  isSystem    Boolean  @default(false)
+  permissions String[] @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@map("roles")
+}
+
+model PermissionEntity {
+  id          Int     @id @default(autoincrement())
+  name        String
+  slug        String  @unique
+  module      String // users, businesses, jobs, properties, marketplace, enquiries, claims, reviews, stats, roles, etc.
+  description String?
+
+  createdAt DateTime @default(now())
+
+  @@index([module])
+  @@index([slug])
+  @@map("permissions")
+}
+
+// ============================================================================
+// MODULE 16: BLOGS & EDITORIAL CATEGORIES
+// ============================================================================
+
+model BlogCategory {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  isLegacy    Boolean  @default(false)
+
+  blogs Blog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@map("blog_categories")
+}
+
+model Blog {
+  id              Int           @id @default(autoincrement())
+  title           String
+  slug            String        @unique
+  content         String
+  excerpt         String?
+  coverImage      String?
+  categoryId      Int?
+  category        BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tags            String[]      @default([])
+  authorId        Int
+  author          User          @relation("BlogsAuthored", fields: [authorId], references: [id], onDelete: Cascade)
+  updatedById     Int?
+  updatedBy       User?         @relation("BlogsUpdated", fields: [updatedById], references: [id], onDelete: SetNull)
+  status          String        @default("draft") // draft, published, rejected
+  rejectionReason String?
+  publishedAt     DateTime?
+  featured        Boolean       @default(false)
+  views           Int           @default(0)
+  readingTime     Int           @default(1)
+  seo             Json?
+  faqs            Json          @default("[]")
+  isLegacy        Boolean       @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([status, publishedAt])
+  @@index([authorId])
+  @@index([categoryId])
+  @@map("blogs")
+}
+
+model ActivityLog {
+  id         Int      @id @default(autoincrement())
+  module     String
+  method     String
+  endpoint   String
+  statusCode Int
+  userId     Int?
+  userName   String   @default("Guest")
+  userRole   String   @default("Guest")
+  client     String   @default("Desktop")
+  ip         String   @default("127.0.0.1")
+  durationMs Int      @default(0)
+  summary    String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([module])
+  @@map("activity_logs")
+}
+
+model CategorySeoContent {
+  id             Int       @id @default(autoincrement())
+  categoryId     Int
+  category       Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  cityId         Int
+  city           Location  @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  heading        String    @default("")
+  contentHtml    String    @default("")
+  pricingContent String    @default("")
+  faqs           Json      @default("[]")
+  isDeleted      Boolean   @default(false)
+  isLegacy       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([categoryId, cityId])
+  @@index([categoryId])
+  @@index([cityId])
+  @@map("category_seo_contents")
+}
+
+// ============================================================================
+// MODULE 17: PAYMENTS & JOB TAXONOMY OPTIONS (Legacy + Modern)
+// ============================================================================
+
+model Payment {
+  id              Int           @id @default(autoincrement())
+  userId          Int?
+  user            User?         @relation("UserPayments", fields: [userId], references: [id], onDelete: SetNull)
+  planId          Int?
+  plan            Plan?         @relation("PlanPayments", fields: [planId], references: [id], onDelete: SetNull)
+  listingModel    String        @default("BusinessListing")
+  listingId       Int?
+  listingTitle    String?
+  legacyUserId    Int?
+  legacyPostId    Int?
+  legacyProductId Int?
+  legacyBannerId  Int?
+  amount          Float         @default(0)
+  currency        String        @default("INR")
+  gateway         String        @default("manual")
+  orderId         String?
+  paymentId       String?
+  status          PaymentStatus @default(PAID)
+  legacyKey       String?       @unique
+  isLegacy        Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([planId])
+  @@index([legacyPostId])
+  @@index([legacyProductId])
+  @@index([listingModel, listingId])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model JobTypeOption {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  slug      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  isLegacy  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("job_types")
+}
+
+model JobPeriodOption {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  slug      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  isLegacy  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("job_periods")
+}
+
+// ============================================================================
+// MODULE 18: REPORTED LISTINGS & CONTACT INQUIRIES (AE Parity)
+// ============================================================================
+
+model ReportedListing {
+  id              Int       @id @default(autoincrement())
+  listingId       Int
+  listingModel    String    @default("BusinessListing")
+  listingSlug     String    @default("")
+  legacyPostId    Int?
+  legacyProductId Int?
+
+  reportedById  Int?
+  reportedBy    User?   @relation("ReportsSubmitted", fields: [reportedById], references: [id], onDelete: SetNull)
+  reporterEmail String?
+
+  reason      String
+  description String?
+
+  status       String    @default("pending") // pending, reviewed, dismissed, action_taken
+  adminNote    String?
+  approvedById Int?
+  approvedBy   User?     @relation("ReportsReviewed", fields: [approvedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  ipAddress String?
+  userAgent String?
+  isDeleted Boolean   @default(false)
+  isLegacy  Boolean   @default(false)
+  legacyId  Int?      @unique
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([listingId, listingModel, status])
+  @@index([status, createdAt])
+  @@index([reportedById])
+  @@map("reported_listings")
+}
+
+model ContactInquiry {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String
+  countryCode  String   @default("+91")
+  mobileNumber String
+  subject      String   @default("General Inquiry")
+  message      String
+  status       String   @default("open") // open, replied, closed, resolved
+  adminNote    String?
+  ipAddress    String?
+  userAgent    String?
+  isDeleted    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("contact_inquiries")
+}

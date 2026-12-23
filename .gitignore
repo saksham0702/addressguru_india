@@ -1,0 +1,81 @@
+# ==============================================================================
+# AddressGuru India — Monorepo .gitignore
+# ==============================================================================
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs & caches
+.next/
+.next-dev/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# Secrets & environment files (NEVER commit real secrets)
+.env
+.env.*
+.env.local
+.env.*.local
+!.env.example
+!api/.env.example
+!frontend/.env.example
+
+# Runtime uploads (preserve folder via .gitkeep)
+uploads/*
+**/uploads/*
+!uploads/.gitkeep
+!**/uploads/.gitkeep
+
+# Raw SQL dumps & backups (keep Prisma DDL schema migrations!)
+*.sql
+*.dump
+*.bak
+!api/prisma/migrations/**/*.sql
+
+# Data migration & one-off cleanup scripts (excluded from repo)
+api/prisma/migrate-*.ts
+api/prisma/import-legacy-*.ts
+api/prisma/dedupe-*.ts
+api/prisma/fix-listing-owners.ts
+api/prisma/realign-*.ts
+api/src/modules/**/*.migration.ts
+
+# Prisma generated client (regenerated during build via `prisma generate`)
+api/src/generated/
+
+# Logs & debug files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Project docs, notes & non-runtime files (excluded from repo)
+/docs/
+frontend/docs/
+PROJECT_DOCS.txt
+UAE_TO_INDIA_SYNC_DOCS.md
+frontend/FRONTEND_DOCS.md
+*_DOCS.md
+*_DOCS.txt
+*_GUIDE.md
+api/skills-lock.json
+/tsconfig.json
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.sw?
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
