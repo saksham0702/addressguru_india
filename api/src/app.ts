@@ -41,16 +41,29 @@ export function createApp(): Express {
   app.use(httpLogger);
   app.use(activityLoggerMiddleware);
 
-  // 7. Top-level health check (for load balancers and orchestrators)
+  // 7. Root & API status endpoints (quick live check)
+  app.get(["/", "/api", "/api/v1"], (_req, res) => {
+    res.json({
+      success: true,
+      message: "AddressGuru India Backend is running",
+      service: "addressguru-india-api",
+      environment: env.NODE_ENV,
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      healthCheck: "/health",
+    });
+  });
+
+  // 8. Top-level health check (for load balancers and orchestrators)
   app.use("/health", healthRouter);
 
-  // 8. Main API routes
+  // 9. Main API routes
   app.use(apiRouter);
 
-  // 9. 404 handler for unmatched routes
+  // 10. 404 handler for unmatched routes
   app.use(notFoundHandler);
 
-  // 10. Centralized error handling
+  // 11. Centralized error handling
   app.use(errorHandler);
 
   return app;
