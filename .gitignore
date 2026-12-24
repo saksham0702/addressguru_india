@@ -11,8 +11,10 @@ node_modules/
 .next/
 .next-dev/
 dist/
-build/
-out/
+/build/
+/out/
+/api/build/
+/frontend/out/
 coverage/
 *.tsbuildinfo
 
@@ -48,8 +50,10 @@ api/src/modules/**/*.migration.ts
 # Prisma generated client (regenerated during build via `prisma generate`)
 api/src/generated/
 
-# Logs & debug files
-logs/
+# Logs & debug files (anchored so src/modules/logs & admin/logs stay tracked!)
+/logs/
+/api/logs/
+/frontend/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
