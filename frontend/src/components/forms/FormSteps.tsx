@@ -22,60 +22,49 @@ export default function FormSteps({
 }) {
   return (
     <>
-      {/* Desktop View matching AE */}
-      <div className="hidden md:flex">
+      {/* Desktop View */}
+      <div className="hidden md:flex items-start justify-between gap-3 w-full">
         {steps.map((step, index) => {
           const isLit = step.active || step.completed;
-          const color = isLit ? "#FF6E04" : "#000000";
           return (
-            <div
-              key={step.step}
-              onClick={() => step.completed && onStepClick?.(step.step)}
-              className={`relative scale-90 p-1 ${
-                step.completed && onStepClick ? "cursor-pointer" : ""
-              }`}
-            >
-              {/* L-Connector Shape */}
-              <span className="absolute top-2.5 left-4.5">
-                <svg width="54" height="67" viewBox="0 0 54 67" fill="none">
-                  <path
-                    d="M11.6079 63.5266C7.12221 63.5266 3.47257 59.8743 3.47257 55.3877V0H0V55.3877C0 61.7905 5.20756 67 11.6079 67H54V63.5266H11.6079Z"
-                    fill={color}
-                  />
-                </svg>
-              </span>
-
-              {/* Horizontal Arrow Connector */}
-              {index < steps.length - 1 && (
-                <span className="absolute top-[69px] left-17">
-                  <svg width="104" height="12" viewBox="0 0 104 12" fill="none">
-                    <path
-                      d="M103.38 5.95776L97.0792 0V5.53015H1.38009V5.52057H0.664062V5.53015H3.00153V6.38677H0.664062V6.39395H1.38009V6.38677H97.0792V11.9145L103.38 5.95776Z"
-                      fill={color}
-                    />
-                  </svg>
-                </span>
-              )}
-
-              {/* Step Number & Text */}
-              <span className="flex md:gap-2.5">
+            <React.Fragment key={step.step}>
+              <div
+                onClick={() => step.completed && onStepClick?.(step.step)}
+                className={`flex items-start gap-3 flex-1 min-w-0 ${
+                  step.completed && onStepClick ? "cursor-pointer" : ""
+                }`}
+              >
                 <span
                   className={`${
                     isLit ? "bg-[#FF6E04]" : "bg-black"
-                  } text-white z-10 rounded-full flex p-5 font-bold text-xl items-center justify-center h-10 w-10`}
+                  } text-white shrink-0 rounded-full flex font-bold text-base items-center justify-center h-10 w-10 shadow-xs`}
                 >
                   {step.completed && !step.active ? "✓" : step.step}
                 </span>
-                <span className="flex flex-col justify-around gap-1 h-14">
-                  <h5 className="text-[15px] font-semibold leading-4.5 text-[#323232]">
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <h5
+                    className={`text-sm font-semibold leading-snug break-words ${
+                      isLit ? "text-[#FF6E04]" : "text-[#323232]"
+                    }`}
+                  >
                     {step.title}
                   </h5>
-                  <p className="text-[10px] leading-3 w-32 font-medium text-[#5B5B5B]">
+                  <p className="text-[11px] leading-4 text-[#5B5B5B] mt-0.5 break-words">
                     {step.description}
                   </p>
-                </span>
-              </span>
-            </div>
+                </div>
+              </div>
+
+              {index < steps.length - 1 && (
+                <div className="flex items-center pt-5 shrink-0 w-6 lg:w-10">
+                  <div
+                    className={`h-0.5 w-full rounded-full ${
+                      step.completed ? "bg-[#FF6E04]" : "bg-gray-300"
+                    }`}
+                  />
+                </div>
+              )}
+            </React.Fragment>
           );
         })}
       </div>

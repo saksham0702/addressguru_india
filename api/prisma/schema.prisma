@@ -898,9 +898,11 @@ model PropertyListing {
   priceCurrency   String  @default("INR")
   priceNegotiable Boolean @default(false)
   pricePeriod     String  @default("one-time") // monthly, yearly, weekly, one-time
+  priceType       String? @default("amount") // amount, free, contact, negotiable
 
-  areaSize Float?
-  areaUnit String @default("sqft") // sqft, sqm
+  areaSize    Float?
+  areaUnit    String  @default("sqft") // sqft, sqm
+  floorNumber String?
 
   additionalFields Json?
   paymentModes     Int[] @default([])

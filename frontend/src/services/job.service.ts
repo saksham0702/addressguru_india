@@ -45,6 +45,14 @@ function normalizeJobRow(item: any): JobListing {
     views: Number(item.views ?? 0) || 0,
     salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
     salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
+    openings: item.openings ?? item.totalPositions ?? 1,
+    locality:
+      item.locality ||
+      item.area ||
+      (Array.isArray(item.localities) && item.localities[0]) ||
+      "",
+    phone: item.phone || item.mobileNumber || "",
+    whatsapp: item.whatsapp || "",
     experience: item.experience || item.noOfExperience || item.experienceLevel || "",
     companyName: item.companyName || item.contactPersonName || "Employer",
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
@@ -211,9 +219,30 @@ export const jobService = {
     return { jobs: mine, total: mine.length };
   },
 
+  async getAdminJobs(params: GetJobsParams = {}) {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/jobs", {
+        ...params,
+        limit: params.limit ?? 100,
+      } as unknown as Record<string, string | number | boolean>);
+      const rawList = Array.isArray(raw?.jobs)
+        ? raw.jobs
+        : Array.isArray(raw?.listings)
+          ? raw.listings
+          : [];
+      const list: JobListing[] = rawList.map(normalizeJobRow);
+      return {
+        jobs: list,
+        total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+      };
+    }
+    return this.getJobs(params);
+  },
+
   async updateJob(id: string, updates: Partial<JobListing>): Promise<JobListing | null> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.put<JobListing>(`/jobs/${id}`, updates);
+      const updated = await apiClient.put<any>(`/jobs/${id}`, updates);
+      return updated ? normalizeJobRow(updated) : null;
     }
     const idx = jobStore.findIndex((j) => j.id === id);
     if (idx === -1) return null;

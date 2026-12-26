@@ -9,6 +9,7 @@ import { useClassifieds } from "@/providers/ClassifiedsProvider";
 interface PostAdsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialModule?: ModuleType;
 }
 
 type ModuleType = "business" | "property" | "marketplace" | "job";
@@ -65,10 +66,12 @@ const POST_OPTIONS: {
  * Step 1: Modules (Business Listings, Properties, Jobs, Marketplace)
  * Step 2: Live Categories for the selected module
  */
-export function PostAdsModal({ isOpen, onClose }: PostAdsModalProps) {
+export function PostAdsModal({ isOpen, onClose, initialModule }: PostAdsModalProps) {
   const router = useRouter();
   const { categories } = useClassifieds();
-  const [selectedModule, setSelectedModule] = useState<(typeof POST_OPTIONS)[number] | null>(null);
+  const [selectedModule, setSelectedModule] = useState<(typeof POST_OPTIONS)[number] | null>(() =>
+    initialModule ? POST_OPTIONS.find((o) => o.type === initialModule) || null : null
+  );
 
   const moduleCategories = useMemo(() => {
     if (!selectedModule) return [];
@@ -201,13 +204,15 @@ export function PostAdsModal({ isOpen, onClose }: PostAdsModalProps) {
                   >
                     &larr; Change Module
                   </button>
-                  <Link
-                    href={selectedModule.href}
-                    onClick={handleClose}
-                    className="text-xs font-bold text-[#FF6E04] hover:underline"
-                  >
-                    Open {selectedModule.title} Form &rarr;
-                  </Link>
+                  {selectedModule.type !== "business" && (
+                    <Link
+                      href={selectedModule.href}
+                      onClick={handleClose}
+                      className="text-xs font-bold text-[#FF6E04] hover:underline"
+                    >
+                      Open {selectedModule.title} Form &rarr;
+                    </Link>
+                  )}
                 </div>
               </>
             )}

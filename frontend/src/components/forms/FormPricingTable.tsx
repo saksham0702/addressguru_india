@@ -62,6 +62,9 @@ export default function FormPricingTable({
   subTitle,
 }: FormPricingTableProps) {
   const isBusiness = planType === "business";
+  const visiblePlans = plans.filter(
+    (p) => !p.planType || p.planType.toLowerCase() === planType.toLowerCase()
+  );
 
   const displayTitle =
     title ||
@@ -110,7 +113,7 @@ export default function FormPricingTable({
         </p>
       </div>
 
-      {plans.length === 0 ? (
+      {visiblePlans.length === 0 ? (
         <div className="max-w-xl mx-auto rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-2">
           <p className="text-sm font-bold text-slate-800">Standard Free Submission</p>
           <p className="text-xs text-slate-500">
@@ -120,7 +123,7 @@ export default function FormPricingTable({
       ) : null}
 
       {/* Business Comparison Table on Desktop (>= md) */}
-      {isBusiness && plans.length > 0 && (
+      {isBusiness && visiblePlans.length > 0 && (
         <div className="hidden md:block max-w-5xl mx-auto overflow-x-auto rounded-2xl border border-slate-200 shadow-sm bg-white mb-6">
           <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
@@ -128,7 +131,7 @@ export default function FormPricingTable({
                 <th className="sticky left-0 z-20 bg-slate-50/90 w-56 align-bottom px-5 py-5 border-b border-r border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
                   Features Comparison
                 </th>
-                {plans.map((plan) => {
+                {visiblePlans.map((plan) => {
                   const isSelected = selectedPlanId === plan.id;
                   return (
                     <th
@@ -191,7 +194,7 @@ export default function FormPricingTable({
                   <td className="px-5 py-3.5 border-r border-slate-200 text-xs font-semibold text-slate-700">
                     {row.label}
                   </td>
-                  {plans.map((plan) => {
+                  {visiblePlans.map((plan) => {
                     const enabled = row.resolve(plan);
                     return (
                       <td
@@ -221,7 +224,7 @@ export default function FormPricingTable({
           isBusiness ? "md:hidden" : ""
         } grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 max-w-6xl mx-auto`}
       >
-        {plans.map((plan) => {
+        {visiblePlans.map((plan) => {
           const isSelected = selectedPlanId === plan.id;
           return (
             <div

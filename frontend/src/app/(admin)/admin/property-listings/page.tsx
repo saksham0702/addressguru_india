@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -16,8 +16,10 @@ import {
   RotateCcw,
   Pencil,
 } from "lucide-react";
+import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { propertyService } from "@/services/property.service";
 import { FollowUpEntry, PropertyListing } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -35,8 +37,28 @@ import {
 } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminPropertyListingsPage() {
-  const { properties, updatePropertyStatus, deleteProperty } = useClassifieds();
+  const { authReady } = useAuth();
+  const { properties: contextProperties, updatePropertyStatus, deleteProperty } = useClassifieds();
   const { showToast } = useToast();
+  const [serverProperties, setServerProperties] = useState<PropertyListing[] | null>(null);
+
+  const fetchAdminProperties = useCallback(async () => {
+    try {
+      const res = await propertyService.getAdminProperties({ limit: 100 });
+      if (Array.isArray(res?.properties)) {
+        setServerProperties(res.properties);
+      }
+    } catch {
+      // Fallback to contextProperties
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    fetchAdminProperties();
+  }, [authReady, fetchAdminProperties]);
+
+  const properties = serverProperties ?? contextProperties;
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");

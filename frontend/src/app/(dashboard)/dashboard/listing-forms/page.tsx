@@ -17,7 +17,7 @@ import {
   parseStoredPhone,
   validatePhoneDigits,
 } from "@/utils/phone";
-import { isValidEmail, resolveHasWebsite, validateDescriptionContent } from "@/utils/validation";
+import { isValidEmail, isValidHttpUrl, resolveHasWebsite, validateDescriptionContent } from "@/utils/validation";
 import { FormStep } from "@/components/forms/FormSteps";
 import {
   CategoryBannerHeader,
@@ -77,7 +77,7 @@ function BusinessListingWizardInner() {
   const defaultCat =
     availableCategories.find((c) => c.slug === initialCatSlug) || availableCategories[0];
   const [categorySlug, setCategorySlug] = useState<string>(
-    defaultCat?.slug || "digital-marketing-agency"
+    defaultCat?.slug || initialCatSlug || ""
   );
   const [subCategoryId, setSubCategoryId] = useState<string>(
     defaultCat?.subCategories?.[0]?.id || ""
@@ -126,7 +126,7 @@ function BusinessListingWizardInner() {
 
   useEffect(() => {
     catalogService
-      .getPlans()
+      .getPlans("BUSINESS")
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
@@ -139,21 +139,26 @@ function BusinessListingWizardInner() {
   const activeCategory = useMemo(
     () =>
       availableCategories.find(
-        (c) => c.slug === categorySlug || c.id === categorySlug
+        (c) => c.slug === categorySlug || String(c.id) === String(categorySlug)
       ) || availableCategories[0],
     [availableCategories, categorySlug]
   );
 
   useEffect(() => {
-    if (!editId && initialCatSlug) {
+    if (editId || availableCategories.length === 0) return;
+    if (initialCatSlug) {
       const matched = availableCategories.find(
         (c) => c.slug.toLowerCase() === initialCatSlug.toLowerCase() || String(c.id) === initialCatSlug
       );
       if (matched) {
         setCategorySlug(matched.slug);
+        return;
       }
     }
-  }, [editId, initialCatSlug, availableCategories]);
+    if (!categorySlug) {
+      setCategorySlug(availableCategories[0].slug);
+    }
+  }, [editId, initialCatSlug, availableCategories, categorySlug]);
 
   type FeatureOpt = { id: number; name: string };
   const [catFeatures, setCatFeatures] = useState<{
@@ -202,7 +207,12 @@ function BusinessListingWizardInner() {
         ];
         const mappedFields: AdditionalFieldConfig[] = Array.isArray(res.additionalFields)
           ? res.additionalFields
-              .filter((f: any) => f && f.fieldLabel)
+              .filter(
+                (f: any) =>
+                  f &&
+                  f.fieldLabel &&
+                  String(f.fieldLabel).trim().toLowerCase() !== "business name"
+              )
               .map((f: any) => {
                 const rawType = String(f.fieldType || "text").toLowerCase();
                 const type: AdditionalFieldType = allowedTypes.includes(rawType as AdditionalFieldType)
@@ -302,9 +312,11 @@ function BusinessListingWizardInner() {
       const hasValidHours =
         Boolean(wh) &&
         typeof wh === "object" &&
-        Object.values(wh!).some(
-          (d) => (d?.is_open === "1" || d?.is_open === true) && (d?.is24Hours || (d?.open_time && d?.close_time))
-        );
+        Object.values(wh!).some((d) => {
+          const rawOpen = d?.is_open as unknown;
+          const isOpen = rawOpen === "1" || rawOpen === 1 || rawOpen === true || rawOpen === "true";
+          return isOpen && (d?.is24Hours || (d?.open_time && d?.close_time));
+        });
       setWorkingHours(hasValidHours && wh ? wh : DEFAULT_WEEKLY_SCHEDULE);
 
       const parsedMob = parseStoredPhone(existing.mobileNumber || "");
@@ -503,19 +515,25 @@ function BusinessListingWizardInner() {
         nextErrs.businessName = "Business name must be at least 2 characters";
       }
       const descLen = description.trim().length;
-      if (descLen < 30) {
-        nextErrs.description = "Description must be at least 30 characters";
+      if (descLen < 500) {
+        nextErrs.description = "Description must be at least 500 characters";
       } else if (descLen > 2000) {
         nextErrs.description = "Description cannot exceed 2000 characters";
       } else {
         const ruleMsg = validateDescriptionContent(description);
         if (ruleMsg) nextErrs.description = ruleMsg;
       }
-      const hasOpenDay = Object.values(workingHours || {}).some(
-        (d) =>
-          (d?.is_open === "1" || d?.is_open === true) &&
-          (Boolean(d?.is24Hours) || (Boolean(d?.open_time) && Boolean(d?.close_time)))
-      );
+      if (facilitySuggestions.length > 0 && facilities.length === 0) {
+        nextErrs.facilities = "Please add at least one facility";
+      }
+      if (serviceSuggestions.length > 0 && services.length === 0) {
+        nextErrs.services = "Please add at least one service";
+      }
+      const hasOpenDay = Object.values(workingHours || {}).some((d) => {
+        const rawOpen = d?.is_open as unknown;
+        const isOpen = rawOpen === "1" || rawOpen === 1 || rawOpen === true || rawOpen === "true";
+        return isOpen && (Boolean(d?.is24Hours) || (Boolean(d?.open_time) && Boolean(d?.close_time)));
+      });
       if (!hasOpenDay) {
         nextErrs.workingHours = "Please select opening and closing timings for at least one day";
       }
@@ -540,9 +558,15 @@ function BusinessListingWizardInner() {
       }
       if (!contact.city.trim()) nextErrs.city = "Please select a city";
       if (!contact.address.trim()) nextErrs.address = "Complete street address is required";
+      if (contact.hasWebsite && !isValidHttpUrl(contact.websiteLink)) {
+        nextErrs.websiteLink = "Enter a valid website URL (e.g. https://example.com)";
+      }
     }
 
     if (targetStep === 3) {
+      if (!logo.trim()) {
+        nextErrs.logo = "Please upload your business logo";
+      }
       if (images.length === 0) {
         nextErrs.images = "Please upload at least 1 business photo";
       }
@@ -618,8 +642,8 @@ function BusinessListingWizardInner() {
           : { subCategoryId: null }),
         ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
         ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
-        establishedYear: establishedYear ? Number(establishedYear) : undefined,
-        gstNumber: gstNumber.trim() || undefined,
+        establishedYear: establishedYear ? Number(establishedYear) : null,
+        gstNumber: gstNumber.trim() || null,
         description: description.trim(),
         facilities: resolveFeatureIds(facilities, catFeatures.facilities),
         services: resolveFeatureIds(services, catFeatures.services),
@@ -640,7 +664,7 @@ function BusinessListingWizardInner() {
           ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
           : undefined,
         city: contact.city,
-        locality: contact.locality.trim() || contact.city,
+        locality: contact.locality.trim(),
         businessAddress: contact.address.trim(),
         hasWebsite: contact.hasWebsite,
         websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || undefined : undefined,
@@ -699,7 +723,11 @@ function BusinessListingWizardInner() {
         steps={steps}
         currentStep={step}
         totalSteps={4}
-        onStepClick={(s) => setStep(s)}
+        onStepClick={(s) => {
+          if (s < step || validateStep(step)) {
+            setStep(s);
+          }
+        }}
         onPrev={() => setStep((s) => Math.max(1, s - 1))}
         onNext={handleNext}
         onSubmit={handleSubmit}
@@ -797,7 +825,7 @@ function BusinessListingWizardInner() {
                   About Business / Description <span className="text-red-500">*</span>
                 </label>
                 <span className="text-[11px] text-gray-400">
-                  {description.length}/2000 chars (min 30, max 2000 — no phones/emails/links)
+                  {description.length}/2000 chars (min 500, max 2000 — no phones/emails/links)
                 </span>
               </div>
               <textarea
@@ -828,21 +856,33 @@ function BusinessListingWizardInner() {
               <div className="pt-4 border-t border-gray-100 space-y-6">
                 {(facilitySuggestions.length > 0 || facilities.length > 0) && (
                   <DynamicStringListField
-                    label="Facilities Available"
+                    label="Facilities Available *"
                     items={facilities}
-                    onChange={setFacilities}
+                    onChange={(next) => {
+                      setFacilities(next);
+                      if (next.length > 0 && errors.facilities) {
+                        setErrors((p) => ({ ...p, facilities: "" }));
+                      }
+                    }}
                     suggestions={facilitySuggestions}
                     placeholder="Add facility..."
+                    error={errors.facilities}
                   />
                 )}
 
                 {(serviceSuggestions.length > 0 || services.length > 0) && (
                   <DynamicStringListField
-                    label="Services Offered"
+                    label="Services Offered *"
                     items={services}
-                    onChange={setServices}
+                    onChange={(next) => {
+                      setServices(next);
+                      if (next.length > 0 && errors.services) {
+                        setErrors((p) => ({ ...p, services: "" }));
+                      }
+                    }}
                     suggestions={serviceSuggestions}
                     placeholder="Add service..."
+                    error={errors.services}
                   />
                 )}
 
@@ -944,16 +984,24 @@ function BusinessListingWizardInner() {
             <ImageUploadSections
               showLogo
               logo={logo}
-              onLogoChange={setLogo}
+              onLogoChange={(nextLogo) => {
+                setLogo(nextLogo);
+                if (nextLogo.trim() && errors.logo) setErrors((p) => ({ ...p, logo: "" }));
+              }}
               images={images}
               onImagesChange={(next) => {
                 setImages(next);
                 if (next.length > 0 && errors.images) setErrors((p) => ({ ...p, images: "" }));
               }}
               maxImages={10}
-              logoLabel="Business Logo / Brand Emblem"
+              logoLabel="Business Logo / Brand Emblem *"
               galleryLabel="Business Photos & Showcase Gallery *"
             />
+            {errors.logo && (
+              <p data-error="true" className="text-xs font-medium text-red-500">
+                {errors.logo}
+              </p>
+            )}
             {errors.images && (
               <p data-error="true" className="text-xs font-medium text-red-500">
                 {errors.images}

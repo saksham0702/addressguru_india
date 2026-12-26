@@ -87,12 +87,20 @@ class HttpClient {
       : await response.text().catch(() => null);
 
     if (!response.ok) {
+      const errObj =
+        payload && typeof payload === "object" && "error" in payload
+          ? (payload as { error?: { message?: unknown } }).error
+          : null;
+      const extractedMsg =
+        (errObj && typeof errObj === "object" && "message" in errObj && errObj.message
+          ? String(errObj.message)
+          : null) ||
+        (payload && typeof payload === "object" && "message" in payload && (payload as { message?: unknown }).message
+          ? String((payload as { message?: unknown }).message)
+          : null);
       const error: ApiError = {
         status: response.status,
-        message:
-          (payload && typeof payload === "object" && "message" in payload
-            ? String((payload as { message?: unknown }).message)
-            : null) || `Request failed with status ${response.status}`,
+        message: extractedMsg || `Request failed with status ${response.status}`,
         details: payload,
       };
       throw error;

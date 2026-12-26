@@ -4,20 +4,19 @@ import React, { useState, useRef } from "react";
 import { ENV, resolveMediaUrl } from "@/config/env";
 import { apiClient } from "@/lib/http/apiClient";
 
-function toAbsoluteMediaUrl(url: string): string {
+function normalizeUploadedMediaPath(url: string): string {
   if (!url) return "";
   if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
     return url;
   }
-  const base = ENV.MEDIA_URL.replace(/\/+$/, "");
-  return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
+  return url.startsWith("/") ? url : `/${url}`;
 }
 
 async function uploadSingleMedia(blobOrFile: Blob | File, filename = "upload.jpg"): Promise<string> {
   const formData = new FormData();
   formData.append("file", blobOrFile, filename);
   const res = await apiClient.post<{ url: string }>("/media/single?profile=listingImage", formData);
-  return toAbsoluteMediaUrl(res?.url || "");
+  return normalizeUploadedMediaPath(res?.url || "");
 }
 
 async function uploadMultipleMedia(files: File[]): Promise<string[]> {
@@ -27,7 +26,7 @@ async function uploadMultipleMedia(files: File[]): Promise<string[]> {
   }
   const res = await apiClient.post<Array<{ url: string }>>("/media/multiple?profile=listingImage", formData);
   if (!Array.isArray(res)) return [];
-  return res.map((item) => toAbsoluteMediaUrl(item.url)).filter(Boolean);
+  return res.map((item) => normalizeUploadedMediaPath(item.url)).filter(Boolean);
 }
 import {
   UploadCloud,

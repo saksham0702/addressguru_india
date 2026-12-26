@@ -73,8 +73,19 @@ export default function TimingsEditor({
       ? schedule
       : DEFAULT_WEEKLY_SCHEDULE;
 
-  const isEntryOpen = (entry?: WorkingDayHours) =>
-    entry?.is_open === "1" || entry?.is_open === true;
+  const isEntryOpen = (entry?: WorkingDayHours) => {
+    const raw = entry?.is_open as unknown;
+    return raw === "1" || raw === 1 || raw === true || raw === "true";
+  };
+
+  const getDayEntry = (day: string): WorkingDayHours => {
+    const direct = safeSchedule[day];
+    if (direct) return direct;
+    const lowerKey = Object.keys(safeSchedule).find(
+      (k) => k.toLowerCase() === day.toLowerCase()
+    );
+    return (lowerKey ? safeSchedule[lowerKey] : undefined) || DEFAULT_WEEKLY_SCHEDULE[day];
+  };
 
   const toggleDay = (day: string) => {
     setSchedule((prev) => {
@@ -155,11 +166,7 @@ export default function TimingsEditor({
 
       <div className="px-4 border border-gray-200 rounded-xl bg-white">
         {DAYS.map((day) => {
-          const settings = safeSchedule[day] || {
-            is_open: "0",
-            open_time: "09:00",
-            close_time: "18:00",
-          };
+          const settings = getDayEntry(day);
           const isOpen = isEntryOpen(settings);
           const is24Hours =
             Boolean(settings.is24Hours) ||

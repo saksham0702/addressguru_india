@@ -218,9 +218,14 @@ export const catalogService = {
   },
 
   // Plans
-  async getPlans(): Promise<Plan[]> {
+  async getPlans(planType?: string): Promise<Plan[]> {
+    const normalizedType = planType ? planType.toUpperCase() : undefined;
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.get<Plan[]>("/plans");
+      const query = normalizedType ? `?planType=${encodeURIComponent(normalizedType)}` : "";
+      return apiClient.get<Plan[]>(`/plans${query}`);
+    }
+    if (normalizedType) {
+      return MOCK_PLANS.filter((p) => !p.planType || p.planType.toUpperCase() === normalizedType);
     }
     return [...MOCK_PLANS];
   },

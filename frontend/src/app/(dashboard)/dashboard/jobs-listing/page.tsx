@@ -14,7 +14,7 @@ import {
   parseStoredPhone,
   validatePhoneDigits,
 } from "@/utils/phone";
-import { isValidEmail, validateDescriptionContent } from "@/utils/validation";
+import { isValidEmail, isValidHttpUrl, resolveHasWebsite, validateDescriptionContent } from "@/utils/validation";
 import { FormStep } from "@/components/forms/FormSteps";
 import { DynamicStringListField, WizardShell, scrollToFirstError } from "@/components/forms/WizardShell";
 import ContactAndSocialSection, {
@@ -129,7 +129,7 @@ function JobsWizardInner() {
 
   useEffect(() => {
     catalogService
-      .getPlans()
+      .getPlans("JOB")
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
@@ -231,8 +231,48 @@ function JobsWizardInner() {
     if (!editId || !authReady) return;
     let active = true;
     const populateFromExisting = (existing: JobListing) => {
+      const ext = existing as JobListing & {
+        category?: string;
+        subCategory?: string;
+        address?: string;
+        sector?: string;
+        education?: string;
+        gender?: string;
+        ageRangeFrom?: number | null;
+        ageRangeTo?: number | null;
+        companyWebsite?: string | null;
+        website?: string | null;
+        hasWebsite?: boolean | null;
+        contactPersonName?: string | null;
+        area?: string | null;
+        localities?: string[];
+        salaryPeriod?: string | null;
+        totalPositions?: number | null;
+        categoryId?: number;
+        subCategoryId?: number;
+        planId?: number;
+        plan?: Plan;
+      };
       setEditingRecordId(String(existing.id));
       setTitle(existing.title || "");
+      if (ext.categoryId) {
+        const catMatch = liveJobCategories.find((c) => String(c.id) === String(ext.categoryId));
+        if (catMatch) setJobCategory(catMatch.name);
+      } else if (ext.category) {
+        setJobCategory(String(ext.category));
+      }
+      if (ext.subCategory) setJobSubCategory(String(ext.subCategory));
+      if (ext.sector) {
+        const cleanSector = String(ext.sector).split(" (")[0].trim();
+        if (cleanSector) setSector(cleanSector);
+      }
+      if (ext.education) setEducation(ext.education);
+      if (ext.gender) setGenderPreference(ext.gender);
+      if (ext.ageRangeFrom != null && ext.ageRangeTo != null) {
+        setAgeLimit(`${ext.ageRangeFrom}-${ext.ageRangeTo}`);
+      } else if (ext.ageRangeFrom != null) {
+        setAgeLimit(`${ext.ageRangeFrom}+`);
+      }
       setCompanyName(existing.companyName || "");
       setCompanyLogo(existing.companyLogo || "");
       setCompanyDescription(existing.companyDescription || "");
@@ -240,18 +280,41 @@ function JobsWizardInner() {
       setSkills(existing.skills || []);
       setResponsibilities(existing.responsibilities || []);
       setRequirements(existing.requirements || []);
+      if (Array.isArray((existing as any).benefits)) setBenefits((existing as any).benefits);
       setJobType(existing.jobType || "full-time");
-      if ((existing as any).salaryPeriod) setSalaryPeriod(String((existing as any).salaryPeriod).toLowerCase());
+      if (ext.salaryPeriod) setSalaryPeriod(String(ext.salaryPeriod).toLowerCase());
       if (existing.workMode) setWorkMode(existing.workMode);
-      if (existing.salaryMin) setSalaryMin(String(existing.salaryMin));
-      if (existing.salaryMax) setSalaryMax(String(existing.salaryMax));
-      if (existing.openings) setOpenings(String(existing.openings));
+      if (existing.experience) setExperience(existing.experience);
+      if (existing.salaryMin != null) setSalaryMin(String(existing.salaryMin));
+      if (existing.salaryMax != null) setSalaryMax(String(existing.salaryMax));
+      if (existing.salaryMin != null || existing.salaryMax != null) {
+        const matchedBracket = JOB_SALARY_OPTIONS.find(
+          (opt) =>
+            opt.min === Number(existing.salaryMin ?? 0) &&
+            opt.max === Number(existing.salaryMax ?? 0)
+        );
+        if (matchedBracket) setSalaryBracket(matchedBracket.value);
+      }
+      const pos = existing.openings ?? ext.totalPositions;
+      if (pos != null) setOpenings(String(pos));
+      if (ext.plan) {
+        setSelectedPlan(ext.plan);
+      } else if (ext.planId) {
+        setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
+      }
+      const resolvedSite = ext.companyWebsite || ext.website || "";
+      const parsedMob = parseStoredPhone(existing.phone || "");
       setContact((p) => ({
         ...p,
+        name: ext.contactPersonName || user?.name || p.name,
         email: existing.email || user?.email || "",
-        mobile: existing.phone || "",
+        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || existing.phone || "",
         city: existing.city || p.city,
-        locality: existing.locality || "",
+        locality: existing.locality || ext.area || ext.localities?.[0] || "",
+        address: ext.address || "",
+        hasWebsite: resolveHasWebsite(ext.hasWebsite, resolvedSite),
+        websiteLink: resolvedSite,
       }));
     };
 
@@ -352,6 +415,9 @@ function JobsWizardInner() {
       const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Recruiter mobile");
       if (phoneErr) nextErrs.mobile = phoneErr;
       if (!contact.city.trim()) nextErrs.city = "Hiring city is required";
+      if (contact.hasWebsite && !isValidHttpUrl(contact.websiteLink)) {
+        nextErrs.websiteLink = "Enter a valid website URL (e.g. https://example.com)";
+      }
     }
 
     setErrors(nextErrs);
@@ -394,11 +460,14 @@ function JobsWizardInner() {
         description.trim(),
         benefits.length ? `Benefits: ${benefits.join(", ")}.` : "",
         languages.length ? `Languages: ${languages.join(", ")}.` : "",
-        genderPreference !== "Any Gender" ? `Gender Preference: ${genderPreference}.` : "",
-        ageLimit ? `Age Limit: ${ageLimit}.` : "",
       ]
         .filter(Boolean)
         .join("\n\n");
+
+      const ageMatch = ageLimit.match(/(\d+)\s*[-–]\s*(\d+)/);
+      const ageSingle = !ageMatch ? ageLimit.match(/(\d+)/) : null;
+      const ageRangeFrom = ageMatch ? Number(ageMatch[1]) : ageSingle ? Number(ageSingle[1]) : null;
+      const ageRangeTo = ageMatch ? Number(ageMatch[2]) : null;
 
       const jobPayload = {
         ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : { categoryId: 1 }),
@@ -408,21 +477,26 @@ function JobsWizardInner() {
         companyName: companyName.trim(),
         companyLogo: companyLogo || "/assets/Job/adxventure.png",
         companyDescription: companyDescription.trim() || undefined,
-        companyWebsite: contact.websiteLink.trim() || undefined,
+        hasWebsite: contact.hasWebsite,
+        companyWebsite: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
         city: contact.city,
-        locality: contact.locality.trim() || undefined,
-        area: contact.locality.trim() || contact.city,
+        locality: contact.locality.trim(),
+        area: contact.locality.trim(),
+        localities: contact.locality.trim() ? [contact.locality.trim()] : [],
         address: contact.address.trim() || contact.city,
         isRemote: workMode === "Remote",
         jobType: jobType as JobListing["jobType"],
         workMode,
-        sector: `${sector} (${jobCategory}${jobSubCategory ? ` - ${jobSubCategory}` : ""})`,
+        sector,
+        gender: genderPreference,
+        ageRangeFrom,
+        ageRangeTo,
         experienceLevel: experience,
         noOfExperience: experience,
-        salaryMin: salaryMin ? Number(salaryMin) : undefined,
-        salaryMax: salaryMax ? Number(salaryMax) : undefined,
-        salaryFrom: salaryMin ? Number(salaryMin) : null,
-        salaryTo: salaryMax ? Number(salaryMax) : null,
+        salaryMin: salaryMin !== "" ? Number(salaryMin) : undefined,
+        salaryMax: salaryMax !== "" ? Number(salaryMax) : undefined,
+        salaryFrom: salaryMin !== "" ? Number(salaryMin) : null,
+        salaryTo: salaryMax !== "" ? Number(salaryMax) : null,
         salaryCurrency: "INR",
         salaryPeriod,
         currency: "INR",
@@ -435,8 +509,10 @@ function JobsWizardInner() {
         responsibilities,
         requirements,
         benefits,
+        contactPersonName: contact.name.trim(),
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        whatsapp: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         email: contact.email.trim(),
         plan: selectedPlan || undefined,
         seo: {

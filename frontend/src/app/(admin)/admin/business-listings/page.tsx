@@ -994,15 +994,28 @@ export default function AdminBusinessListingsPage() {
                             )}
 
                             {item.status === "rejected" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setWaModalState({ listing: item, actionType: "approved" })
-                                }
-                                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
-                              >
-                                <CheckCircle2 size={13} /> Approve
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWaModalState({ listing: item, actionType: "approved" })
+                                  }
+                                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                >
+                                  <CheckCircle2 size={13} /> Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await updateStatus(item.id, "pending");
+                                    showToast(`${item.businessName} moved back to Pending`, "info");
+                                    fetchAdminListings();
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
+                                >
+                                  <RotateCcw size={12} /> Unapprove
+                                </button>
+                              </>
                             )}
 
                             <button

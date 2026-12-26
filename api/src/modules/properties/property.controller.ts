@@ -50,11 +50,17 @@ function normalizePropertyPayload(body: Record<string, any>): Record<string, any
   const pricePeriod = body["pricePeriod"] ?? body["price_period"] ?? body["period"];
   if (pricePeriod !== undefined) result["pricePeriod"] = String(pricePeriod).trim();
 
+  const priceType = body["priceType"] ?? body["price_type"];
+  if (priceType !== undefined) result["priceType"] = priceType ? String(priceType).trim() : null;
+
   const areaSize = body["areaSize"] ?? body["area_size"];
   if (areaSize !== undefined) result["areaSize"] = areaSize ? Number(areaSize) : null;
 
   const areaUnit = body["areaUnit"] ?? body["area_unit"];
   if (areaUnit !== undefined) result["areaUnit"] = String(areaUnit).trim();
+
+  const floorNumber = body["floorNumber"] ?? body["floor_number"];
+  if (floorNumber !== undefined) result["floorNumber"] = floorNumber ? String(floorNumber).trim() : null;
 
   const payments = body["payments"] ?? body["paymentModes"];
   if (payments !== undefined) {

@@ -50,8 +50,8 @@ export function resolveMediaUrl(src?: string | null, fallback = "/assets/bannerI
   const cleanPath = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
 
   // Legacy subdirectory paths (e.g. "business/uttarakhand/2023/05/foo.jpeg",
-  // "marketplace/...", "job_images/...") live under Laravel's public /storage/ disk.
-  if (/^(business|marketplace|job_images)\//i.test(cleanPath)) {
+  // "marketplace/...", "job_images/...", "property/...") live under Laravel's public /storage/ disk.
+  if (/^(business|marketplace|job_images|property|properties)\//i.test(cleanPath)) {
     const legacySiteBase = (
       process.env.NEXT_PUBLIC_LEGACY_STORAGE_URL || "https://www.addressguru.in/storage"
     ).replace(/\/+$/, "");

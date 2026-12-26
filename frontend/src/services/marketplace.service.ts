@@ -137,7 +137,8 @@ export const marketplaceService = {
 
   async createItem(data: Partial<MarketplaceListing>): Promise<MarketplaceListing> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.post<MarketplaceListing>("/marketplace", data);
+      const created = await apiClient.post<any>("/marketplace", data);
+      return normalizeMarketplaceRow(created);
     }
     const baseSlug = (data.title || "product")
       .toLowerCase()
@@ -193,9 +194,30 @@ export const marketplaceService = {
     return { items: mine, total: mine.length };
   },
 
+  async getAdminItems(params: GetMarketplaceParams = {}) {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/marketplace", {
+        ...params,
+        limit: params.limit ?? 100,
+      } as Record<string, string | number>);
+      const rawList = Array.isArray(raw?.items)
+        ? raw.items
+        : Array.isArray(raw?.listings)
+          ? raw.listings
+          : [];
+      const list: MarketplaceListing[] = rawList.map(normalizeMarketplaceRow);
+      return {
+        items: list,
+        total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+      };
+    }
+    return this.getItems(params);
+  },
+
   async updateItem(id: string, updates: Partial<MarketplaceListing>): Promise<MarketplaceListing | null> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.put<MarketplaceListing>(`/marketplace/${id}`, updates);
+      const updated = await apiClient.put<any>(`/marketplace/${id}`, updates);
+      return updated ? normalizeMarketplaceRow(updated) : null;
     }
     const idx = marketStore.findIndex((m) => m.id === id);
     if (idx === -1) return null;

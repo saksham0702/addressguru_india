@@ -138,7 +138,7 @@ function PropertiesWizardInner() {
 
   useEffect(() => {
     catalogService
-      .getPlans()
+      .getPlans("PROPERTY")
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
@@ -171,7 +171,12 @@ function PropertiesWizardInner() {
         const allowedTypes: AdditionalFieldType[] = ["text", "textarea", "number", "price", "dropdown", "checkbox"];
         const mapped: AdditionalFieldConfig[] = Array.isArray(res.additionalFields)
           ? res.additionalFields
-              .filter((f: any) => f && f.fieldLabel)
+              .filter(
+                (f: any) =>
+                  f &&
+                  f.fieldLabel &&
+                  String(f.fieldLabel).trim().toLowerCase() !== "property sub-type"
+              )
               .map((f: any) => {
                 const rawType = String(f.fieldType || "text").toLowerCase();
                 return {
@@ -208,24 +213,88 @@ function PropertiesWizardInner() {
 
   useEffect(() => {
     const populateFromExisting = (existing: PropertyListing) => {
+      const ext = existing as PropertyListing & {
+        categoryId?: number;
+        subCategory?: string;
+        subCategoryId?: number;
+        soldBy?: string;
+        priceType?: string;
+        priceNegotiable?: boolean;
+        areaUnit?: string;
+        additionalFields?: Record<string, string | string[]>;
+        seo?: { title?: string; description?: string };
+        planId?: number;
+        plan?: Plan;
+      };
       setEditingRecordId(String(existing.id));
+      if (ext.categoryId) {
+        setSelectedCatId(String(ext.categoryId));
+      } else if (existing.category) {
+        const catMatch = livePropertyCategories.find(
+          (c) => c.name.toLowerCase() === String(existing.category).toLowerCase()
+        );
+        if (catMatch) setSelectedCatId(String(catMatch.id));
+      }
+      if (ext.subCategory) {
+        setPropertySubType(String(ext.subCategory));
+      } else if (ext.subCategoryId) {
+        const matchedCat = livePropertyCategories.find(
+          (c) => String(c.id) === String(ext.categoryId || selectedCatId)
+        );
+        const subMatch = matchedCat?.subCategories?.find(
+          (s) => String(s.id) === String(ext.subCategoryId)
+        );
+        if (subMatch) setPropertySubType(subMatch.name);
+      }
+      if (ext.soldBy) {
+        setSoldBy(ext.soldBy as "owner" | "broker" | "agency");
+      }
       setPurpose(existing.listingType || "For Rent");
       setTitle(existing.title || "");
       setDescription(existing.description || "");
+      if (ext.priceType) {
+        setPriceType(ext.priceType as "amount" | "free" | "contact" | "negotiable");
+      } else if (ext.priceNegotiable) {
+        setPriceType("negotiable");
+      } else if (existing.price && existing.price > 0) {
+        setPriceType("amount");
+      }
+      if (existing.pricePeriod === "monthly" || existing.pricePeriod === "yearly") {
+        setRentalPeriod(existing.pricePeriod);
+      }
       setPrice(existing.price ? String(existing.price) : "");
       setAreaSize(existing.areaSqFt ? String(existing.areaSqFt) : "1250");
+      if (ext.areaUnit) {
+        const unitLower = ext.areaUnit.toLowerCase();
+        if (unitLower === "sqft" || ext.areaUnit === "Sq. Ft.") setAreaUnit("Sq. Ft.");
+        else if (unitLower === "sqm" || ext.areaUnit === "Sq. Meters") setAreaUnit("Sq. Meters");
+        else if (unitLower === "sqyd" || ext.areaUnit === "Sq. Yards") setAreaUnit("Sq. Yards");
+      }
       setFloorNumber(existing.floorNumber || "");
+      if (ext.additionalFields && typeof ext.additionalFields === "object" && !Array.isArray(ext.additionalFields)) {
+        setAdditionalValues(ext.additionalFields);
+      }
+      if (ext.seo && typeof ext.seo === "object") {
+        setSeo({ title: ext.seo.title || "", description: ext.seo.description || "" });
+      }
+      if (ext.plan) {
+        setSelectedPlan(ext.plan);
+      } else if (ext.planId) {
+        setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
+      }
       setImages(existing.images || []);
+      const parsedMob = parseStoredPhone(existing.phone || "");
       setContact((p) => ({
         ...p,
         name: existing.contactName || user?.name || "",
         email: existing.email || user?.email || "",
-        mobile: existing.phone || "",
+        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || existing.phone || "",
         city: existing.city || p.city,
         locality: existing.locality || "",
-          address: existing.address || "",
-        }));
-      };
+        address: existing.address || "",
+      }));
+    };
 
     if (editId) {
       if (!authReady) return;
@@ -419,7 +488,6 @@ function PropertiesWizardInner() {
       const numericPlanId = Number(selectedPlan?.id);
       const fullDescription = [
         description.trim(),
-        `Posted By: ${soldBy}.`,
         availableFrom ? `Available From: ${availableFrom}.` : "",
         reraId ? `RERA ID: ${reraId}.` : "",
       ]
@@ -437,10 +505,12 @@ function PropertiesWizardInner() {
         soldBy,
         category: (activeLiveCategory?.name || "") as PropertyListing["category"],
         propertySubType,
+        priceType,
+        priceNegotiable: priceType === "negotiable",
         price: requiresNumericPrice ? Number(price) : 0,
         priceAmount: requiresNumericPrice ? Number(price) : 0,
         priceCurrency: "INR",
-        pricePeriod: purpose === "For Sale" ? "total" : rentalPeriod,
+        pricePeriod: purpose === "For Sale" ? "one-time" : rentalPeriod,
         currency: "INR",
         areaSize: Number(areaSize) || parseSqFt(),
         areaUnit,
@@ -453,7 +523,7 @@ function PropertiesWizardInner() {
         amenities: amenitiesArr,
         additionalFields: additionalValues,
         city: contact.city,
-        locality: contact.locality.trim() || contact.city,
+        locality: contact.locality.trim(),
         address: contact.address.trim(),
         description: fullDescription,
         contactName: contact.name.trim(),

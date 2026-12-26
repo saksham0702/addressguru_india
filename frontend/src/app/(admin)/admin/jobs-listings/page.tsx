@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Briefcase,
@@ -20,8 +20,10 @@ import {
   Users,
   Pencil,
 } from "lucide-react";
+import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { jobService } from "@/services/job.service";
 import { FollowUpEntry, JobListing, Plan } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -40,8 +42,28 @@ import {
 } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminJobsListingsPage() {
-  const { jobs, updateJobStatus, deleteJob } = useClassifieds();
+  const { authReady } = useAuth();
+  const { jobs: contextJobs, updateJobStatus, deleteJob } = useClassifieds();
   const { showToast } = useToast();
+  const [serverJobs, setServerJobs] = useState<JobListing[] | null>(null);
+
+  const fetchAdminJobs = useCallback(async () => {
+    try {
+      const res = await jobService.getAdminJobs({ limit: 100 });
+      if (Array.isArray(res?.jobs)) {
+        setServerJobs(res.jobs);
+      }
+    } catch {
+      // Fallback to contextJobs
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    fetchAdminJobs();
+  }, [authReady, fetchAdminJobs]);
+
+  const jobs = serverJobs ?? contextJobs;
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -163,6 +185,7 @@ export default function AdminJobsListingsPage() {
               setStatusFilter("all");
               setRoleFilter("all");
               setSearch("");
+              fetchAdminJobs();
               showToast("Jobs queue refreshed");
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer w-fit"

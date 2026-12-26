@@ -213,8 +213,12 @@ export default function ContactAndSocialSection({
                     key={cityItem.id}
                     type="button"
                     onClick={() => {
+                      const isChangingCity =
+                        cityItem.name.toLowerCase() !== value.city.toLowerCase();
                       onChange("city", cityItem.name);
-                      onChange("locality", cityItem.localities?.[0] || "");
+                      if (isChangingCity) {
+                        onChange("locality", "");
+                      }
                       setCityDropdownOpen(false);
                       setCitySearch("");
                     }}

@@ -29,12 +29,32 @@ export const createJobListingSchema = z.object({
   localities: z.array(z.string()).optional(),
   companyName: z.string().optional().nullable(),
   companyLogo: z.string().optional().nullable(),
-  companyWebsite: z.string().optional().nullable(),
+  companyWebsite: z
+    .string()
+    .url("Enter a valid website URL (e.g. https://example.com)")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  hasWebsite: z.boolean().optional().nullable(),
   companyDescription: z.string().optional().nullable(),
+  gender: z.string().optional().nullable(),
+  ageRangeFrom: z.number().or(z.string().transform(Number)).optional().nullable(),
+  ageRangeTo: z.number().or(z.string().transform(Number)).optional().nullable(),
+  contactPersonName: z.string().optional().nullable(),
+  countryCode: z.string().optional().nullable(),
+  mobileNumber: z.string().optional().nullable(),
+  phone: z.string().optional().nullable(),
+  altCountryCode: z.string().optional().nullable(),
+  alternateMobileNumber: z.string().optional().nullable(),
+  email: z.string().optional().nullable(),
+  whatsapp: z.string().optional().nullable(),
+  locality: z.string().optional().nullable(),
+  planId: z.number().or(z.string().transform(Number)).optional().nullable(),
+  stepCompleted: z.number().optional(),
   totalPositions: z.number().or(z.string().transform(Number)).optional(),
   applicationDeadline: z.string().or(z.date()).optional().nullable(),
   seo: z.any().optional(),
-});
+}).passthrough();
 
 export const updateJobStatusSchema = z.object({
   status: z.enum(["approved", "rejected", "unapproved", "pending", "APPROVED", "REJECTED", "PENDING"]),

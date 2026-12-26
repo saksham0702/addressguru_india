@@ -267,14 +267,36 @@ export class PropertyRepository {
         priceCurrency: data.priceCurrency || "INR",
         priceNegotiable: data.priceNegotiable ?? false,
         pricePeriod: data.pricePeriod || (data.purpose === "sale" ? "one-time" : "yearly"),
+        priceType: data.priceType ?? "amount",
         areaSize: data.areaSize ?? null,
         areaUnit: data.areaUnit || "sqft",
+        floorNumber: data.floorNumber ?? null,
         paymentModes: data.paymentModes || [],
         additionalFields: data.additionalFields || [],
+        images: Array.isArray(data.images) ? data.images : [],
+        contactPersonName: data.contactPersonName ?? null,
+        email: data.email ?? null,
+        cityId: data.cityId ?? null,
+        countryCode: data.countryCode ?? "+91",
+        mobileNumber: data.mobileNumber ?? null,
+        altCountryCode: data.altCountryCode ?? null,
+        alternateMobileNumber: data.alternateMobileNumber ?? null,
+        address: data.address ?? null,
+        locality: data.locality ?? null,
+        hasWebsite: data.hasWebsite ?? null,
+        websiteLink: data.websiteLink ?? null,
+        videoLink: data.videoLink ?? null,
+        socialLinks: data.socialLinks ?? undefined,
+        planId: data.planId ?? null,
         slug,
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
         stepCompleted: data.stepCompleted ?? 4,
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
       },
     });
   }
@@ -288,6 +310,11 @@ export class PropertyRepository {
     return prisma.propertyListing.update({
       where: { id },
       data: cleanData,
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+      },
     });
   }
 

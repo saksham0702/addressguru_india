@@ -41,7 +41,12 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
     result["establishedYear"] = establishedYear ? Number(establishedYear) : null;
   }
 
-  const taxNumber = body["taxNumber"] ?? body["uen_number"];
+  const taxNumber =
+    body["taxNumber"] ??
+    body["gstNumber"] ??
+    body["gstNo"] ??
+    body["gst_no"] ??
+    body["uen_number"];
   if (taxNumber !== undefined) result["taxNumber"] = taxNumber ? String(taxNumber).trim() : null;
 
   const slug = body["slug"];

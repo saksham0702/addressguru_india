@@ -171,8 +171,8 @@ export default function RegisterBusinessPage() {
     setSubmitting(true);
     try {
       await verifyEmailOtp(email.trim(), otp.trim());
-      showToast("Email verified! Continuing to Add Business Wizard...");
-      router.push("/dashboard/listing-forms");
+      showToast("Email verified! Welcome to your dashboard.");
+      router.push("/dashboard");
     } catch (err: any) {
       showToast(err?.message || "Invalid or expired OTP", "error");
     } finally {

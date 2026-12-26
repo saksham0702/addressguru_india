@@ -786,6 +786,7 @@ export class BusinessRepository {
           categoryId,
           isDeleted: false,
           isActive: true,
+          fieldLabel: { notIn: ["Business Name", "Property Sub-Type"] },
           ...(subCategoryId !== undefined ? { subCategoryId } : {}),
           ...(isInsideForm !== undefined ? { isInsideForm } : {}),
         },

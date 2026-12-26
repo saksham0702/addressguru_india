@@ -221,6 +221,17 @@ export class JobRepository {
         address: data.address ?? null,
         isRemote: data.isRemote ?? false,
         localities: data.localities || [],
+        gender: data.gender || "any",
+        ageRangeFrom: data.ageRangeFrom ?? null,
+        ageRangeTo: data.ageRangeTo ?? null,
+        contactPersonName: data.contactPersonName ?? null,
+        countryCode: data.countryCode ?? "+91",
+        mobileNumber: data.mobileNumber ?? data.phone ?? null,
+        phone: data.phone ?? data.mobileNumber ?? null,
+        altCountryCode: data.altCountryCode ?? null,
+        alternateMobileNumber: data.alternateMobileNumber ?? null,
+        email: data.email ?? null,
+        whatsapp: data.whatsapp ?? null,
         companyName: data.companyName ?? null,
         companyLogo: data.companyLogo ?? null,
         companyWebsite: data.companyWebsite ?? null,
@@ -230,6 +241,10 @@ export class JobRepository {
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
         stepCompleted: data.stepCompleted ?? 4,
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
       },
     });
   }
@@ -243,6 +258,10 @@ export class JobRepository {
     return prisma.jobListing.update({
       where: { id },
       data: cleanData,
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+      },
     });
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ShoppingBag,
@@ -17,8 +17,11 @@ import {
   Tag,
   Pencil,
 } from "lucide-react";
+import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { marketplaceService } from "@/services/marketplace.service";
+import { resolveMediaUrl } from "@/config/env";
 import { FollowUpEntry, MarketplaceListing } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -36,8 +39,32 @@ import {
 } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminMarketplaceListingsPage() {
-  const { marketplaceItems, updateMarketplaceStatus, deleteMarketplaceItem } = useClassifieds();
+  const { authReady } = useAuth();
+  const {
+    marketplaceItems: contextMarketplaceItems,
+    updateMarketplaceStatus,
+    deleteMarketplaceItem,
+  } = useClassifieds();
   const { showToast } = useToast();
+  const [serverItems, setServerItems] = useState<MarketplaceListing[] | null>(null);
+
+  const fetchAdminItems = useCallback(async () => {
+    try {
+      const res = await marketplaceService.getAdminItems({ limit: 100 });
+      if (Array.isArray(res?.items)) {
+        setServerItems(res.items);
+      }
+    } catch {
+      // Fallback to contextMarketplaceItems
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    fetchAdminItems();
+  }, [authReady, fetchAdminItems]);
+
+  const marketplaceItems = serverItems ?? contextMarketplaceItems;
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -270,7 +297,7 @@ export default function AdminMarketplaceListingsPage() {
                         <TD vAlign="top">
                           <div className="w-20 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 relative">
                             <img
-                              src={item.images?.[0] || "/assets/navLogo.png"}
+                              src={resolveMediaUrl(item.images?.[0], "/assets/navLogo.png")}
                               alt={item.title}
                               className="w-full h-full object-cover"
                             />

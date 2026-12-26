@@ -138,7 +138,7 @@ function MarketplaceWizardInner() {
 
   useEffect(() => {
     catalogService
-      .getPlans()
+      .getPlans("MARKETPLACE")
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
@@ -208,19 +208,69 @@ function MarketplaceWizardInner() {
 
   useEffect(() => {
     const populateFromExisting = (existing: MarketplaceListing) => {
+      const ext = existing as MarketplaceListing & {
+        categoryId?: number;
+        subCategory?: string;
+        subCategoryId?: number;
+        priceType?: string;
+        isFree?: boolean;
+        isNegotiable?: boolean;
+        additionalFields?: Record<string, string | string[]>;
+        seo?: { title?: string; description?: string };
+        planId?: number;
+        plan?: Plan;
+        altCountryCode?: string;
+        alternateMobileNumber?: string;
+        address?: string;
+      };
       setEditingRecordId(String(existing.id));
+      if (ext.categoryId) {
+        setSelectedCatId(String(ext.categoryId));
+      } else if (existing.category) {
+        const catMatch = liveMarketplaceCategories.find(
+          (c) => c.name.toLowerCase() === String(existing.category).toLowerCase()
+        );
+        if (catMatch) setSelectedCatId(String(catMatch.id));
+      }
+      if (ext.subCategory) setSubCategory(String(ext.subCategory));
       setTitle(existing.title || "");
       setDescription(existing.description || "");
       setCondition(existing.condition || "Like New");
+      if (ext.priceType) {
+        setPriceType(ext.priceType as "amount" | "free" | "contact" | "negotiable");
+      } else if (ext.isFree) {
+        setPriceType("free");
+      } else if (ext.isNegotiable) {
+        setPriceType("negotiable");
+      } else if (existing.price && existing.price > 0) {
+        setPriceType("amount");
+      }
       setPrice(existing.price ? String(existing.price) : "");
+      if (ext.additionalFields && typeof ext.additionalFields === "object" && !Array.isArray(ext.additionalFields)) {
+        setAdditionalValues(ext.additionalFields);
+      }
+      if (ext.seo && typeof ext.seo === "object") {
+        setSeo({ title: ext.seo.title || "", description: ext.seo.description || "" });
+      }
+      if (ext.plan) {
+        setSelectedPlan(ext.plan);
+      } else if (ext.planId) {
+        setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
+      }
       setImages(existing.images || []);
+      const parsedMob = parseStoredPhone(existing.phone || "");
+      const parsedAlt = parseStoredPhone(ext.alternateMobileNumber || "");
       setContact((p) => ({
         ...p,
         name: existing.contactName || user?.name || "",
         email: existing.email || user?.email || "",
-        mobile: existing.phone || "",
+        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || existing.phone || "",
+        altCountryCode: ext.altCountryCode || parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
+        altMobile: parsedAlt.number || ext.alternateMobileNumber || "",
         city: existing.city || p.city,
         locality: existing.locality || "",
+        address: ext.address || "",
       }));
     };
 
@@ -405,13 +455,15 @@ function MarketplaceWizardInner() {
         priceAmount: requiresNumericPrice ? Number(price) : 0,
         priceCurrency: "INR",
         priceType,
+        isFree: priceType === "free",
+        isFixed: priceType === "amount",
         isNegotiable: priceType === "negotiable",
         currency: "INR",
         description: description.trim(),
         specs,
         additionalFields: additionalValues,
         city: contact.city,
-        locality: contact.locality.trim() || contact.city,
+        locality: contact.locality.trim(),
         address: contact.address.trim(),
         contactName: contact.name.trim(),
         contactPersonName: contact.name.trim(),
@@ -419,6 +471,10 @@ function MarketplaceWizardInner() {
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        altCountryCode: contact.altCountryCode,
+        alternateMobileNumber: contact.altMobile
+          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
+          : undefined,
         images,
         seo: {
           title: seo.title.trim() || title.trim(),

@@ -342,12 +342,27 @@ export class AuthService {
     countryCode?: string;
   }): Promise<{ email: string; otpSent: boolean }> {
     const cleanEmail = input.email.toLowerCase().trim();
+    const cleanPhone = input.phone?.trim() || null;
+
     const existing = await prisma.user.findFirst({
       where: { email: cleanEmail, deletedAt: null },
     });
 
     if (existing && existing.verifiedEmail) {
       throw new BadRequestError("An account with this email already exists.");
+    }
+
+    if (cleanPhone) {
+      const phoneOwner = await prisma.user.findFirst({
+        where: {
+          phone: cleanPhone,
+          deletedAt: null,
+          ...(existing ? { id: { not: existing.id } } : {}),
+        },
+      });
+      if (phoneOwner) {
+        throw new BadRequestError("An account with this phone number already exists.");
+      }
     }
 
     const otp = generateNumericOtp();

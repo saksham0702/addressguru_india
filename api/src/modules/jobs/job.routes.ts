@@ -41,7 +41,10 @@ jobRouter.post(
 jobRouter.put(
   "/:slug",
   requireAuth,
-  validateRequest({ params: jobSlugParamsSchema }),
+  validateRequest({
+    params: jobSlugParamsSchema,
+    body: createJobListingSchema.partial(),
+  }),
   asyncHandler(updateJobListing)
 );
 

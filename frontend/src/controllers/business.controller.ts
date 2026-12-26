@@ -48,8 +48,8 @@ export const businessController = {
       if (!form.categoryId) {
         errors.categoryId = "Please select a primary category";
       }
-      if (!form.description.trim() || form.description.trim().length < 20) {
-        errors.description = "Description should be at least 20 characters";
+      if (!form.description.trim() || form.description.trim().length < 500) {
+        errors.description = "Description should be at least 500 characters";
       } else {
         const contentWarn = validateDescriptionContent(form.description);
         if (contentWarn) errors.description = contentWarn;

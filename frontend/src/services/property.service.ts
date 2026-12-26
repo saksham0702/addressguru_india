@@ -142,7 +142,8 @@ export const propertyService = {
 
   async createProperty(data: Partial<PropertyListing>): Promise<PropertyListing> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.post<PropertyListing>("/properties", data);
+      const created = await apiClient.post<any>("/properties", data);
+      return normalizePropertyRow(created);
     }
     const baseSlug = (data.title || "new-property")
       .toLowerCase()
@@ -201,9 +202,30 @@ export const propertyService = {
     return { properties: mine, total: mine.length };
   },
 
+  async getAdminProperties(params: GetPropertiesParams = {}) {
+    if (!ENV.USE_MOCK_DATA) {
+      const raw = await apiClient.get<any>("/properties", {
+        ...params,
+        limit: params.limit ?? 100,
+      } as Record<string, string | number>);
+      const rawList = Array.isArray(raw?.properties)
+        ? raw.properties
+        : Array.isArray(raw?.listings)
+          ? raw.listings
+          : [];
+      const list: PropertyListing[] = rawList.map(normalizePropertyRow);
+      return {
+        properties: list,
+        total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+      };
+    }
+    return this.getProperties(params);
+  },
+
   async updateProperty(id: string, updates: Partial<PropertyListing>): Promise<PropertyListing | null> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.put<PropertyListing>(`/properties/${id}`, updates);
+      const updated = await apiClient.put<any>(`/properties/${id}`, updates);
+      return updated ? normalizePropertyRow(updated) : null;
     }
     const idx = propertyStore.findIndex((p) => p.id === id);
     if (idx === -1) return null;

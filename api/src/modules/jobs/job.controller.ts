@@ -43,11 +43,17 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const noOfExperience = body["noOfExperience"] ?? body["no_of_experience"];
   if (noOfExperience !== undefined) result["noOfExperience"] = String(noOfExperience).trim();
 
-  const salaryFrom = body["salaryFrom"] ?? body["salary_from"] ?? body["salary"]?.from;
-  if (salaryFrom !== undefined) result["salaryFrom"] = salaryFrom ? Number(salaryFrom) : null;
+  const salaryFrom =
+    body["salaryFrom"] ?? body["salary_from"] ?? body["salaryMin"] ?? body["salary"]?.from;
+  if (salaryFrom !== undefined) {
+    result["salaryFrom"] = salaryFrom !== null && salaryFrom !== "" ? Number(salaryFrom) : null;
+  }
 
-  const salaryTo = body["salaryTo"] ?? body["salary_to"] ?? body["salary"]?.to;
-  if (salaryTo !== undefined) result["salaryTo"] = salaryTo ? Number(salaryTo) : null;
+  const salaryTo =
+    body["salaryTo"] ?? body["salary_to"] ?? body["salaryMax"] ?? body["salary"]?.to;
+  if (salaryTo !== undefined) {
+    result["salaryTo"] = salaryTo !== null && salaryTo !== "" ? Number(salaryTo) : null;
+  }
 
   const salaryCurrency = body["salaryCurrency"] ?? body["salary_currency"] ?? body["salary"]?.currency;
   if (salaryCurrency !== undefined) result["salaryCurrency"] = String(salaryCurrency).trim();
@@ -64,8 +70,8 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const cityId = body["cityId"] ?? body["city_id"] ?? body["location"]?.city?._id;
   if (cityId !== undefined) result["cityId"] = cityId ? Number(cityId) : null;
 
-  const area = body["area"] ?? body["location"]?.area;
-  if (area !== undefined) result["area"] = area;
+  const area = body["area"] ?? body["locality"] ?? body["location"]?.area;
+  if (area !== undefined) result["area"] = area ? String(area).trim() : null;
 
   const address = body["address"] ?? body["location"]?.address;
   if (address !== undefined) result["address"] = address;
@@ -74,7 +80,49 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   if (isRemote !== undefined) result["isRemote"] = Boolean(isRemote);
 
   const localities = body["localities"];
-  if (localities !== undefined) result["localities"] = Array.isArray(localities) ? localities : [];
+  if (localities !== undefined) {
+    result["localities"] = Array.isArray(localities) ? localities : [];
+  } else if (body["locality"] !== undefined) {
+    const loc = String(body["locality"] || "").trim();
+    result["localities"] = loc ? [loc] : [];
+  }
+
+  const gender = body["gender"];
+  if (gender !== undefined) result["gender"] = gender ? String(gender).trim() : "any";
+
+  const ageRangeFrom = body["ageRangeFrom"] ?? body["age_range_from"];
+  if (ageRangeFrom !== undefined) {
+    result["ageRangeFrom"] = ageRangeFrom !== null && ageRangeFrom !== "" ? Number(ageRangeFrom) : null;
+  }
+
+  const ageRangeTo = body["ageRangeTo"] ?? body["age_range_to"];
+  if (ageRangeTo !== undefined) {
+    result["ageRangeTo"] = ageRangeTo !== null && ageRangeTo !== "" ? Number(ageRangeTo) : null;
+  }
+
+  const contactPersonName = body["contactPersonName"] ?? body["contactName"] ?? body["name"];
+  if (contactPersonName !== undefined) result["contactPersonName"] = contactPersonName;
+
+  const countryCode = body["countryCode"] ?? body["country_code"];
+  if (countryCode !== undefined) result["countryCode"] = countryCode;
+
+  const phoneVal = body["phone"] ?? body["mobileNumber"] ?? body["mobile_number"];
+  if (phoneVal !== undefined) {
+    result["phone"] = phoneVal;
+    result["mobileNumber"] = phoneVal;
+  }
+
+  const altCountryCode = body["altCountryCode"] ?? body["alt_country_code"];
+  if (altCountryCode !== undefined) result["altCountryCode"] = altCountryCode;
+
+  const alternateMobileNumber = body["alternateMobileNumber"] ?? body["second_mobile_number"];
+  if (alternateMobileNumber !== undefined) result["alternateMobileNumber"] = alternateMobileNumber;
+
+  const email = body["email"];
+  if (email !== undefined) result["email"] = email;
+
+  const whatsapp = body["whatsapp"];
+  if (whatsapp !== undefined) result["whatsapp"] = whatsapp;
 
   const companyName = body["companyName"] ?? body["company_name"] ?? body["company"]?.name;
   if (companyName !== undefined) result["companyName"] = companyName;
@@ -82,8 +130,13 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const companyLogo = body["companyLogo"] ?? body["company_logo"] ?? body["company"]?.logo;
   if (companyLogo !== undefined) result["companyLogo"] = companyLogo;
 
+  const hasWebsite = body["hasWebsite"] ?? body["has_website"];
   const companyWebsite = body["companyWebsite"] ?? body["company_website"] ?? body["company"]?.website;
-  if (companyWebsite !== undefined) result["companyWebsite"] = companyWebsite;
+  if (hasWebsite === false) {
+    result["companyWebsite"] = null;
+  } else if (companyWebsite !== undefined) {
+    result["companyWebsite"] = companyWebsite ? String(companyWebsite).trim() : null;
+  }
 
   const companyDescription = body["companyDescription"] ?? body["company"]?.description;
   if (companyDescription !== undefined) result["companyDescription"] = companyDescription;
