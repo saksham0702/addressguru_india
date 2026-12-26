@@ -53,7 +53,7 @@ export default function HomeServicesCityPage({
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-14">
-      <div className="xl:w-[80%] w-full mx-auto bg-white shadow-2xs">
+      <div className="w-full mx-auto bg-white shadow-2xs">
         <div className="border-b border-gray-100 px-4 md:px-6 py-3">
           <Breadcrumbs
             items={[

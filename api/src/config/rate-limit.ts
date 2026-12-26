@@ -12,14 +12,14 @@ export const RATE_LIMIT_POLICIES: Record<string, RateLimitPolicy> = {
   general: {
     name: "general",
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 300, // 300 requests per 15 mins
+    max: 3000, // 3000 requests per 15 mins
     message: "Too many requests from this IP, please try again after 15 minutes.",
     enabled: env.RATE_LIMIT_ENABLED,
   },
   auth: {
     name: "auth",
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 10, // 10 login attempts per 15 mins
+    max: 30, // 30 login attempts per 15 mins
     message: "Too many authentication attempts. Please try again after 15 minutes.",
     enabled: env.RATE_LIMIT_ENABLED,
   },
@@ -54,7 +54,7 @@ export const RATE_LIMIT_POLICIES: Record<string, RateLimitPolicy> = {
   admin: {
     name: "admin",
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // 100 admin calls per 15 mins
+    max: 500, // 500 admin calls per 15 mins
     message: "Administrative rate limit exceeded.",
     enabled: env.RATE_LIMIT_ENABLED,
   },

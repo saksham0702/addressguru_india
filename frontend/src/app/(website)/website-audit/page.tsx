@@ -41,7 +41,7 @@ export default function WebsiteAuditPage() {
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-16">
-      <div className="w-full xl:w-[80%] mx-auto px-4 md:px-6 pt-5 space-y-8">
+      <div className="w-full mx-auto px-4 md:px-6 pt-5 space-y-8">
         <Breadcrumbs items={[{ label: "Website SEO & Speed Auditor" }]} />
 
         <section className="bg-gradient-to-r from-gray-900 to-[#FF6E04] rounded-2xl p-6 md:p-10 text-white shadow-md">

@@ -43,6 +43,16 @@ export function CategoryVisual({
 }: CategoryVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
+  const svgStr = (iconSvg || "").trim();
+  if (svgStr && svgStr.startsWith("<svg")) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${iconClassName}`}
+        dangerouslySetInnerHTML={{ __html: svgStr }}
+      />
+    );
+  }
+
   const imageSource = (image || iconPng || "").trim();
   if (imageSource && !imgFailed) {
     return (
@@ -55,26 +65,15 @@ export function CategoryVisual({
     );
   }
 
-  const svgStr = (iconSvg || "").trim();
-  if (svgStr) {
-    if (svgStr.startsWith("<svg")) {
-      return (
-        <span
-          className={`inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${iconClassName}`}
-          dangerouslySetInnerHTML={{ __html: svgStr }}
-        />
-      );
-    }
-    if (isImagePath(svgStr) && !imgFailed) {
-      return (
-        <img
-          src={resolveMediaUrl(svgStr, "")}
-          alt={name}
-          className={imgClassName}
-          onError={() => setImgFailed(true)}
-        />
-      );
-    }
+  if (svgStr && isImagePath(svgStr) && !imgFailed) {
+    return (
+      <img
+        src={resolveMediaUrl(svgStr, "")}
+        alt={name}
+        className={imgClassName}
+        onError={() => setImgFailed(true)}
+      />
+    );
   }
 
   const iconStr = (icon || "").trim();

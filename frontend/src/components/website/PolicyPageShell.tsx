@@ -28,8 +28,8 @@ export function PolicyPageShell({
   sections,
 }: PolicyPageShellProps) {
   return (
-    <div className="bg-[#F8F7F7] min-h-screen pb-14">
-      <div className="mx-auto max-w-[2000px] min-h-screen bg-white xl:w-[80%] w-full shadow-2xs">
+    <div className="bg-white min-h-screen pb-14">
+      <div className="mx-auto min-h-screen bg-white w-full">
         <div className="px-4 md:px-10 lg:px-16 py-8">
           <div className="mb-5">
             <Breadcrumbs items={[{ label: breadcrumbLabel }]} />

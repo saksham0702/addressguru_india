@@ -161,10 +161,10 @@ export default function JobsPage() {
   };
 
   return (
-    <div className="bg-[#F8F7F7] min-h-screen pb-14">
-      <div className="w-full xl:w-[80%] mx-auto pt-4">
-        {/* Sticky Desktop Header with Whitish Bottom Fade */}
-        <div className="md:sticky md:top-[70px] z-30 bg-[#F8F7F7] pt-1 pb-2 relative">
+    <div className="bg-white min-h-screen pb-14">
+      <div className="w-full mx-auto px-4 md:px-6 pt-4">
+        {/* Sticky Desktop Header */}
+        <div className="md:sticky md:top-[70px] z-30 bg-white pt-1 pb-2 relative">
           <Breadcrumbs items={[{ label: `Jobs in ${city || "India"}` }]} />
 
           <div className="mt-3 mb-2 bg-white rounded-xl border border-gray-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">

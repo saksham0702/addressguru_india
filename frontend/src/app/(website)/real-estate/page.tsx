@@ -63,7 +63,7 @@ export default function RealEstateLandingPage() {
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-14">
       {/* Exact AE container: md:w-[80%] max-md:w-full mx-auto bg-white */}
-      <div className="xl:w-[80%] w-full mx-auto bg-white shadow-2xs">
+      <div className="w-full mx-auto bg-white shadow-2xs">
         <div className="relative bg-white pt-10 pb-10 px-4 md:px-12 border-b border-gray-100">
           <div className="max-w-2xl">
             <span className="inline-block px-3 py-1 rounded-full bg-orange-50 text-[#FF6E04] text-[10px] font-bold uppercase tracking-wider mb-4 border border-orange-100">

@@ -29,13 +29,13 @@ export function WebsiteFooter() {
   const citySlug = (city || "delhi").toLowerCase().replace(/\s+/g, "-");
 
   return (
-    <footer className="flex flex-col bg-white pt-5 items-center max-md:hidden xl:w-[80%] mx-auto w-full border-t border-gray-100">
-      {/* Foot1 — Exact AE structure: dashed logo card, MENU, QUICK LINKS, Download App */}
-      <div className="flex pl-20 pr-12 max-xl:px-8 justify-between w-full">
+    <footer className="flex flex-col bg-white pt-8 items-center max-md:hidden w-full border-t border-gray-200/80">
+      {/* Foot1 — Aligned cleanly inside max-w-7xl */}
+      <div className="flex px-8 lg:px-12 justify-between gap-8 w-full">
         {/* First Section */}
-        <div className="w-xs flex flex-col text-center">
+        <div className="max-w-[280px] flex flex-col text-center">
           <Link href="/">
-            <div className="mb-4 border w-50 p-2 border-dashed rounded-xl border-[#FF6E04] cursor-pointer">
+            <div className="mb-4 border w-48 p-2 border-dashed rounded-xl border-[#FF6E04] cursor-pointer">
               <img
                 src="/assets/addressguru_logo.png"
                 alt="AddressGuru India Logo"
@@ -44,7 +44,7 @@ export function WebsiteFooter() {
             </div>
           </Link>
 
-          <p className="text-sm text-gray-900 font-semibold w-xs text-start mb-6">
+          <p className="text-sm text-gray-900 font-semibold text-start mb-6">
             AddressGuru India is an online local business directory that provides
             information about your daily needs just one click away.
           </p>
@@ -112,9 +112,9 @@ export function WebsiteFooter() {
         </div>
 
         {/* App Download Section */}
-        <div className="mt-4">
-          <h3 className="uppercase font-bold text-gray-900">Download our app here..</h3>
-          <div className="flex flex-col px-2 gap-4 my-5 w-sm">
+        <div className="mt-4 shrink-0">
+          <h3 className="uppercase font-bold text-gray-900 text-sm">Download our app here..</h3>
+          <div className="flex flex-col gap-3 my-4">
             <a href="#download-android" aria-label="Download Android App">
               <img
                 src="/assets/Png/last-banner/play-store.png"
@@ -134,7 +134,7 @@ export function WebsiteFooter() {
       </div>
 
       {/* Foot2 — Exact AE 4-column info strip */}
-      <div className="py-6 flex w-full px-20 max-xl:px-8 justify-between items-start text-sm text-gray-800">
+      <div className="py-6 flex w-full px-8 lg:px-12 justify-between items-start gap-6 text-sm text-gray-800 border-t border-gray-100 mt-2">
         {/* Section 1: Feedback */}
         <div className="mb-4">
           <h3 className="font-semibold mb-1">Give Your Feedback</h3>
@@ -205,7 +205,7 @@ export function WebsiteFooter() {
       </div>
 
       {/* Descriptions — Exact AE Disclaimer block */}
-      <div className="text-xs w-full px-20 max-xl:px-8 font-semibold flex flex-col gap-0.5 mb-5 text-zinc-600">
+      <div className="text-xs w-full px-8 lg:px-12 font-semibold flex flex-col gap-0.5 mb-5 text-zinc-600">
         <span>
           <b className="text-black">Disclaimer:</b> The information provided on AddressGuru India is
           submitted by users and businesses and is for general informational purposes only. All
@@ -223,7 +223,7 @@ export function WebsiteFooter() {
       </div>
 
       {/* Bottom dark bar — Exact AE h-[60px] bg-[#181D2D] */}
-      <div className="h-[60px] w-full bg-[#181D2D] text-white flex items-center justify-between font-bold px-7 text-xs md:text-sm">
+      <div className="h-[60px] w-full bg-[#181D2D] text-white flex items-center justify-between font-bold px-8 lg:px-12 text-xs md:text-sm">
         <h3 className="text-gray-300">150+ Live Ads</h3>
         <div className="text-xs text-gray-400 font-normal hidden sm:block">
           Operated from India • Phone:{" "}

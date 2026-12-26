@@ -88,7 +88,7 @@ export default function AdminEditCategoryPage() {
           setIcon(c.icon || "");
           setIconSvg(c.iconSvg || "");
           setIconPng(imgVal);
-          setVisualMode(!imgVal && c.iconSvg ? "svg" : "image");
+          setVisualMode(c.iconSvg ? "svg" : "image");
           setColor(c.color || "#FFF7ED");
           setTextColor(c.textColor || "#EA580C");
           setTagsText(Array.isArray(c.tags) ? c.tags.join(", ") : "");

@@ -67,7 +67,7 @@ export default function OurServicesPage() {
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-14">
       {/* Exact AE our-services container: max-w-[2000px] mx-auto 2xl:max-w-[80%] bg-white */}
-      <div className="min-h-screen bg-white w-full xl:w-[80%] mx-auto px-4 sm:px-6 lg:px-10 py-8 shadow-2xs">
+      <div className="min-h-screen bg-white w-full mx-auto px-4 sm:px-6 lg:px-10 py-8 shadow-2xs">
         <div className="mb-6">
           <Breadcrumbs items={[{ label: "Our Digital Services" }]} />
         </div>

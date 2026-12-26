@@ -97,9 +97,14 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     }
   }, [isAdminRoute, fetchListings]);
 
+  const isDashboardOrAdmin =
+    Boolean(pathname?.startsWith("/dashboard")) || isAdminRoute;
+
   useEffect(() => {
-    fetchMyListings();
-  }, [fetchMyListings]);
+    if (isDashboardOrAdmin) {
+      fetchMyListings();
+    }
+  }, [isDashboardOrAdmin, fetchMyListings]);
 
   const createListing = async (data: Partial<BusinessListing>) => {
     const created = await businessService.createListing({

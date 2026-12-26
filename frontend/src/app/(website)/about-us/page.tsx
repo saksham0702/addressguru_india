@@ -24,7 +24,7 @@ export default function AboutUsPage() {
   return (
     <div className="h-auto w-full flex flex-col items-center bg-[#F8F7F7] pb-14">
       {/* Top Banner matching AE about-us/index.js (b1.png desktop, b1-mobile.png mobile) */}
-      <div className="w-full xl:w-[80%] mx-auto bg-white shadow-2xs">
+      <div className="w-full mx-auto bg-white shadow-2xs">
         <div className="hidden md:block w-full h-[260px] lg:h-[320px] overflow-hidden">
           <img
             src="/assets/about-us/b1.png"

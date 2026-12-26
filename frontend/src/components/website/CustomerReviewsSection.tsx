@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, Star } from "lucide-react";
+import { GoldenStar } from "@/components/common/GoldenStar";
 import type { Review } from "@/types";
 
 function getInitials(name?: string) {
@@ -280,15 +281,7 @@ export function CustomerReviewsSection({
           <div className="flex flex-col sm:items-center gap-1">
             <div className="flex items-center gap-0.5">
               {[1, 2, 3, 4, 5].map((s) => (
-                <Star
-                  key={s}
-                  size={15}
-                  className={
-                    s <= Math.round(avgRatingNum)
-                      ? "fill-[#E5A100] text-[#E5A100]"
-                      : "fill-gray-200 text-gray-200"
-                  }
-                />
+                <GoldenStar key={s} size={16} filled={s <= Math.round(avgRatingNum)} />
               ))}
             </div>
             <p className="text-xs text-gray-500 font-medium">
@@ -320,7 +313,7 @@ export function CustomerReviewsSection({
                 <span className="text-xs font-semibold text-gray-700 w-3 text-left">
                   {star}
                 </span>
-                <Star size={12} className="fill-[#E5A100] text-[#E5A100] shrink-0" />
+                <GoldenStar size={13} filled />
                 <div className="flex-1 h-2 bg-gray-200/90 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${

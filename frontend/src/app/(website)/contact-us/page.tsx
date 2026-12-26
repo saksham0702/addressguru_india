@@ -67,7 +67,7 @@ export default function ContactUsPage() {
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-14">
-      <div className="xl:w-[80%] w-full mx-auto bg-white md:px-10 px-4 py-6 shadow-2xs space-y-8">
+      <div className="w-full mx-auto bg-white md:px-10 px-4 py-6 shadow-2xs space-y-8">
         <Breadcrumbs items={[{ label: "Contact Us" }]} />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">

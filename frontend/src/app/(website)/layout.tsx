@@ -11,19 +11,19 @@ function WebsiteShellInner({ children }: { children: React.ReactNode }) {
   const { isDetailMobileMode } = useWebsiteChromeState();
 
   return (
-    <div className="flex justify-center min-h-screen bg-[#F8F7F7]">
-      <div className="w-full max-w-[1750px] relative flex flex-col min-h-screen">
-        {/* Fixed AE-aligned Header Wrapper */}
-        <div className="main-header-wrapper fixed top-0 left-0 right-0 z-50 flex justify-center">
-          <div className="w-full max-w-[1750px]">
-            <WebsiteHeader hideOnMobile={isDetailMobileMode} />
-            {!isDetailMobileMode && <MobileSearchBar />}
-          </div>
+    <div className="min-h-screen w-full bg-[#F8F7F7] flex flex-col items-center">
+      {/* Fixed Justdial-style max-w-7xl Header Wrapper */}
+      <div className="main-header-wrapper fixed top-0 left-0 right-0 z-50 flex justify-center pointer-events-none">
+        <div className="w-full max-w-7xl pointer-events-auto bg-white shadow-sm border-b border-gray-100 xl:border-x xl:border-gray-200/70">
+          <WebsiteHeader hideOnMobile={isDetailMobileMode} />
+          {!isDetailMobileMode && <MobileSearchBar />}
         </div>
+      </div>
 
-        {/* Main Content Canvas matching AE pt-[70px] max-md:pt-[110px] */}
+      {/* Unified Centered White Card Sheet (max-w-7xl on desktop, full width on smaller screens) */}
+      <div className="w-full max-w-7xl flex-1 flex flex-col min-h-screen bg-white shadow-sm xl:border-x xl:border-gray-200/70">
         <main
-          className={`flex-1 pb-16 md:pb-0 ${
+          className={`flex-1 flex flex-col pb-16 md:pb-0 ${
             isDetailMobileMode ? "pt-0 md:pt-[70px]" : "pt-[70px] max-md:pt-[110px]"
           }`}
         >

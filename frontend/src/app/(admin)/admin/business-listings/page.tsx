@@ -854,15 +854,40 @@ export default function AdminBusinessListingsPage() {
                               <ArrowUpRight size={12} /> Change Plan
                             </button>
                             <div className="text-[10px] text-slate-500 space-y-0.5 pt-1 border-t border-slate-100">
-                              <p>
-                                Views: <strong className="text-slate-700">{item.views}</strong> ·
-                                Calls: <strong className="text-slate-700">{item.callsCount ?? 0}</strong>
-                              </p>
-                              <p>
-                                Leads:{" "}
-                                <strong className="text-slate-700">{item.enquiriesCount ?? 0}</strong> ·
-                                Step: <strong className="text-slate-700">{item.stepCompleted ?? 4}/4</strong>
-                              </p>
+                              {item.status === "approved" ? (
+                                <>
+                                  <p>
+                                    Views: <strong className="text-slate-700">{item.views}</strong> ·
+                                    Calls: <strong className="text-slate-700">{item.callsCount ?? 0}</strong>
+                                  </p>
+                                  <p>
+                                    Leads:{" "}
+                                    <strong className="text-slate-700">{item.enquiriesCount ?? 0}</strong> ·
+                                    Step: <strong className="text-slate-700">{item.stepCompleted ?? 4}/4</strong>
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p>
+                                    Queue:{" "}
+                                    <strong
+                                      className={
+                                        item.status === "rejected"
+                                          ? "text-red-600"
+                                          : "text-amber-600"
+                                      }
+                                    >
+                                      {item.status === "rejected"
+                                        ? "Rejected"
+                                        : "Awaiting Approval"}
+                                    </strong>
+                                  </p>
+                                  <p>
+                                    Step: <strong className="text-slate-700">{item.stepCompleted ?? 4}/4</strong> ·
+                                    Submitted: <strong className="text-slate-700">{fmtDate(item.createdAt)}</strong>
+                                  </p>
+                                </>
+                              )}
                             </div>
                           </div>
                         </TD>

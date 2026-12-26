@@ -187,7 +187,7 @@ export default function AdvertisePage() {
   return (
     <div className="h-auto flex flex-col items-center w-full bg-[#F8F7F7]">
       {/* Exact AE Advertise container: md:w-[80%] max-w-[98%] w-full bg-white md:px-10 px-4 py-8 sm:py-12 */}
-      <div className="flex flex-col xl:w-[80%] w-full relative bg-white md:px-10 px-4 py-8 sm:py-12 shadow-2xs">
+      <div className="flex flex-col w-full relative bg-white md:px-10 px-4 py-8 sm:py-12 shadow-2xs">
         <main className="flex flex-col divide-y divide-gray-100">
           {/* HeroSection matching AE HeroSection.js */}
           <section className="relative pb-12 sm:pb-16 pt-2">

@@ -113,9 +113,9 @@ export function WebsiteHeader({ hideOnMobile = false }: { hideOnMobile?: boolean
       <header
         className={`${
           hideOnMobile ? "hidden md:flex" : "flex"
-        } sticky top-0 w-full xl:w-[80%] mx-auto z-50 bg-white/95 backdrop-blur-xs shadow-sm max-md:shadow-none transition-shadow duration-300`}
+        } sticky top-0 w-full z-50 bg-white/95 backdrop-blur-xs transition-shadow duration-300`}
       >
-        <div className="w-full h-[70px] flex items-center justify-between md:px-4 pl-4 pr-3 relative">
+        <div className="w-full h-[70px] flex items-center justify-between gap-3 md:px-6 pl-4 pr-3 relative">
         {/* Left Section: Hamburger + Desktop Logo + SearchBar */}
         <div className="flex items-center gap-4 flex-1 min-w-0">
           {sidebarOpen ? (
@@ -211,45 +211,45 @@ export function WebsiteHeader({ hideOnMobile = false }: { hideOnMobile?: boolean
           </svg>
         </div>
 
-        {/* Right Section (Desktop) matching AE layout/header/index.js 1:1 */}
-        <nav className="flex items-center max-md:hidden gap-10 flex-shrink-0">
-          <div className="flex lg:gap-4 xl:gap-5">
+        {/* Right Section (Desktop) aligned for max-w-7xl Justdial-style header */}
+        <nav className="flex items-center max-md:hidden gap-4 lg:gap-6 flex-shrink-0">
+          <div className="flex items-center gap-3 lg:gap-5">
             <Link
               href="/jobs"
-              className={`flex flex-col items-center gap-1 w-16 text-xs lg:w-20 lg:gap-0.5 lg:text-[10px] xl:w-12 xl:gap-1 xl:text-xs hover:text-[#EE7630] transition-colors ${
+              className={`flex flex-col items-center gap-1 px-1.5 text-xs hover:text-[#EE7630] transition-colors whitespace-nowrap ${
                 pathname?.startsWith("/jobs") ? "text-[#EE7630]" : "text-[#4B4B4B]"
               }`}
             >
-              <Briefcase className="w-[20px] h-[20px] lg:w-[18px] lg:h-[18px] xl:w-[20px] xl:h-[20px]" strokeWidth={2} />
+              <Briefcase className="w-[19px] h-[19px]" strokeWidth={2} />
               <span className="capitalize font-semibold">jobs</span>
             </Link>
 
             <Link
               href="/properties"
-              className={`flex flex-col items-center gap-1 w-16 text-xs lg:w-20 lg:gap-0.5 lg:text-[10px] xl:w-12 xl:gap-1 xl:text-xs hover:text-[#EE7630] transition-colors ${
+              className={`flex flex-col items-center gap-1 px-1.5 text-xs hover:text-[#EE7630] transition-colors whitespace-nowrap ${
                 pathname?.startsWith("/properties") ? "text-[#EE7630]" : "text-[#4B4B4B]"
               }`}
             >
-              <Building2 className="w-[20px] h-[20px] lg:w-[18px] lg:h-[18px] xl:w-[20px] xl:h-[20px]" strokeWidth={2} />
+              <Building2 className="w-[19px] h-[19px]" strokeWidth={2} />
               <span className="capitalize font-semibold">To Let</span>
             </Link>
 
             <Link
               href="/marketplace"
-              className={`flex flex-col items-center gap-1 w-16 text-xs lg:w-20 lg:gap-0.5 lg:text-[10px] xl:w-12 xl:gap-1 xl:text-xs hover:text-[#EE7630] transition-colors ${
+              className={`flex flex-col items-center gap-1 px-1.5 text-xs hover:text-[#EE7630] transition-colors whitespace-nowrap ${
                 pathname?.startsWith("/marketplace") ? "text-[#EE7630]" : "text-[#4B4B4B]"
               }`}
             >
-              <ShoppingBag className="w-[20px] h-[20px] lg:w-[18px] lg:h-[18px] xl:w-[20px] xl:h-[20px]" strokeWidth={2} />
+              <ShoppingBag className="w-[19px] h-[19px]" strokeWidth={2} />
               <span className="capitalize font-semibold">marketplace</span>
             </Link>
           </div>
 
-          <div className="flex items-center gap-5 lg:gap-3 xl:gap-5 font-bold">
+          <div className="flex items-center gap-2.5 lg:gap-3 font-bold">
             <button
               type="button"
               onClick={handlePostAd}
-              className="border-2 max-md:hidden border-[#EE7630] text-[#EE7630] hover:bg-[#EE7630] hover:text-white px-3 py-1.5 rounded-lg capitalize lg:px-2 lg:py-1 lg:text-sm xl:px-3 xl:py-1.5 xl:text-base transition whitespace-nowrap cursor-pointer"
+              className="border-2 max-md:hidden border-[#EE7630] text-[#EE7630] hover:bg-[#EE7630] hover:text-white px-3 py-1.5 rounded-lg capitalize text-sm transition whitespace-nowrap cursor-pointer"
             >
               post free ads +
             </button>
@@ -257,7 +257,7 @@ export function WebsiteHeader({ hideOnMobile = false }: { hideOnMobile?: boolean
             {isAuthenticated && user ? (
               <Link
                 href="/dashboard"
-                className="font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg px-3 py-2 text-[15px] lg:px-2 lg:py-1.5 lg:text-sm xl:px-3 xl:py-2 xl:text-[15px] transition whitespace-nowrap"
+                className="font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg px-3.5 py-2 text-sm transition whitespace-nowrap"
               >
                 Dashboard
               </Link>
@@ -265,7 +265,7 @@ export function WebsiteHeader({ hideOnMobile = false }: { hideOnMobile?: boolean
               <button
                 type="button"
                 onClick={() => openLoginModal("/dashboard")}
-                className="uppercase cursor-pointer bg-[#0040FF] hover:bg-blue-700 text-white rounded-xl px-4 py-2 lg:px-3 lg:py-1.5 lg:text-sm xl:px-4 xl:py-2 xl:text-base transition whitespace-nowrap"
+                className="uppercase cursor-pointer bg-[#0040FF] hover:bg-blue-700 text-white rounded-xl px-4 py-2 text-sm transition whitespace-nowrap"
               >
                 Login
               </button>

@@ -6,6 +6,7 @@ import { Check, CircleCheck, Eye, Globe, ShieldCheck, Star, X } from "lucide-rea
 import { BusinessListing, Review } from "@/types";
 import { ClaimModal, ReportModal, ShareModal } from "@/components/common/Modals";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
+import { GoldenStar } from "@/components/common/GoldenStar";
 import { DetailMobileHeader } from "@/components/website/Header";
 import { useWebsiteDetailChrome } from "@/components/website/WebsiteChromeContext";
 import { BusinessHours } from "@/components/website/BusinessHours";
@@ -21,6 +22,7 @@ import { catalogService } from "@/services/catalog.service";
 import { statService } from "@/services/stat.service";
 import { slugController } from "@/controllers/slug.controller";
 import { resolveMediaUrl } from "@/config/env";
+import { generateBusinessFAQs } from "@/lib/seo/structuredData";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { DEFAULT_COUNTRY_CODE, validatePhoneDigits } from "@/utils/phone";
 
@@ -175,7 +177,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   const [ratePopOpen, setRatePopOpen] = useState(false);
   const [thanksType, setThanksType] = useState<"claim" | "report" | "rate" | "enquiry" | null>(null);
 
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviews, setReviews] = useState<Review[]>(() => {
+    const initial = (listing as BusinessListing & { reviews?: Review[] }).reviews;
+    return Array.isArray(initial) ? initial : [];
+  });
   const [revName, setRevName] = useState("");
   const [revEmail, setRevEmail] = useState("");
   const [revRating, setRevRating] = useState(5);
@@ -401,9 +406,9 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
         </div>
       )}
 
-      {/* ─── MAIN CONTENT matching AE [slug].js 1:1 ─── */}
-      <div className="h-auto flex flex-col items-center w-full bg-[#F8F7F7] md:mt-2">
-        <div className="flex flex-col xl:w-[80%] w-full relative bg-white md:px-5 px-2 pb-24 md:pb-7">
+      {/* ─── MAIN CONTENT aligned inside max-w-7xl ─── */}
+      <div className="h-auto flex flex-col items-center w-full bg-white md:mt-2">
+        <div className="flex flex-col w-full relative bg-white md:px-6 px-3 pb-24 md:pb-8">
           {/* Breadcrumbs (desktop) matching AE max-md:hidden mt-2 mb-4 md:mb-5 */}
           <div className="max-md:hidden mt-2 mb-4 md:mb-5">
             <Breadcrumbs
@@ -438,7 +443,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
                 {/* Row 2: Ratings + AG Verified + Trusted + Views + Est */}
                 <div className="flex items-center gap-2.5 flex-wrap text-xs md:text-sm">
-                  {avgRatingNum > 0 || totalReviews > 0 ? (
+                  {(avgRatingNum > 0 || totalReviews > 0) && (
                     <div className="flex items-center gap-2">
                       {avgRatingNum > 0 && (
                         <div className="flex items-center gap-1 bg-[#3D8727] text-white px-1.5 py-0.5 rounded text-xs md:text-sm font-semibold shrink-0">
@@ -448,14 +453,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       )}
                       <div className="flex items-center gap-0.5" title={`${avgRating} out of 5 stars`}>
                         {[1, 2, 3, 4, 5].map((starIdx) => (
-                          <Star
+                          <GoldenStar
                             key={starIdx}
-                            size={14}
-                            className={
-                              starIdx <= Math.round(avgRatingNum)
-                                ? "fill-[#E5A100] text-[#E5A100]"
-                                : "fill-gray-200 text-gray-200"
-                            }
+                            size={15}
+                            filled={starIdx <= Math.round(avgRatingNum)}
                           />
                         ))}
                       </div>
@@ -465,15 +466,6 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                         </span>
                       )}
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setRatePopOpen(true)}
-                      className="inline-flex items-center gap-1.5 text-xs md:text-[13px] font-semibold text-[#16a34a] hover:underline cursor-pointer p-0 bg-transparent border-0"
-                    >
-                      <Star size={14} className="text-[#16a34a] fill-[#16a34a]/20" />
-                      <span>Be the first one to review</span>
-                    </button>
                   )}
 
                   {listing.isVerified && (
@@ -687,13 +679,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                           )}
                           <div className="flex items-center gap-0.5 shrink-0">
                             {[1, 2, 3, 4, 5].map((starIdx) => (
-                              <Star
+                              <GoldenStar
                                 key={starIdx}
-                                className={`w-4 h-4 ${
-                                  starIdx <= Math.round(avgRatingNum)
-                                    ? "text-[#E5A100] fill-[#E5A100]"
-                                    : "text-gray-200 fill-gray-200"
-                                }`}
+                                size={16}
+                                filled={starIdx <= Math.round(avgRatingNum)}
                               />
                             ))}
                           </div>
@@ -704,14 +693,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                           )}
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setRatePopOpen(true)}
-                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#16a34a]"
-                        >
-                          <Star size={14} className="text-[#16a34a]" />
-                          <span>Be the first one to review</span>
-                        </button>
+                        <div />
                       )}
 
                       <button
@@ -719,7 +701,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                         onClick={() => setRatePopOpen(true)}
                         className="inline-flex items-center gap-1.5 bg-[#FFF8F3] text-[#FF6E04] px-3 py-1 rounded-full text-sm font-semibold shrink-0 hover:bg-orange-100/70 transition cursor-pointer"
                       >
-                        <Star className="w-4 h-4 fill-[#E5A100] text-[#E5A100]" />
+                        <GoldenStar size={16} filled />
                         <span>Rate us</span>
                       </button>
                     </div>
@@ -869,7 +851,13 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
               )}
 
               {/* FAQ SECTION */}
-              <FAQSection faqs={listing.faqs} />
+              <FAQSection
+                faqs={
+                  listing.faqs && listing.faqs.length > 0
+                    ? listing.faqs
+                    : generateBusinessFAQs(listing)
+                }
+              />
 
               {/* ─── OVERVIEW (exact AE [slug].js line 1108) ─── */}
               <div className="max-w-5xl mt-5 md:pl-2 px-1">
@@ -1193,14 +1181,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       onClick={() => setRevRating(s)}
                       className="p-1 cursor-pointer"
                     >
-                      <Star
-                        size={26}
-                        className={
-                          s <= revRating
-                            ? "fill-[#E5A100] text-[#E5A100]"
-                            : "fill-gray-200 text-gray-200"
-                        }
-                      />
+                      <GoldenStar size={26} filled={s <= revRating} />
                     </button>
                   ))}
                 </div>

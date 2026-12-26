@@ -20,7 +20,7 @@ export default function BlogsPage() {
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-16">
-      <div className="xl:w-[80%] w-full mx-auto bg-white md:px-8 px-4 py-6 shadow-2xs space-y-6">
+      <div className="w-full mx-auto bg-white md:px-8 px-4 py-6 shadow-2xs space-y-6">
         <Breadcrumbs items={[{ label: "Blogs & Business Guides" }]} />
 
         <div className="border-b border-gray-100 pb-4">

@@ -28,7 +28,7 @@ export default function BlogCategoryPage() {
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-16">
-      <div className="w-full xl:w-[80%] mx-auto bg-white px-4 md:px-6 pt-5 pb-10 space-y-6 shadow-2xs">
+      <div className="w-full mx-auto bg-white px-4 md:px-6 pt-5 pb-10 space-y-6 shadow-2xs">
         <Breadcrumbs
           items={[
             { label: "Blogs", href: "/blogs" },

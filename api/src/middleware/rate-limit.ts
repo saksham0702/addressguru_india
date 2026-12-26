@@ -28,6 +28,18 @@ export function createRateLimiter(policyKey: keyof typeof RATE_LIMIT_POLICIES) {
     standardHeaders: "draft-7",
     legacyHeaders: false,
     validate: { trustProxy: env.TRUST_PROXY },
+    skip: (req: Request) => {
+      if (policyKey !== "general") return false;
+      const p = req.path || "";
+      if (p.startsWith("/health") || p.startsWith("/api/v1/media/public/")) {
+        return true;
+      }
+      const rawIp = req.ip || req.socket.remoteAddress || "";
+      if (rawIp === "127.0.0.1" || rawIp === "::1" || rawIp === "::ffff:127.0.0.1") {
+        return true;
+      }
+      return false;
+    },
     keyGenerator: (req: Request) => {
       return ipKeyGenerator(req.ip || req.socket.remoteAddress || "127.0.0.1");
     },

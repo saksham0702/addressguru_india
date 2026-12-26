@@ -75,65 +75,60 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
 
   return (
     <>
-      <div className="grid grid-cols-2 sm:grid-cols-3 max-md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-9 gap-4 max-md:gap-0.5 max-md:pl-1.5 max-md:pr-3 md:p-4 w-full">
+      <div className="grid grid-cols-3 min-[420px]:grid-cols-5 sm:grid-cols-6 lg:grid-cols-9 gap-2.5 md:gap-3.5 px-2 md:px-4 py-2 w-full">
         {visibleCategories.map((cat) => (
           <Link
             key={cat.id}
             href={slugController.getCategoryUrl(cat.slug, citySlug)}
+            className="flex flex-col items-center group"
           >
-            <div className="flex flex-col items-center">
-              <div
-                className="flex flex-col items-center border border-gray-300 h-23 w-25 max-md:h-20 max-md:w-20 justify-center rounded-xl max-md:scale-75 max-[340px]:!scale-65 shadow hover:shadow-md transition"
-                style={{ backgroundColor: cat.colorBg || "#FFF7ED" }}
-              >
-                <div className="mb-1 flex items-center justify-center h-10 w-10">
-                  <CategoryVisual
-                    name={cat.name}
-                    image={cat.image}
-                    iconPng={cat.iconPng}
-                    iconSvg={cat.iconSvg}
-                    icon={cat.icon}
-                    imgClassName="w-10 h-10 object-contain scale-90"
-                    iconClassName="w-7 h-7 text-[#FF6E04]"
-                    emojiClassName="text-2xl leading-none"
-                  />
-                </div>
-                <p className="text-[11px] text-center max-md:hidden w-20 font-semibold truncate px-1">
-                  {cat.name}
-                </p>
+            <div className="flex flex-col items-center justify-center bg-white border border-gray-200 group-hover:border-[#FF6E04] w-full max-w-[120px] aspect-square rounded-xl p-1.5 shadow-2xs group-hover:shadow-md transition">
+              <div className="mb-1 flex items-center justify-center h-12 w-12 md:h-14 md:w-14">
+                <CategoryVisual
+                  name={cat.name}
+                  image={cat.image}
+                  iconPng={cat.iconPng}
+                  iconSvg={cat.iconSvg}
+                  icon={cat.icon}
+                  imgClassName="w-12 h-12 md:w-14 md:h-14 object-contain"
+                  iconClassName="w-9 h-9 md:w-11 md:h-11 text-[#FF6E04]"
+                  emojiClassName="text-3xl leading-none"
+                />
               </div>
-              <p className="md:hidden text-[10px] max-[340px]:!text-[9px] relative max-sm:bottom-2 text-center font-bold line-clamp-1">
+              <p className="text-[11px] text-center max-md:hidden w-full font-semibold truncate px-1 text-gray-800 group-hover:text-[#FF6E04] transition-colors">
                 {cat.name}
               </p>
             </div>
+            <p className="md:hidden text-[10px] mt-1 text-center font-bold line-clamp-1 text-gray-800 w-full px-0.5">
+              {cat.name}
+            </p>
           </Link>
         ))}
 
-        {/* Exact AE View More Tile */}
+        {/* View More Tile */}
         {visibleCategories.length > 0 && (
-          <span
-            className="cursor-pointer"
+          <button
+            type="button"
+            className="cursor-pointer flex flex-col items-center group"
             onClick={() => setShowAllCategory(true)}
             key="view-more"
           >
-            <div className="flex flex-col items-center">
+            <div
+              className="flex flex-col items-center justify-center w-full max-w-[120px] aspect-square border border-gray-200 group-hover:border-[#FF6E04] rounded-xl p-1.5 shadow-2xs group-hover:shadow-md transition"
+              style={{ backgroundColor: "#F6FFEA" }}
+            >
               <div
-                className="flex flex-col items-center h-23 w-25 max-md:h-20 max-md:w-20 border border-gray-300 justify-center rounded-xl max-md:scale-75 max-[340px]:!scale-65 shadow hover:shadow-md transition"
-                style={{ backgroundColor: "#F6FFEA" }}
-              >
-                <div
-                  className="scale-90"
-                  dangerouslySetInnerHTML={{ __html: VIEW_MORE_SVG }}
-                />
-                <p className="text-[11px] text-center max-md:hidden w-20 font-semibold">
-                  View More
-                </p>
-              </div>
-              <p className="md:hidden text-[10px] max-[340px]:!text-[9px] relative max-sm:bottom-2 text-center font-bold">
+                className="scale-75 md:scale-90 -my-1"
+                dangerouslySetInnerHTML={{ __html: VIEW_MORE_SVG }}
+              />
+              <p className="text-[11px] text-center max-md:hidden w-full font-semibold">
                 View More
               </p>
             </div>
-          </span>
+            <p className="md:hidden text-[10px] mt-1 text-center font-bold">
+              View More
+            </p>
+          </button>
         )}
       </div>
 
@@ -219,8 +214,8 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
                           iconPng={cat.iconPng}
                           iconSvg={cat.iconSvg}
                           icon={cat.icon}
-                          imgClassName="w-6 h-6 object-contain"
-                          iconClassName="w-5 h-5 text-[#FF6E04]"
+                          imgClassName="w-8 h-8 object-contain"
+                          iconClassName="w-7 h-7 text-[#FF6E04]"
                           emojiClassName="text-lg leading-none"
                         />
                       </div>
@@ -304,19 +299,19 @@ export function PopularServicesSection() {
               background:
                 "linear-gradient(126.95deg, #1B2134 5.32%, #50629A 104.28%)",
             }}
-            className="lg:w-[400px] lg:h-full 2xl:w-[500px] 2xl:h-full md:w-full max-sm:h-40 max-md:h-30 max-md:min-w-full overflow-hidden rounded-lg text-white relative"
+            className="lg:w-[370px] xl:w-[410px] lg:h-full md:w-full h-44 md:h-48 lg:min-h-[300px] overflow-hidden rounded-lg text-white relative"
           >
-            <div className="flex flex-col max-w-50 relative top-10 max-md:top-5 left-5 gap-3 max-md:gap-0 z-10">
-              <h3 className="2xl:text-2xl max-md:text-sm max-md:font-medium max-md:tracking-tighter text-xl xl:font-medium">
+            <div className="flex flex-col max-w-[210px] relative top-8 md:top-10 left-5 gap-2.5 z-10">
+              <h3 className="max-md:text-sm max-md:font-medium text-xl font-medium">
                 Looking for?
               </h3>
-              <h3 className="2xl:text-3xl text-[24px] font-bold mb-1 max-md:whitespace-nowrap max-md:tracking-tighter max-md:text-base">
+              <h3 className="text-[24px] font-bold mb-1 leading-tight max-md:text-base">
                 Housekeeping services?
               </h3>
 
               <Link
                 href={`/home-services/${citySlug}`}
-                className="bg-white px-4 2xl:w-58 w-47 max-md:px-2 max-md:tracking-tighter max-md:w-30 max-md:text-[11px] max-md:font-bold text-[17px] 2xl:text-[21px] whitespace-nowrap py-1 2xl:mt-6 mt-3 max-md:mt-1 rounded-xs text-black font-semibold text-center"
+                className="bg-white px-4 w-fit max-md:px-2.5 max-md:text-[11px] max-md:font-bold text-[15px] whitespace-nowrap py-1.5 mt-2 rounded-xs text-black font-semibold text-center hover:bg-orange-50 transition"
               >
                 GET BEST DEALS
               </Link>
@@ -325,14 +320,14 @@ export function PopularServicesSection() {
             <img
               src="/assets/Png/popularService/bigImg.png"
               alt="Housekeeping Services"
-              className="absolute md:left-51 2xl:left-65 max-md:w-40 max-md:h-44 max-md:top-[-10px] max-md:right-[-35px] bottom-0 w-[255px] 2xl:w-[320px] h-full object-contain pointer-events-none"
+              className="absolute right-0 bottom-0 h-full w-[170px] sm:w-[210px] lg:w-[220px] xl:w-[240px] object-contain object-bottom pointer-events-none"
             />
           </div>
         </div>
 
         {/* Small Cards Grid — Exact AE CardS */}
-        <div className="w-full flex-1">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 md:gap-8 lg:gap-6 2xl:gap-10">
+        <div className="w-full flex-1 min-w-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 md:gap-5">
             {HOME_SERVICES.map((item, index) => (
               <Link
                 key={index}
@@ -355,25 +350,25 @@ export function PopularServicesSection() {
         </div>
       </div>
 
-      {/* Bottom Section: Exact AE CardD Row */}
-      <div className="py-3">
-        <div className="w-full md:pl-4 flex md:pr-7 2xl:pr-10 overflow-x-scroll bg-[#FEF5EF] md:bg-transparent py-4 rounded-xl hide-scroll justify-between gap-4">
+      {/* Bottom Section: Exact AE CardD Row — 5 equal columns inside max-w-7xl */}
+      <div className="py-2">
+        <div className="w-full flex md:grid md:grid-cols-5 overflow-x-auto md:overflow-visible bg-[#FEF5EF] md:bg-transparent py-4 px-2 md:px-0 rounded-xl hide-scroll gap-4">
           {FEATURE_CARDS.map((card, index) => (
             <div
               key={index}
-              className="rounded-xl md:shadow-sm w-46 max-md:min-w-45 max-md:mx-2 h-auto 2xl:w-[240px] flex-shrink-0"
+              className="rounded-xl md:shadow-sm w-48 md:w-full flex-shrink-0 md:flex-shrink"
             >
               <div
                 style={{ backgroundColor: card.color }}
-                className="rounded-t-xl text-white flex flex-col items-center py-3 w-auto"
+                className="rounded-t-xl text-white flex flex-col items-center py-3 px-2 w-full"
               >
                 <h4 className="font-semibold text-sm">{card.title}</h4>
                 <p className="text-xs mt-1">{card.desc}</p>
-                <div className="mt-2">
+                <div className="mt-2 w-full px-1">
                   <img
                     src={`/assets/Png/popularService/${card.img}`}
                     alt={card.title}
-                    className="rounded-md w-40 h-32 2xl:w-48 2xl:h-42 relative top-3 object-cover"
+                    className="rounded-md w-full h-32 md:h-36 relative top-3 object-cover"
                   />
                 </div>
               </div>
@@ -384,7 +379,7 @@ export function PopularServicesSection() {
               >
                 <Link
                   href={`${card.link}/${citySlug}`}
-                  className="mt-3 px-3 py-1 bg-white opacity-100 z-20 font-semibold rounded-md cursor-pointer hover:bg-gray-300 text-black inline-block"
+                  className="mt-3 px-3 py-1 bg-white opacity-100 z-20 font-semibold rounded-md cursor-pointer hover:bg-gray-200 text-black inline-block"
                 >
                   View Details
                 </Link>

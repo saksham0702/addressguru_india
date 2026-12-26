@@ -170,7 +170,7 @@ export default function MarketplaceDetailPage() {
 
   if ((loading || fetchingPreview) && !item) {
     return (
-      <div className="xl:w-[80%] w-full mx-auto bg-white md:px-5 px-3 py-6 space-y-4">
+      <div className="w-full mx-auto bg-white md:px-5 px-3 py-6 space-y-4">
         <div className="h-5 w-64 bg-gray-100 rounded animate-pulse" />
         <div className="h-8 w-3/4 bg-gray-100 rounded animate-pulse" />
         <div className="h-[260px] w-full bg-gray-100 rounded-xl animate-pulse" />
@@ -180,7 +180,7 @@ export default function MarketplaceDetailPage() {
 
   if (!item) {
     return (
-      <div className="xl:w-[80%] w-full mx-auto bg-white px-5 py-14 text-center rounded-sm my-4 border border-gray-100">
+      <div className="w-full mx-auto bg-white px-5 py-14 text-center rounded-sm my-4 border border-gray-100">
         <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
         <h1 className="text-xl font-bold text-[#323232]">Listing Not Found</h1>
         <p className="text-sm text-gray-500 mt-1 mb-5">
@@ -237,7 +237,7 @@ export default function MarketplaceDetailPage() {
       </div>
 
       {/* Main AE Container */}
-      <div className="xl:w-[80%] w-full mx-auto bg-white md:px-5 px-2 pb-24 md:pb-8 md:pt-2 max-md:mt-1 rounded-sm">
+      <div className="w-full mx-auto bg-white md:px-5 px-2 pb-24 md:pb-8 md:pt-2 max-md:mt-1 rounded-sm">
         {/* Desktop Breadcrumbs */}
         <div className="hidden md:block my-3">
           <Breadcrumbs items={breadcrumbs} />

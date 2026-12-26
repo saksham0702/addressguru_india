@@ -168,8 +168,8 @@ export default function JobDetailPage({
   };
 
   return (
-    <div className="bg-[#F8F7F7] min-h-screen pb-16">
-      <div className="w-full xl:w-[80%] mx-auto pt-4 space-y-4">
+    <div className="bg-white min-h-screen pb-16">
+      <div className="w-full mx-auto px-4 md:px-6 pt-4 space-y-4">
         <Breadcrumbs
           items={[
             { label: "Jobs", href: "/jobs" },

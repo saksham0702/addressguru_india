@@ -26,14 +26,14 @@ export default async function HomePage() {
   ]);
 
   return (
-    <div className="h-auto flex flex-col items-center w-full justify-center hide-scroll overflow-x-clip bg-[#F8F7F7]">
-      {/* Exact AE Banner1: w-full 2xl:w-[80%] h-[290px] bg-blue-700 */}
+    <div className="h-auto flex flex-col items-center w-full justify-center hide-scroll overflow-x-clip bg-white">
+      {/* Banner1 aligned cleanly inside max-w-7xl */}
       <HeroBanner />
 
-      {/* Exact AE Center White Container */}
-      <div className="flex flex-col xl:w-[80%] bg-white w-full">
+      {/* Unified White Content Container */}
+      <div className="flex flex-col bg-white w-full">
         {/* Popular Categories */}
-        <div className="flex-col px-2 text-xl font-semibold">
+        <div className="flex-col px-2 md:px-4 text-xl font-semibold">
           <h2 className="text-center max-md:text-left max-md:pl-2 max-md:text-lg w-full lg:my-6 max-md:mt-5 text-[#212121]">
             Popular Categories
           </h2>
@@ -51,7 +51,7 @@ export default async function HomePage() {
           </div>
 
           {/* Popular Home Services */}
-          <h2 className="mt-4 mb-2 text-[#212121] max-md:text-lg max-md:pl-2 pl-5">
+          <h2 className="mt-6 mb-2 text-[#212121] max-md:text-lg max-md:pl-2 pl-4">
             Popular Home Services
           </h2>
           <div>

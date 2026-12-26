@@ -23,13 +23,42 @@ export class BusinessRepository {
       }
     }
 
-    if (idSet.size === 0) return rows;
+    const listingIds = rows
+      .map((r) => Number(r["id"]))
+      .filter((id) => Number.isInteger(id) && id > 0);
 
-    const features = await prisma.feature.findMany({
-      where: { id: { in: Array.from(idSet) }, isDeleted: false },
-      select: { id: true, name: true, slug: true, type: true, iconSvg: true },
-    });
+    const [features, reviewGroups] = await Promise.all([
+      idSet.size > 0
+        ? prisma.feature.findMany({
+            where: { id: { in: Array.from(idSet) }, isDeleted: false },
+            select: { id: true, name: true, slug: true, type: true, iconSvg: true },
+          })
+        : Promise.resolve([]),
+      listingIds.length > 0
+        ? prisma.listingReview.groupBy({
+            by: ["listingId"],
+            where: {
+              listingId: { in: listingIds },
+              listingModel: "BusinessListing",
+              status: "approved",
+              isDeleted: false,
+            },
+            _avg: { rating: true },
+            _count: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
     const featureMap = new Map(features.map((f) => [f.id, f]));
+    const reviewStatsMap = new Map(
+      reviewGroups.map((g) => [
+        g.listingId,
+        {
+          rating: Number((Number(g._avg.rating ?? 0)).toFixed(1)),
+          reviewCount: Number(g._count.id ?? 0),
+        },
+      ])
+    );
 
     const mapArr = (arr: unknown) => {
       if (!Array.isArray(arr)) return [];
@@ -42,17 +71,22 @@ export class BusinessRepository {
         .filter(Boolean);
     };
 
-    return rows.map((row) => ({
-      ...row,
-      facilityIds: Array.isArray(row.facilities) ? row.facilities : [],
-      serviceIds: Array.isArray(row.services) ? row.services : [],
-      courseIds: Array.isArray(row.courses) ? row.courses : [],
-      paymentModeIds: Array.isArray(row.paymentModes) ? row.paymentModes : [],
-      facilities: mapArr(row.facilities),
-      services: mapArr(row.services),
-      courses: mapArr(row.courses),
-      paymentModes: mapArr(row.paymentModes),
-    }));
+    return rows.map((row) => {
+      const stats = reviewStatsMap.get(Number(row["id"]));
+      return {
+        ...row,
+        rating: stats?.rating ?? 0,
+        reviewCount: stats?.reviewCount ?? 0,
+        facilityIds: Array.isArray(row.facilities) ? row.facilities : [],
+        serviceIds: Array.isArray(row.services) ? row.services : [],
+        courseIds: Array.isArray(row.courses) ? row.courses : [],
+        paymentModeIds: Array.isArray(row.paymentModes) ? row.paymentModes : [],
+        facilities: mapArr(row.facilities),
+        services: mapArr(row.services),
+        courses: mapArr(row.courses),
+        paymentModes: mapArr(row.paymentModes),
+      };
+    });
   }
 
   async findAll(query: BusinessListingFilterQuery) {
@@ -133,34 +167,53 @@ export class BusinessRepository {
       orderBy = [{ paid: "desc" }, { views: "desc" }, { createdAt: "desc" }];
     }
 
-    const [listings, total] = await Promise.all([
+    const PINNED_TOP_SLUG = "dsom-dehradun-school-of-online-marketing";
+    const includeConfig = {
+      category: { select: { id: true, name: true, slug: true, iconSvg: true } },
+      city: { select: { id: true, name: true, slug: true } },
+      plan: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          theme: true,
+          price: true,
+          flags: true,
+          tableFeatures: true,
+          planCode: true,
+        },
+      },
+      createdBy: { select: { id: true, name: true, email: true, avatar: true, roles: true } },
+    } as const;
+
+    const [listings, total, pinnedRow] = await Promise.all([
       prisma.businessListing.findMany({
         where,
-        include: {
-          category: { select: { id: true, name: true, slug: true, iconSvg: true } },
-          city: { select: { id: true, name: true, slug: true } },
-          plan: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              theme: true,
-              price: true,
-              flags: true,
-              tableFeatures: true,
-              planCode: true,
-            },
-          },
-          createdBy: { select: { id: true, name: true, email: true, avatar: true, roles: true } },
-        },
+        include: includeConfig,
         orderBy,
         skip,
         take: limit,
       }),
       prisma.businessListing.count({ where }),
+      page === 1
+        ? prisma.businessListing.findFirst({
+            where: { AND: [where, { slug: PINNED_TOP_SLUG }] },
+            include: includeConfig,
+          })
+        : Promise.resolve(null),
     ]);
 
-    const hydrated = await this.hydrateFeatures(listings);
+    let orderedListings = listings;
+    if (page === 1 && pinnedRow) {
+      orderedListings = [
+        pinnedRow,
+        ...listings.filter((l) => l.slug !== PINNED_TOP_SLUG),
+      ].slice(0, limit);
+    } else if (page > 1) {
+      orderedListings = listings.filter((l) => l.slug !== PINNED_TOP_SLUG);
+    }
+
+    const hydrated = await this.hydrateFeatures(orderedListings);
 
     return {
       listings: hydrated,
@@ -171,6 +224,33 @@ export class BusinessRepository {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  private async attachApprovedReviews<T extends Record<string, any>>(row: T): Promise<T> {
+    const listingId = Number(row["id"]);
+    if (!Number.isInteger(listingId) || listingId <= 0) return row;
+    const rawReviews = await prisma.listingReview.findMany({
+      where: {
+        listingId,
+        listingModel: "BusinessListing",
+        status: "approved",
+        isDeleted: false,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    const reviews = rawReviews.map((r) => ({
+      id: String(r.id),
+      listingId: String(r.listingId),
+      listingSlug: r.listingSlug,
+      reviewerName: r.fullName,
+      reviewerEmail: r.email,
+      rating: r.rating,
+      comment: r.reviewText || "",
+      status: r.status,
+      createdAt: r.createdAt,
+    }));
+    return { ...row, reviews };
   }
 
   async findById(id: number) {
@@ -185,7 +265,7 @@ export class BusinessRepository {
     });
     if (!row) return null;
     const [hydrated] = await this.hydrateFeatures([row]);
-    return hydrated ?? row;
+    return this.attachApprovedReviews(hydrated ?? row);
   }
 
   async findBySlug(slug: string) {
@@ -200,7 +280,7 @@ export class BusinessRepository {
     });
     if (!row) return null;
     const [hydrated] = await this.hydrateFeatures([row]);
-    return hydrated ?? row;
+    return this.attachApprovedReviews(hydrated ?? row);
   }
 
   async findByIdOrSlug(identifier: string | number) {

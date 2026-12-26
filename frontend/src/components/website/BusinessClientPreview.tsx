@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { businessService } from "@/services/business.service";
 import { BusinessDetailView } from "./BusinessDetailView";
+import { LandingPageSkeleton } from "./ListingSkeletons";
 import type { BusinessListing } from "@/types";
 
 /**
@@ -36,11 +37,7 @@ export function BusinessClientPreview({ slug }: { slug: string }) {
   }, [slug]);
 
   if (state === "loading") {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center text-xs text-slate-400">
-        Loading preview for {slug.replace(/-/g, " ")}...
-      </div>
-    );
+    return <LandingPageSkeleton />;
   }
 
   if (state === "ready" && listing) {

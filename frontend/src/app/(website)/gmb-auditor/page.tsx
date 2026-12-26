@@ -55,7 +55,7 @@ export default function GmbAuditorPage() {
 
   return (
     <div className="bg-[#F8F7F7] min-h-screen pb-16">
-      <div className="w-full xl:w-[80%] mx-auto px-4 md:px-6 pt-5 space-y-8">
+      <div className="w-full mx-auto px-4 md:px-6 pt-5 space-y-8">
         <Breadcrumbs items={[{ label: "Free GMB Profile Auditor" }]} />
 
         <section className="bg-gradient-to-br from-blue-900 via-slate-900 to-[#FF6E04] rounded-2xl p-6 md:p-10 text-white shadow-md">

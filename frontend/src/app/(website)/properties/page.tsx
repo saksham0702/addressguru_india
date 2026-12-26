@@ -102,9 +102,8 @@ export default function PropertiesPage() {
   };
 
   return (
-    <div className="bg-[#F8F7F7] min-h-screen pb-14 pt-3">
-      {/* Exact AE White Container: md:w-[85%] lg:w-[80%] mx-auto bg-white */}
-      <div className="w-full xl:w-[80%] mx-auto bg-white rounded-lg p-4 md:p-6 shadow-2xs space-y-5">
+    <div className="bg-white min-h-screen pb-14">
+      <div className="w-full mx-auto bg-white p-4 md:p-6 space-y-5">
         {/* Sticky Desktop Header with Purpose Tabs & Whitish Bottom Fade */}
         <div className="md:sticky md:top-[70px] z-30 bg-white -mx-4 md:-mx-6 px-4 md:px-6 pt-1 pb-3 border-b border-gray-100 relative space-y-3">
           <Breadcrumbs items={[{ label: "Properties in India" }]} />

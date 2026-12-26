@@ -81,7 +81,7 @@ export default function OurPlansPage() {
 
   return (
     <div className="flex items-center h-full w-full overflow-hidden justify-center bg-[#F8F7F7]">
-      <div className="w-full xl:w-[80%] mx-auto bg-white pb-10">
+      <div className="w-full mx-auto bg-white pb-10">
         {/* Heading + Comparison PricingTable */}
         <section className="flex flex-col gap-3 items-center mt-10 px-4 md:px-0">
           <svg width="250" height="6" viewBox="0 0 329 6" fill="none">

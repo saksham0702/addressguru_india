@@ -199,7 +199,7 @@ export default function RegisterBusinessPage() {
   return (
     <div className="h-full w-full flex flex-col items-center bg-[#F8F7F7] overflow-hidden pb-10">
       {/* Exact AE container: md:w-[80%] max-md:w-full bg-white */}
-      <div className="xl:w-[80%] w-full mx-auto bg-white shadow-2xs">
+      <div className="w-full mx-auto bg-white shadow-2xs">
         {/* Desktop Hero Section matching AE #FFF8F3 + orange circle + floating NumberCards */}
         <div className="max-md:hidden relative overflow-hidden bg-[#FFF8F3] p-8 min-h-[520px]">
           <div className="relative z-20 max-w-xl">

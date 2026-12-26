@@ -289,33 +289,138 @@ export function buildBusinessSchemas(
     });
   }
 
-  const autoFaqs: SchemaFaqItem[] = [
-    {
-      question: `Where is ${listing.businessName} located?`,
-      answer: `${listing.businessName} is located at ${listing.businessAddress || listing.locality || cityName}, ${cityName}.`,
-    },
-    ...(telephone
-      ? [
-          {
-            question: `How can I contact ${listing.businessName}?`,
-            answer: `You can contact ${listing.businessName} by calling ${telephone}${listing.email ? ` or emailing ${listing.email}` : ""}.`,
-          },
-        ]
-      : []),
-    ...(Array.isArray(listing.services) && listing.services.length > 0
-      ? [
-          {
-            question: `What services does ${listing.businessName} offer?`,
-            answer: `${listing.businessName} offers ${listing.services.join(", ")}.`,
-          },
-        ]
-      : []),
-  ];
-
-  const faqSchema = buildFaqSchema(autoFaqs);
+  const faqSchema = buildFaqSchema(
+    listing.faqs && listing.faqs.length > 0
+      ? listing.faqs
+      : generateBusinessFAQs(listing)
+  );
   if (faqSchema) schemas.push(faqSchema);
 
   return schemas;
+}
+
+/**
+ * Generates up to 11 rich FAQs matching AE's `generateFAQs.js`
+ * for both the visible <FAQSection /> and the FAQPage JSON-LD schema.
+ */
+export function generateBusinessFAQs(listing: BusinessListing): SchemaFaqItem[] {
+  const faqs: SchemaFaqItem[] = [];
+  const businessName = listing.businessName || "this business";
+  const cityName = listing.city || ENV.DEFAULT_CITY || "India";
+  const address = listing.businessAddress || "";
+  const catName =
+    typeof listing.category === "object" && listing.category !== null
+      ? (listing.category as { name?: string }).name || ""
+      : String(listing.category || "");
+
+  // 1. Business Address FAQ
+  if (address) {
+    faqs.push({
+      question: `Where is ${businessName} located?`,
+      answer: `${businessName} is located at ${address}, ${cityName}. You can easily find it at this address or view the location on the map above.`,
+    });
+  }
+
+  // 2. Working Hours FAQ
+  if (listing.workingHours && typeof listing.workingHours === "object") {
+    const hasHours = Object.values(listing.workingHours).some((day) => {
+      const rawOpen = day?.is_open as unknown;
+      return (
+        (rawOpen === "1" || rawOpen === 1 || rawOpen === true || rawOpen === "true") &&
+        (day?.is24Hours || (day?.open_time && day?.close_time))
+      );
+    });
+    if (hasHours) {
+      faqs.push({
+        question: `What are the working hours of ${businessName}?`,
+        answer: `${businessName} operates during the listed business hours. Please check the 'Quick Information' section for detailed timings for each day of the week.`,
+      });
+    }
+  }
+
+  // 3. Services FAQ
+  if (Array.isArray(listing.services) && listing.services.length > 0) {
+    const list = listing.services.slice(0, 8).join(", ");
+    faqs.push({
+      question: `What services does ${businessName} offer?`,
+      answer: `${businessName} offers a wide range of services including: ${list}${listing.services.length > 8 ? ", and more" : ""}. For complete details, check the Services section above or contact them directly.`,
+    });
+  }
+
+  // 4. Facilities FAQ
+  if (Array.isArray(listing.facilities) && listing.facilities.length > 0) {
+    const list = listing.facilities.slice(0, 8).join(", ");
+    faqs.push({
+      question: `What facilities are available at ${businessName}?`,
+      answer: `${businessName} provides facilities such as: ${list}${listing.facilities.length > 8 ? ", among others" : ""}.`,
+    });
+  }
+
+  // 5. Payment Methods FAQ
+  if (Array.isArray(listing.paymentModes) && listing.paymentModes.length > 0) {
+    faqs.push({
+      question: `What payment methods does ${businessName} accept?`,
+      answer: `${businessName} accepts the following payment methods: ${listing.paymentModes.join(", ")}.`,
+    });
+  }
+
+  // 6. Courses FAQ
+  if (Array.isArray(listing.courses) && listing.courses.length > 0) {
+    const list = listing.courses.slice(0, 6).join(", ");
+    faqs.push({
+      question: `What courses are offered at ${businessName}?`,
+      answer: `${businessName} offers courses including: ${list}${listing.courses.length > 6 ? ", and more" : ""}. Contact them for detailed course schedules and enrollment.`,
+    });
+  }
+
+  // 7. Contact FAQ
+  const phoneStr = listing.mobileNumber
+    ? `${listing.countryCode || ""}${listing.mobileNumber}`.trim()
+    : "";
+  if (phoneStr || listing.email) {
+    const parts: string[] = [];
+    if (phoneStr) parts.push(`phone at ${phoneStr}`);
+    if (listing.email) parts.push(`email at ${listing.email}`);
+    faqs.push({
+      question: `How can I contact ${businessName}?`,
+      answer: `You can reach ${businessName} via ${parts.join(" or ")}. Their team will be happy to assist you with any inquiries.`,
+    });
+  }
+
+  // 8. Category-specific FAQ
+  if (catName) {
+    faqs.push({
+      question: `What type of business is ${businessName}?`,
+      answer: `${businessName} is a ${catName} located in ${cityName}, providing quality ${catName.toLowerCase()} services to customers.`,
+    });
+  }
+
+  // 9. Booking/Enquiry FAQ
+  faqs.push({
+    question: `How do I book or make an enquiry at ${businessName}?`,
+    answer: `You can make an enquiry by clicking the "Get More Info" or "Enquire Now" button on this page. Fill in your details and requirements, and the ${businessName} team will get back to you promptly.`,
+  });
+
+  // 10. Ratings FAQ
+  const ext = listing as BusinessListing & { reviews?: Array<{ rating?: number }> };
+  const reviewCount = Number(listing.reviewCount ?? ext.reviews?.length ?? 0);
+  const avgRating = Number(listing.rating ?? 0);
+  if (reviewCount > 0 && avgRating > 0) {
+    faqs.push({
+      question: `What do customers say about ${businessName}?`,
+      answer: `${businessName} has received ${reviewCount} customer review${reviewCount > 1 ? "s" : ""} with an average rating of ${avgRating.toFixed(1)} out of 5 stars. Check the Customer Reviews section to read what customers are saying.`,
+    });
+  }
+
+  // 11. Website FAQ
+  if (listing.websiteLink) {
+    faqs.push({
+      question: `Does ${businessName} have a website?`,
+      answer: `Yes, you can visit the official website of ${businessName} using the Website link in the Quick Information section on this page.`,
+    });
+  }
+
+  return faqs;
 }
 
 export function buildDirectorySchemas({
