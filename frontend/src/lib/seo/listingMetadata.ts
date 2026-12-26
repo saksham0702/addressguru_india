@@ -18,6 +18,30 @@ const ROUTE_PREFIX_MAP: Record<ListingKind, string> = {
   job: "/jobs",
 };
 
+export async function fetchApprovedListingForSeo(
+  kind: ListingKind,
+  slug: string
+): Promise<Record<string, unknown> | null> {
+  if (ENV.USE_MOCK_DATA) return null;
+  const cleanSlug = decodeURIComponent(slug || "").trim();
+  if (!cleanSlug) return null;
+  try {
+    const res = await fetch(
+      `${ENV.API_URL.replace(/\/+$/, "")}${ENDPOINT_MAP[kind]}/${encodeURIComponent(cleanSlug)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const item = json?.data ?? json;
+    if (!item || (item.status && String(item.status).toUpperCase() !== "APPROVED")) {
+      return null;
+    }
+    return item as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 export async function buildListingMetadata(
   kind: ListingKind,
   slug: string

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { buildListingMetadata } from "@/lib/seo/listingMetadata";
+import { buildListingMetadata, fetchApprovedListingForSeo } from "@/lib/seo/listingMetadata";
+import { buildJobSchemas } from "@/lib/seo/structuredData";
 
 export async function generateMetadata({
   params,
@@ -11,6 +12,27 @@ export async function generateMetadata({
   return buildListingMetadata("job", slug);
 }
 
-export default function JobSlugLayout({ children }: { children: ReactNode }) {
-  return children;
+export default async function JobSlugLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const item = await fetchApprovedListingForSeo("job", slug);
+  const schemas = item ? buildJobSchemas(item) : [];
+
+  return (
+    <>
+      {schemas.map((schema, idx) => (
+        <script
+          key={idx}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        />
+      ))}
+      {children}
+    </>
+  );
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-import { buildListingMetadata } from "@/lib/seo/listingMetadata";
+import { buildListingMetadata, fetchApprovedListingForSeo } from "@/lib/seo/listingMetadata";
+import { buildPropertySchemas } from "@/lib/seo/structuredData";
 
 export async function generateMetadata({
   params,
@@ -11,6 +12,27 @@ export async function generateMetadata({
   return buildListingMetadata("property", slug);
 }
 
-export default function PropertySlugLayout({ children }: { children: ReactNode }) {
-  return children;
+export default async function PropertySlugLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const item = await fetchApprovedListingForSeo("property", slug);
+  const schemas = item ? buildPropertySchemas(item) : [];
+
+  return (
+    <>
+      {schemas.map((schema, idx) => (
+        <script
+          key={idx}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        />
+      ))}
+      {children}
+    </>
+  );
 }

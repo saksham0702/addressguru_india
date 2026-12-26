@@ -448,7 +448,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       {avgRatingNum > 0 && (
                         <div className="flex items-center gap-1 bg-[#3D8727] text-white px-1.5 py-0.5 rounded text-xs md:text-sm font-semibold shrink-0">
                           <span>{avgRating}</span>
-                          <Star size={11} className="fill-white text-white" />
+                          <Star size={12} className="fill-[#FFD700] text-[#FFD700] shrink-0" />
                         </div>
                       )}
                       <div className="flex items-center gap-0.5" title={`${avgRating} out of 5 stars`}>
@@ -524,7 +524,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                   <button
                     type="button"
                     onClick={handleRevealPhone}
-                    className={`inline-flex items-center gap-1.5 h-[32px] px-[10px] rounded-[4px] border border-[#FF6E04] text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                    className={`inline-flex items-center justify-center gap-1.5 h-[34px] min-w-[152px] px-[12px] rounded-[4px] border border-[#FF6E04] text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
                       showNumber
                         ? "bg-[#FF6E04] text-white"
                         : "bg-white text-[#FF6E04] hover:bg-orange-50"
@@ -540,7 +540,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                   <button
                     type="button"
                     onClick={() => setEnquirePopOpen(true)}
-                    className="inline-flex items-center gap-1.5 h-[32px] px-[10px] rounded-[4px] bg-[#0876FE] hover:bg-blue-700 text-white text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 h-[34px] min-w-[152px] px-[12px] rounded-[4px] bg-[#0876FE] hover:bg-blue-700 text-white text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors"
                   >
                     <ChatSvg stroke="white" />
                     <span className="mt-[1px]">{ctaLabel}</span>
@@ -587,7 +587,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                     onClick={() => setRatePopOpen(true)}
                     className="inline-flex items-center gap-1.5 h-[32px] px-[10px] rounded-[4px] border border-[#D1D1D1] bg-white hover:bg-gray-50 text-black text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors"
                   >
-                    <Star size={13} className="text-[#FF6E04] fill-[#FF6E04]" />
+                    <GoldenStar size={15} filled />
                     <span className="mt-[1px]">RATE US</span>
                   </button>
                 </div>
@@ -674,7 +674,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                           {avgRatingNum > 0 && (
                             <span className="inline-flex items-center gap-1 bg-[#3D8727] text-white px-2 py-0.5 rounded text-sm font-semibold shrink-0 leading-tight">
                               <span>{avgRating}</span>
-                              <Star size={12} className="fill-white text-white" />
+                              <Star size={12} className="fill-[#FFD700] text-[#FFD700] shrink-0" />
                             </span>
                           )}
                           <div className="flex items-center gap-0.5 shrink-0">

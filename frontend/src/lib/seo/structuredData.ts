@@ -461,3 +461,402 @@ export function buildDirectorySchemas({
 
   return schemas;
 }
+
+function getFieldStr(val: unknown): string {
+  if (!val) return "";
+  if (typeof val === "string") return val.trim();
+  if (typeof val === "object" && val !== null && "name" in val) {
+    return String((val as { name?: unknown }).name || "").trim();
+  }
+  return String(val).trim();
+}
+
+export function buildMarketplaceSchemas(
+  item: Record<string, unknown>,
+  siteUrl = ENV.SITE_URL
+): Record<string, unknown>[] {
+  const base = siteUrl.replace(/\/+$/, "");
+  const slug = String(item.slug || "");
+  const pageUrl = `${base}/marketplace/${slug}`;
+  const title = String(item.title || "Marketplace Product");
+  const catName = getFieldStr(item.category);
+  const cityName = getFieldStr(item.city) || ENV.DEFAULT_CITY;
+  const description = String(
+    (item.seo as { description?: string } | undefined)?.description ||
+      item.description ||
+      `${title} available in ${cityName} on ${ENV.APP_NAME}.`
+  ).slice(0, 160);
+
+  const rawImages = Array.isArray(item.images) ? item.images : [];
+  const images = rawImages
+    .filter((img): img is string => typeof img === "string" && Boolean(img))
+    .map((img) => resolveMediaUrl(img));
+
+  const priceObj =
+    typeof item.price === "object" && item.price !== null
+      ? (item.price as { amount?: number; currency?: string; isNegotiable?: boolean; isFixed?: boolean })
+      : null;
+  const priceAmount =
+    priceObj?.amount ?? (typeof item.price === "number" || typeof item.price === "string" ? item.price : item.amount);
+  const priceCurrency = priceObj?.currency || String(item.currency || "INR");
+  const condition = String(item.condition || "used").toLowerCase();
+  const sellerName = String(item.contactPersonName || item.sellerName || "").trim();
+
+  const breadcrumbs: SchemaBreadcrumbItem[] = [
+    { name: "Home", url: base },
+    { name: "Marketplace", url: `${base}/marketplace` },
+    ...(catName
+      ? [
+          {
+            name: catName,
+            url: `${base}/marketplace?category=${encodeURIComponent(catName)}`,
+          },
+        ]
+      : []),
+    { name: title, url: pageUrl },
+  ];
+
+  const productSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${pageUrl}#product`,
+    name: title,
+    description,
+    url: pageUrl,
+    ...(images.length > 0 ? { image: images } : {}),
+    ...(catName ? { category: catName } : {}),
+    offers: {
+      "@type": "Offer",
+      price: priceAmount ?? "0",
+      priceCurrency,
+      availability: item.isSold
+        ? "https://schema.org/OutOfStock"
+        : "https://schema.org/InStock",
+      itemCondition:
+        condition === "new"
+          ? "https://schema.org/NewCondition"
+          : "https://schema.org/UsedCondition",
+      ...(sellerName
+        ? { seller: { "@type": "Person", name: sellerName } }
+        : {}),
+    },
+  };
+
+  const faqs: SchemaFaqItem[] = [
+    {
+      question: `What is the price of ${title}?`,
+      answer: priceAmount
+        ? `${title} is listed for ${priceCurrency} ${Number(priceAmount).toLocaleString("en-IN")}${priceObj?.isNegotiable ? " (negotiable)" : priceObj?.isFixed ? " (fixed price)" : ""}.`
+        : `Contact the seller directly on ${ENV.APP_NAME} for the latest price of ${title}.`,
+    },
+    {
+      question: `What is the condition of ${title}?`,
+      answer: `This item is listed in ${condition === "new" ? "new" : "used"} condition in ${cityName}.`,
+    },
+    {
+      question: `How can I contact the seller for ${title}?`,
+      answer: `You can call, message on WhatsApp, or submit an enquiry directly on this ${ENV.APP_NAME} listing page.`,
+    },
+  ];
+
+  const schemas: Record<string, unknown>[] = [
+    buildOrganizationSchema(base),
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `${title} - ${cityName}`,
+      description,
+      isPartOf: { "@id": `${base}/#organization` },
+    },
+    buildBreadcrumbSchema(breadcrumbs),
+    productSchema,
+  ];
+  const faqSchema = buildFaqSchema(faqs);
+  if (faqSchema) schemas.push(faqSchema);
+  return schemas;
+}
+
+function mapIndiaEmploymentType(type?: string): string {
+  const normalized = String(type || "").toLowerCase();
+  if (normalized.includes("part")) return "PART_TIME";
+  if (normalized.includes("contract")) return "CONTRACTOR";
+  if (normalized.includes("temp")) return "TEMPORARY";
+  if (normalized.includes("intern")) return "INTERN";
+  if (normalized.includes("volunteer")) return "VOLUNTEER";
+  if (normalized.includes("freelance")) return "OTHER";
+  return "FULL_TIME";
+}
+
+export function buildJobSchemas(
+  job: Record<string, unknown>,
+  siteUrl = ENV.SITE_URL
+): Record<string, unknown>[] {
+  const base = siteUrl.replace(/\/+$/, "");
+  const slug = String(job.slug || "");
+  const pageUrl = `${base}/jobs/${slug}`;
+  const title = String(job.title || "Job Vacancy");
+  const companyObj =
+    typeof job.company === "object" && job.company !== null
+      ? (job.company as { name?: string; address?: string; logo?: string })
+      : null;
+  const companyName = String(companyObj?.name || job.companyName || ENV.APP_NAME);
+  const cityName = getFieldStr(job.city) || ENV.DEFAULT_CITY;
+  const workMode = String(job.workMode || "").toLowerCase();
+  const jobType = String(job.jobType || "Full Time");
+  const description = String(
+    job.description || `${title} opening at ${companyName} in ${cityName}.`
+  ).slice(0, 500);
+
+  const salaryObj =
+    typeof job.salary === "object" && job.salary !== null
+      ? (job.salary as { from?: number; to?: number })
+      : null;
+  const minSalary = Number(job.salaryMin ?? salaryObj?.from ?? 0);
+  const maxSalary = Number(job.salaryMax ?? salaryObj?.to ?? 0);
+
+  const createdRaw = String(job.createdAt || "");
+  const datePosted = createdRaw ? createdRaw.split("T")[0] : undefined;
+  const validThrough =
+    createdRaw && !Number.isNaN(new Date(createdRaw).getTime())
+      ? new Date(new Date(createdRaw).getTime() + 90 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0]
+      : undefined;
+
+  const breadcrumbs: SchemaBreadcrumbItem[] = [
+    { name: "Home", url: base },
+    { name: "Jobs", url: `${base}/jobs` },
+    { name: title, url: pageUrl },
+  ];
+
+  const jobPostingSchema: Record<string, unknown> = {
+    "@context": "https://schema.org/",
+    "@type": "JobPosting",
+    "@id": `${pageUrl}#jobposting`,
+    title,
+    description,
+    identifier: {
+      "@type": "PropertyValue",
+      name: companyName,
+      value: String(job.id || slug),
+    },
+    ...(datePosted ? { datePosted } : {}),
+    ...(validThrough ? { validThrough } : {}),
+    employmentType: mapIndiaEmploymentType(jobType),
+    hiringOrganization: {
+      "@type": "Organization",
+      name: companyName,
+      sameAs: base,
+      ...(companyObj?.logo || job.companyLogo
+        ? { logo: resolveMediaUrl(String(companyObj?.logo || job.companyLogo)) }
+        : {}),
+    },
+    ...(workMode === "remote"
+      ? {
+          jobLocationType: "TELECOMMUTE",
+          applicantLocationRequirements: { "@type": "Country", name: "IN" },
+        }
+      : {
+          jobLocation: {
+            "@type": "Place",
+            address: {
+              "@type": "PostalAddress",
+              streetAddress: String(companyObj?.address || job.address || cityName),
+              addressLocality: cityName,
+              addressRegion: cityName,
+              addressCountry: "IN",
+            },
+          },
+        }),
+    ...(minSalary > 0 && maxSalary > 0
+      ? {
+          baseSalary: {
+            "@type": "MonetaryAmount",
+            currency: "INR",
+            value: {
+              "@type": "QuantitativeValue",
+              minValue: minSalary,
+              maxValue: maxSalary,
+              unitText: "MONTH",
+            },
+          },
+        }
+      : {}),
+    directApply: true,
+  };
+
+  const faqs: SchemaFaqItem[] = [
+    {
+      question: `How can I apply for the ${title} role at ${companyName}?`,
+      answer: `Click the "Apply Now" button on this ${ENV.APP_NAME} job page and submit your details and CV directly to ${companyName}.`,
+    },
+    ...(minSalary > 0 && maxSalary > 0
+      ? [
+          {
+            question: `What is the salary for ${title} at ${companyName}?`,
+            answer: `The offered salary range is INR ${minSalary.toLocaleString("en-IN")} to INR ${maxSalary.toLocaleString("en-IN")} per month.`,
+          },
+        ]
+      : []),
+    {
+      question: `Where is this ${title} job located?`,
+      answer:
+        workMode === "remote"
+          ? `This is a remote position open to candidates in India.`
+          : `This role is located in ${cityName}, India (${jobType}).`,
+    },
+  ];
+
+  const schemas: Record<string, unknown>[] = [
+    buildOrganizationSchema(base),
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `${title} | ${companyName}`,
+      description: description.slice(0, 160),
+      isPartOf: { "@id": `${base}/#organization` },
+    },
+    buildBreadcrumbSchema(breadcrumbs),
+    jobPostingSchema,
+  ];
+  const faqSchema = buildFaqSchema(faqs);
+  if (faqSchema) schemas.push(faqSchema);
+  return schemas;
+}
+
+export function buildPropertySchemas(
+  property: Record<string, unknown>,
+  siteUrl = ENV.SITE_URL
+): Record<string, unknown>[] {
+  const base = siteUrl.replace(/\/+$/, "");
+  const slug = String(property.slug || "");
+  const pageUrl = `${base}/properties/${slug}`;
+  const title = String(property.title || "Property Listing");
+  const catName = getFieldStr(property.category);
+  const cityName = getFieldStr(property.city) || ENV.DEFAULT_CITY;
+  const locality = String(property.locality || cityName);
+  const purpose = String(property.purpose || "sale").toLowerCase();
+  const description = String(
+    (property.seo as { description?: string } | undefined)?.description ||
+      property.description ||
+      `${title} for ${purpose} in ${locality}, ${cityName}.`
+  ).slice(0, 160);
+
+  const rawImages = Array.isArray(property.images) ? property.images : [];
+  const images = rawImages
+    .filter((img): img is string => typeof img === "string" && Boolean(img))
+    .map((img) => resolveMediaUrl(img));
+
+  const priceAmount = Number(property.amount ?? property.price ?? property.rentAmount ?? 0);
+
+  const breadcrumbs: SchemaBreadcrumbItem[] = [
+    { name: "Home", url: base },
+    { name: "Properties", url: `${base}/properties` },
+    ...(catName
+      ? [
+          {
+            name: catName,
+            url: `${base}/properties?category=${encodeURIComponent(catName)}`,
+          },
+        ]
+      : []),
+    { name: title, url: pageUrl },
+  ];
+
+  const realEstateSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "RealEstateListing",
+    "@id": `${pageUrl}#realestatelisting`,
+    name: title,
+    description,
+    url: pageUrl,
+    ...(images.length > 0 ? { image: images } : {}),
+    ...(property.createdAt ? { datePosted: String(property.createdAt) } : {}),
+    ...(priceAmount > 0
+      ? {
+          offers: {
+            "@type": "Offer",
+            price: priceAmount,
+            priceCurrency: "INR",
+            availability: property.isSold
+              ? "https://schema.org/OutOfStock"
+              : "https://schema.org/InStock",
+            businessFunction:
+              purpose === "rent"
+                ? "http://purl.org/goodrelations/v1#LeaseOut"
+                : "http://purl.org/goodrelations/v1#Sell",
+          },
+        }
+      : {}),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: String(property.address || ""),
+      addressLocality: locality,
+      addressRegion: cityName,
+      addressCountry: "IN",
+    },
+  };
+
+  const propertyTypeSchema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type":
+      catName.toLowerCase().includes("office") ||
+      catName.toLowerCase().includes("commercial")
+        ? "CommercialBuilding"
+        : "SingleFamilyResidence",
+    name: title,
+    description,
+    url: pageUrl,
+    ...(property.bedrooms ? { numberOfBedrooms: Number(property.bedrooms) } : {}),
+    ...(property.bathrooms ? { numberOfBathroomsTotal: Number(property.bathrooms) } : {}),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: String(property.address || ""),
+      addressLocality: locality,
+      addressRegion: cityName,
+      addressCountry: "IN",
+    },
+  };
+
+  const faqs: SchemaFaqItem[] = [
+    {
+      question: `Is ${title} available for sale or rent?`,
+      answer: `${title} is listed for ${purpose} in ${locality}, ${cityName}.`,
+    },
+    ...(priceAmount > 0
+      ? [
+          {
+            question: `What is the listed price for ${title}?`,
+            answer: `The listed price is INR ${priceAmount.toLocaleString("en-IN")}.`,
+          },
+        ]
+      : []),
+    {
+      question: `How can I schedule a viewing for ${title}?`,
+      answer: `Submit an enquiry or contact the owner/agent directly using the contact options on this ${ENV.APP_NAME} property page.`,
+    },
+  ];
+
+  const schemas: Record<string, unknown>[] = [
+    buildOrganizationSchema(base),
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": `${pageUrl}#webpage`,
+      url: pageUrl,
+      name: `${title} - ${cityName}`,
+      description,
+      isPartOf: { "@id": `${base}/#organization` },
+    },
+    buildBreadcrumbSchema(breadcrumbs),
+    realEstateSchema,
+    propertyTypeSchema,
+  ];
+  const faqSchema = buildFaqSchema(faqs);
+  if (faqSchema) schemas.push(faqSchema);
+  return schemas;
+}

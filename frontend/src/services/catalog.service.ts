@@ -35,11 +35,38 @@ let contactStore: ContactInquiry[] = [...MOCK_CONTACTS];
 let userStore: User[] = [...MOCK_USERS];
 let blogStore: BlogPost[] = [...MOCK_BLOGS];
 
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const categoriesCache = new Map<string, { data: Category[]; ts: number }>();
+const categoriesInFlight = new Map<string, Promise<Category[]>>();
+let citiesCache: { data: LocationCity[]; ts: number } | null = null;
+let citiesInFlight: Promise<LocationCity[]> | null = null;
+const plansCache = new Map<string, { data: Plan[]; ts: number }>();
+const plansInFlight = new Map<string, Promise<Plan[]>>();
+
 export const catalogService = {
-  // Categories & Subcategories
+  // Categories & Subcategories (deduplicated & cached 5m)
   async getCategories(type?: string): Promise<Category[]> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.get<Category[]>("/categories", type ? { type } : undefined);
+      const key = type ? type.toLowerCase() : "__all__";
+      const cached = categoriesCache.get(key);
+      if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+        return cached.data;
+      }
+      const pending = categoriesInFlight.get(key);
+      if (pending) return pending;
+
+      const promise = apiClient
+        .get<Category[]>("/categories", type ? { type } : undefined)
+        .then((res) => {
+          const list = Array.isArray(res) ? res : [];
+          categoriesCache.set(key, { data: list, ts: Date.now() });
+          return list;
+        })
+        .finally(() => {
+          categoriesInFlight.delete(key);
+        });
+      categoriesInFlight.set(key, promise);
+      return promise;
     }
     return [...categoryStore];
   },
@@ -137,17 +164,31 @@ export const catalogService = {
     return true;
   },
 
-  // Cities
+  // Cities (deduplicated & cached 5m)
   async getCities(): Promise<LocationCity[]> {
     if (!ENV.USE_MOCK_DATA) {
-      const list = await apiClient.get<any[]>("/locations/cities");
-      return Array.isArray(list)
-        ? list.map((c) => ({
-            ...c,
-            id: String(c.id),
-            state: c.stateName || c.state || "",
-          }))
-        : [];
+      if (citiesCache && Date.now() - citiesCache.ts < CACHE_TTL_MS) {
+        return citiesCache.data;
+      }
+      if (citiesInFlight) return citiesInFlight;
+
+      citiesInFlight = apiClient
+        .get<any[]>("/locations/cities")
+        .then((list) => {
+          const mapped = Array.isArray(list)
+            ? list.map((c) => ({
+                ...c,
+                id: String(c.id),
+                state: c.stateName || c.state || "",
+              }))
+            : [];
+          citiesCache = { data: mapped, ts: Date.now() };
+          return mapped;
+        })
+        .finally(() => {
+          citiesInFlight = null;
+        });
+      return citiesInFlight;
     }
     return [...cityStore];
   },
@@ -217,12 +258,31 @@ export const catalogService = {
     return { id: `state-${Date.now()}`, name: input.name, slug: input.slug || input.name.toLowerCase() };
   },
 
-  // Plans
+  // Plans (deduplicated & cached 5m)
   async getPlans(planType?: string): Promise<Plan[]> {
     const normalizedType = planType ? planType.toUpperCase() : undefined;
     if (!ENV.USE_MOCK_DATA) {
+      const key = normalizedType || "__all__";
+      const cached = plansCache.get(key);
+      if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+        return cached.data;
+      }
+      const pending = plansInFlight.get(key);
+      if (pending) return pending;
+
       const query = normalizedType ? `?planType=${encodeURIComponent(normalizedType)}` : "";
-      return apiClient.get<Plan[]>(`/plans${query}`);
+      const promise = apiClient
+        .get<Plan[]>(`/plans${query}`)
+        .then((res) => {
+          const list = Array.isArray(res) ? res : [];
+          plansCache.set(key, { data: list, ts: Date.now() });
+          return list;
+        })
+        .finally(() => {
+          plansInFlight.delete(key);
+        });
+      plansInFlight.set(key, promise);
+      return promise;
     }
     if (normalizedType) {
       return MOCK_PLANS.filter((p) => !p.planType || p.planType.toUpperCase() === normalizedType);

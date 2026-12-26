@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { MapPin, ChevronDown, Search, Check } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { catalogService } from "@/services/catalog.service";
+import type { LocationCity } from "@/types";
 
 interface CityDropdownProps {
   variant?: "banner" | "header" | "compact";
@@ -15,10 +17,24 @@ export function CityDropdown({ variant = "banner", onCitySelect }: CityDropdownP
   const pathname = usePathname();
   const router = useRouter();
   const { city, setCity } = useAuth();
-  const { cities } = useClassifieds();
+  const { cities: contextCities } = useClassifieds();
+  const [fallbackCities, setFallbackCities] = useState<LocationCity[]>([]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const cities = contextCities.length > 0 ? contextCities : fallbackCities;
+
+  useEffect(() => {
+    if (open && contextCities.length === 0 && fallbackCities.length === 0) {
+      catalogService
+        .getCities()
+        .then((list) => {
+          if (Array.isArray(list)) setFallbackCities(list);
+        })
+        .catch(() => {});
+    }
+  }, [open, contextCities.length, fallbackCities.length]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {

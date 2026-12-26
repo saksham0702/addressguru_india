@@ -30,8 +30,14 @@ export function createRateLimiter(policyKey: keyof typeof RATE_LIMIT_POLICIES) {
     validate: { trustProxy: env.TRUST_PROXY },
     skip: (req: Request) => {
       if (policyKey !== "general") return false;
-      const p = req.path || "";
-      if (p.startsWith("/health") || p.startsWith("/api/v1/media/public/")) {
+      const url = (req.originalUrl || req.path || "").split("?")[0] || "";
+      if (
+        url.startsWith("/health") ||
+        url.startsWith("/api/v1/media/public/") ||
+        url.startsWith("/api/v1/categories") ||
+        url.startsWith("/api/v1/locations") ||
+        url.startsWith("/api/v1/plans")
+      ) {
         return true;
       }
       const rawIp = req.ip || req.socket.remoteAddress || "";

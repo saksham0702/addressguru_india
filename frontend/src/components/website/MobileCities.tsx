@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { X, MapPin, Search, Check } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { catalogService } from "@/services/catalog.service";
+import { LocationCity } from "@/types";
 
 interface MobileCitiesProps {
   isOpen: boolean;
@@ -15,8 +17,25 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { city, setCity } = useAuth();
-  const { cities } = useClassifieds();
+  const { cities: contextCities } = useClassifieds();
+  const [fallbackCities, setFallbackCities] = useState<LocationCity[]>([]);
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (!isOpen || contextCities.length > 0 || fallbackCities.length > 0) return;
+    let active = true;
+    catalogService
+      .getCities()
+      .then((list) => {
+        if (active && Array.isArray(list)) setFallbackCities(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, contextCities.length, fallbackCities.length]);
+
+  const cities = contextCities.length > 0 ? contextCities : fallbackCities;
 
   if (!isOpen) return null;
 

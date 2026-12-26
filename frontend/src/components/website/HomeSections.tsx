@@ -289,29 +289,29 @@ export function PopularServicesSection() {
   const citySlug = (city || "Delhi").toLowerCase().replace(/\s+/g, "-");
 
   return (
-    <div className="w-full flex flex-col gap-10 py-3 px-4">
-      {/* Top Section: Exact AE CardB + Small Cards Grid */}
-      <div className="flex flex-col lg:flex-row lg:items-stretch gap-8">
+    <div className="w-full flex flex-col gap-6 py-3 px-4">
+      {/* Top Section: Balanced Promo Banner + 3x2 Service Cards Grid */}
+      <div className="flex flex-col lg:flex-row lg:items-stretch gap-5">
         {/* CardB */}
-        <div className="w-full lg:w-auto shrink-0">
+        <div className="w-full lg:w-[430px] xl:w-[460px] shrink-0">
           <div
             style={{
               background:
                 "linear-gradient(126.95deg, #1B2134 5.32%, #50629A 104.28%)",
             }}
-            className="lg:w-[370px] xl:w-[410px] lg:h-full md:w-full h-44 md:h-48 lg:min-h-[300px] overflow-hidden rounded-lg text-white relative"
+            className="w-full h-48 sm:h-52 lg:h-full lg:min-h-[340px] overflow-hidden rounded-xl text-white relative shadow-sm flex items-center"
           >
-            <div className="flex flex-col max-w-[210px] relative top-8 md:top-10 left-5 gap-2.5 z-10">
-              <h3 className="max-md:text-sm max-md:font-medium text-xl font-medium">
+            <div className="flex flex-col max-w-[200px] sm:max-w-[220px] pl-5 sm:pl-7 pr-2 gap-2 z-10 lg:-mt-6">
+              <h3 className="text-sm sm:text-base lg:text-lg font-medium text-blue-100">
                 Looking for?
               </h3>
-              <h3 className="text-[24px] font-bold mb-1 leading-tight max-md:text-base">
+              <h3 className="text-xl sm:text-2xl lg:text-[26px] font-bold leading-tight">
                 Housekeeping services?
               </h3>
 
               <Link
                 href={`/home-services/${citySlug}`}
-                className="bg-white px-4 w-fit max-md:px-2.5 max-md:text-[11px] max-md:font-bold text-[15px] whitespace-nowrap py-1.5 mt-2 rounded-xs text-black font-semibold text-center hover:bg-orange-50 transition"
+                className="bg-white px-4 sm:px-5 w-fit text-xs sm:text-sm whitespace-nowrap py-2 mt-2 sm:mt-3 rounded-md text-[#1B2134] font-bold tracking-wide text-center shadow-sm hover:bg-[#FF6E04] hover:text-white transition-colors"
               >
                 GET BEST DEALS
               </Link>
@@ -320,28 +320,28 @@ export function PopularServicesSection() {
             <img
               src="/assets/Png/popularService/bigImg.png"
               alt="Housekeeping Services"
-              className="absolute right-0 bottom-0 h-full w-[170px] sm:w-[210px] lg:w-[220px] xl:w-[240px] object-contain object-bottom pointer-events-none"
+              className="absolute right-0 bottom-0 h-[96%] w-auto max-w-[58%] sm:max-w-[62%] lg:max-w-[64%] object-contain object-bottom pointer-events-none select-none"
             />
           </div>
         </div>
 
-        {/* Small Cards Grid — Exact AE CardS */}
+        {/* Small Cards Grid — sleek proportional height */}
         <div className="w-full flex-1 min-w-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 md:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 md:gap-4 h-full">
             {HOME_SERVICES.map((item, index) => (
               <Link
                 key={index}
                 href={`${item.link}/${citySlug}`}
-                className="group flex flex-col gap-2 transition-transform duration-300 hover:-translate-y-0.5"
+                className="group flex flex-col gap-1.5 transition-transform duration-200 hover:-translate-y-0.5"
               >
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-50 border border-gray-100">
+                <div className="relative w-full aspect-[16/10] lg:aspect-auto lg:h-[155px] xl:h-[168px] overflow-hidden rounded-xl bg-gray-100 border border-gray-200/70">
                   <img
                     src={`/assets/Png/popularService/${item.imgSrc}`}
                     alt={item.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                    className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                 </div>
-                <p className="px-1 text-sm font-semibold text-[#4B4B4B] group-hover:text-orange-600 transition-colors">
+                <p className="px-0.5 text-[13px] md:text-sm font-semibold text-[#3B3B3B] group-hover:text-[#FF6E04] transition-colors truncate">
                   {item.title}
                 </p>
               </Link>
@@ -350,36 +350,40 @@ export function PopularServicesSection() {
         </div>
       </div>
 
-      {/* Bottom Section: Exact AE CardD Row — 5 equal columns inside max-w-7xl */}
-      <div className="py-2">
-        <div className="w-full flex md:grid md:grid-cols-5 overflow-x-auto md:overflow-visible bg-[#FEF5EF] md:bg-transparent py-4 px-2 md:px-0 rounded-xl hide-scroll gap-4">
+      {/* Bottom Section: Feature Cards Row — 5 equal columns, uncropped subjects */}
+      <div className="pt-1">
+        <div className="w-full flex md:grid md:grid-cols-5 overflow-x-auto md:overflow-visible bg-[#FEF5EF] md:bg-transparent py-3 px-2 md:px-0 rounded-xl hide-scroll gap-4">
           {FEATURE_CARDS.map((card, index) => (
             <div
               key={index}
-              className="rounded-xl md:shadow-sm w-48 md:w-full flex-shrink-0 md:flex-shrink"
+              className="rounded-xl md:shadow-sm w-48 md:w-full flex-shrink-0 md:flex-shrink flex flex-col overflow-hidden border border-black/5"
             >
               <div
                 style={{ backgroundColor: card.color }}
-                className="rounded-t-xl text-white flex flex-col items-center py-3 px-2 w-full"
+                className="text-white flex flex-col items-center pt-4 px-2 w-full flex-1"
               >
-                <h4 className="font-semibold text-sm">{card.title}</h4>
-                <p className="text-xs mt-1">{card.desc}</p>
-                <div className="mt-2 w-full px-1">
+                <h4 className="font-bold text-sm md:text-[15px] leading-tight text-center">
+                  {card.title}
+                </h4>
+                <p className="text-[11px] md:text-xs text-white/90 mt-1 text-center">
+                  {card.desc}
+                </p>
+                <div className="mt-3 w-full h-32 md:h-36 flex items-end justify-center overflow-hidden">
                   <img
                     src={`/assets/Png/popularService/${card.img}`}
                     alt={card.title}
-                    className="rounded-md w-full h-32 md:h-36 relative top-3 object-cover"
+                    className="max-h-full w-auto max-w-full object-contain object-bottom"
                   />
                 </div>
               </div>
 
               <div
                 style={{ backgroundColor: card.buttonBgColor }}
-                className="h-14 pt-5 rounded-b-xl text-xs text-center z-10"
+                className="py-3 text-xs text-center"
               >
                 <Link
                   href={`${card.link}/${citySlug}`}
-                  className="mt-3 px-3 py-1 bg-white opacity-100 z-20 font-semibold rounded-md cursor-pointer hover:bg-gray-200 text-black inline-block"
+                  className="px-4 py-1.5 bg-white font-semibold rounded-md cursor-pointer hover:bg-gray-100 text-gray-900 shadow-2xs inline-block transition-colors"
                 >
                   View Details
                 </Link>

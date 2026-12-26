@@ -108,11 +108,11 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
       setLoading(true);
       try {
         const [propRes, mktRes, jobRes, catRes, cityRes] = await Promise.all([
-          needLists ? propertyService.getProperties({ limit: 50 }) : Promise.resolve(null),
-          needLists ? marketplaceService.getItems({ limit: 50 }) : Promise.resolve(null),
-          needLists ? jobService.getJobs({ limit: 50 }) : Promise.resolve(null),
-          needCatalog ? catalogService.getCategories() : Promise.resolve(null),
-          needCatalog ? catalogService.getCities().catch(() => []) : Promise.resolve(null),
+          needLists ? propertyService.getProperties({ limit: 50 }).catch(() => null) : Promise.resolve(null),
+          needLists ? marketplaceService.getItems({ limit: 50 }).catch(() => null) : Promise.resolve(null),
+          needLists ? jobService.getJobs({ limit: 50 }).catch(() => null) : Promise.resolve(null),
+          needCatalog ? catalogService.getCategories().catch(() => null) : Promise.resolve(null),
+          needCatalog ? catalogService.getCities().catch(() => null) : Promise.resolve(null),
         ]);
         if (propRes) setProperties(Array.isArray(propRes?.properties) ? propRes.properties : []);
         if (mktRes) setMarketplaceItems(Array.isArray(mktRes?.items) ? mktRes.items : []);
@@ -123,6 +123,8 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
         }
         if (cityRes) setCities(Array.isArray(cityRes) ? cityRes : []);
         if (needLists) classifiedsLoadedRef.current = true;
+      } catch {
+        // Prevent uncaught promise rejections when API is temporarily unavailable
       } finally {
         setLoading(false);
       }

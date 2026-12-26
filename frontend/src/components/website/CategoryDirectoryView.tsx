@@ -872,8 +872,8 @@ export function CategoryDirectoryView({
 
   return (
     <div className="h-auto flex flex-col max-md:mt-0 items-center overflow-x-clip w-full max-w-full justify-center bg-white">
-      {/* Unified max-w-7xl white column */}
-      <div className="flex flex-col w-full max-w-full bg-white md:px-6 px-2.5 mx-auto md:pb-20">
+      {/* Unified max-w-[1440px] white column */}
+      <div className="flex flex-col w-full max-w-full bg-white md:px-4 px-2.5 mx-auto md:pb-20">
         {/* TopAdBanner matching AE md:h-[113px] */}
         <section className="max-md:hidden md:h-[113px] h-[50px] w-full mt-1 mx-auto rounded-lg relative overflow-hidden bg-[#0a1d4e]">
           <Link href="/advertise" className="h-full w-full flex justify-center items-center">

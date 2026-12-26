@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, Star } from "lucide-react";
+import { ArrowUpDown } from "lucide-react";
 import { GoldenStar } from "@/components/common/GoldenStar";
 import type { Review } from "@/types";
 
@@ -43,12 +43,6 @@ function getRatingTone(rating: number) {
   if (rating >= 4) return "bg-emerald-50 text-emerald-700 border-emerald-200/80";
   if (rating >= 3) return "bg-amber-50 text-amber-700 border-amber-200/80";
   return "bg-rose-50 text-rose-700 border-rose-200/80";
-}
-
-function getStarColor(rating: number) {
-  if (rating >= 4) return "fill-emerald-600 text-emerald-600";
-  if (rating >= 3) return "fill-amber-500 text-amber-500";
-  return "fill-rose-500 text-rose-500";
 }
 
 function ReviewItemCard({ review }: { review: Review }) {
@@ -95,14 +89,10 @@ function ReviewItemCard({ review }: { review: Review }) {
                 aria-label={`${numericRating} out of 5 stars`}
               >
                 {[1, 2, 3, 4, 5].map((star) => (
-                  <Star
+                  <GoldenStar
                     key={star}
-                    size={12}
-                    className={
-                      star <= Math.round(numericRating)
-                        ? "fill-amber-400 text-amber-400"
-                        : "fill-gray-200 text-gray-200"
-                    }
+                    size={13}
+                    filled={star <= Math.round(numericRating)}
                   />
                 ))}
               </div>
@@ -117,7 +107,7 @@ function ReviewItemCard({ review }: { review: Review }) {
           )}`}
         >
           <span>{numericRating.toFixed(1)}</span>
-          <Star size={11} className={getStarColor(numericRating)} />
+          <GoldenStar size={12} filled />
         </div>
       </div>
 
@@ -229,7 +219,7 @@ export function CustomerReviewsSection({
         </div>
         <div className="text-center py-10 border border-dashed border-gray-200 rounded-xl bg-gray-50/50">
           <div className="w-14 h-14 bg-orange-50 border border-orange-100 rounded-full flex items-center justify-center mx-auto mb-3">
-            <Star size={24} className="text-[#FF6E04]" />
+            <GoldenStar size={24} filled />
           </div>
           <p className="text-gray-900 text-base font-semibold">No reviews yet</p>
           <p className="text-gray-500 text-sm mt-1 mb-4">
@@ -240,7 +230,7 @@ export function CustomerReviewsSection({
             onClick={onWriteReview}
             className="inline-flex items-center gap-1.5 text-sm text-[#FF6E04] font-semibold hover:underline cursor-pointer"
           >
-            <Star size={15} />
+            <GoldenStar size={15} filled />
             Write the first review
           </button>
         </div>
