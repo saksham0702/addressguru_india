@@ -6,6 +6,18 @@ export interface ApiError {
   details?: unknown;
 }
 
+export class HttpApiError extends Error implements ApiError {
+  status: number;
+  details?: unknown;
+
+  constructor(status: number, message: string, details?: unknown) {
+    super(message);
+    this.name = "HttpApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -98,12 +110,11 @@ class HttpClient {
         (payload && typeof payload === "object" && "message" in payload && (payload as { message?: unknown }).message
           ? String((payload as { message?: unknown }).message)
           : null);
-      const error: ApiError = {
-        status: response.status,
-        message: extractedMsg || `Request failed with status ${response.status}`,
-        details: payload,
-      };
-      throw error;
+      throw new HttpApiError(
+        response.status,
+        extractedMsg || `Request failed with status ${response.status}`,
+        payload
+      );
     }
 
     if (

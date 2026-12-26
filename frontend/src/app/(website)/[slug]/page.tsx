@@ -12,7 +12,8 @@ import {
 import { BusinessDetailView } from "@/components/website/BusinessDetailView";
 import { CategoryDirectoryView } from "@/components/website/CategoryDirectoryView";
 import { BusinessClientPreview } from "@/components/website/BusinessClientPreview";
-import { resolveMediaUrl } from "@/config/env";
+import { ENV, resolveMediaUrl } from "@/config/env";
+import { buildBusinessSchemas, buildDirectorySchemas } from "@/lib/seo/structuredData";
 
 export const dynamic = "force-dynamic";
 
@@ -96,12 +97,24 @@ export default async function RootDynamicSlugPage({
   const paymentModes = readParam(sp, "paymentModes");
   const sort = readParam(sp, "sort_by") || readParam(sp, "sort");
 
-  // 1. Check business listing slug first (cookie-authenticated if owner/admin)
+  // 1. Check business listing slug first (or render client preview when ?preview=true so admin/owner JWT applies)
+  if (isPreview) {
+    return <BusinessClientPreview slug={slug} />;
+  }
+
   const bizRes = await fetchBusinessBySlug(slug);
   if (bizRes.listing) {
     const isUnapproved = bizRes.listing.status !== "approved";
+    const schemas = buildBusinessSchemas(bizRes.listing);
     return (
       <>
+        {schemas.map((schema, idx) => (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
         {isUnapproved && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
             Preview Mode — This listing is currently{" "}
@@ -138,22 +151,47 @@ export default async function RootDynamicSlugPage({
       fetchCategoryFeaturesAndFields(matchedCategory.slug),
     ]);
 
+    const base = ENV.SITE_URL.replace(/\/+$/, "");
+    const dirSchemas = buildDirectorySchemas({
+      title: `${matchedCategory.name} in India`,
+      description:
+        matchedCategory.description ||
+        `Browse verified ${matchedCategory.name} businesses across India on AddressGuru.`,
+      path: `/${matchedCategory.slug}`,
+      breadcrumbs: [
+        { name: "Home", url: base },
+        { name: matchedCategory.name, url: `${base}/${matchedCategory.slug}` },
+      ],
+      faqs: Array.isArray((categoryFeatures as any)?.seoContent?.faqs)
+        ? (categoryFeatures as any).seoContent.faqs
+        : [],
+    });
+
     return (
-      <CategoryDirectoryView
-        title={`${matchedCategory.name} in India`}
-        category={matchedCategory}
-        listings={listings}
-        pagination={pagination}
-        categoryFeatures={categoryFeatures}
-        initialFilters={{
-          search,
-          verifiedOnly,
-          facilities: facilities ? facilities.split(",").filter(Boolean) : [],
-          services: services ? services.split(",").filter(Boolean) : [],
-          paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
-          sort,
-        }}
-      />
+      <>
+        {dirSchemas.map((schema, idx) => (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
+        <CategoryDirectoryView
+          title={`${matchedCategory.name} in India`}
+          category={matchedCategory}
+          listings={listings}
+          pagination={pagination}
+          categoryFeatures={categoryFeatures}
+          initialFilters={{
+            search,
+            verifiedOnly,
+            facilities: facilities ? facilities.split(",").filter(Boolean) : [],
+            services: services ? services.split(",").filter(Boolean) : [],
+            paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
+            sort,
+          }}
+        />
+      </>
     );
   }
 
@@ -172,21 +210,41 @@ export default async function RootDynamicSlugPage({
       limit: 20,
     });
 
+    const base = ENV.SITE_URL.replace(/\/+$/, "");
+    const citySchemas = buildDirectorySchemas({
+      title: `Verified Businesses in ${matchedCity.name}`,
+      description: `Discover top verified local businesses in ${matchedCity.name} on AddressGuru India.`,
+      path: `/${matchedCity.slug}`,
+      breadcrumbs: [
+        { name: "Home", url: base },
+        { name: matchedCity.name, url: `${base}/${matchedCity.slug}` },
+      ],
+    });
+
     return (
-      <CategoryDirectoryView
-        title={`Verified Businesses in ${matchedCity.name}`}
-        city={matchedCity}
-        listings={listings}
-        pagination={pagination}
-        initialFilters={{
-          search,
-          verifiedOnly,
-          facilities: facilities ? facilities.split(",").filter(Boolean) : [],
-          services: services ? services.split(",").filter(Boolean) : [],
-          paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
-          sort,
-        }}
-      />
+      <>
+        {citySchemas.map((schema, idx) => (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
+        <CategoryDirectoryView
+          title={`Verified Businesses in ${matchedCity.name}`}
+          city={matchedCity}
+          listings={listings}
+          pagination={pagination}
+          initialFilters={{
+            search,
+            verifiedOnly,
+            facilities: facilities ? facilities.split(",").filter(Boolean) : [],
+            services: services ? services.split(",").filter(Boolean) : [],
+            paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
+            sort,
+          }}
+        />
+      </>
     );
   }
 

@@ -890,7 +890,7 @@ export function CategoryDirectoryView({
         {/* Sticky Desktop Header + Filter Bar with whitish bottom fade */}
         <div className="md:sticky md:top-[70px] z-30 bg-white pt-1 relative">
           {/* BreadCrumbs */}
-          <div className="max-md:hidden mt-2 max-md:ml-2.5">
+          <div className="mt-2 px-2.5 md:px-0">
             <Breadcrumbs
               items={[
                 ...(category

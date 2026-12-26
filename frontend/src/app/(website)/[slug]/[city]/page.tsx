@@ -8,6 +8,8 @@ import {
   fetchPublicCategories,
 } from "@/lib/server/publicApi";
 import { CategoryDirectoryView } from "@/components/website/CategoryDirectoryView";
+import { ENV } from "@/config/env";
+import { buildDirectorySchemas } from "@/lib/seo/structuredData";
 
 export const dynamic = "force-dynamic";
 
@@ -96,15 +98,38 @@ export default async function CategoryInCityPage({
       fetchCategoryFeaturesAndFields(matchedCat.slug),
     ]);
 
+    const base = ENV.SITE_URL.replace(/\/+$/, "");
+    const indiaDirSchemas = buildDirectorySchemas({
+      title: `Best ${matchedCat.name} in India`,
+      description: `Browse verified ${matchedCat.name} listings in India on AddressGuru India.`,
+      path: `/${matchedCat.slug}/india`,
+      breadcrumbs: [
+        { name: "Home", url: base },
+        { name: matchedCat.name, url: `${base}/${matchedCat.slug}/india` },
+      ],
+      faqs: Array.isArray((categoryFeatures as any)?.seoContent?.faqs)
+        ? (categoryFeatures as any).seoContent.faqs
+        : [],
+    });
+
     return (
-      <CategoryDirectoryView
-        title={`Best ${matchedCat.name} in India`}
-        category={matchedCat}
-        listings={listings}
-        pagination={pagination}
-        categoryFeatures={categoryFeatures}
-        initialFilters={initialFilters}
-      />
+      <>
+        {indiaDirSchemas.map((schema, idx) => (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
+        <CategoryDirectoryView
+          title={`Best ${matchedCat.name} in India`}
+          category={matchedCat}
+          listings={listings}
+          pagination={pagination}
+          categoryFeatures={categoryFeatures}
+          initialFilters={initialFilters}
+        />
+      </>
     );
   }
 
@@ -146,15 +171,39 @@ export default async function CategoryInCityPage({
     );
   }
 
+  const base = ENV.SITE_URL.replace(/\/+$/, "");
+  const cityDirSchemas = buildDirectorySchemas({
+    title: `Best ${result.category.name} in ${result.city.name}`,
+    description: `Browse verified ${result.category.name} listings in ${result.city.name} on AddressGuru India.`,
+    path: `/${result.category.slug}/${result.city.slug}`,
+    breadcrumbs: [
+      { name: "Home", url: base },
+      { name: result.category.name, url: `${base}/${result.category.slug}/india` },
+      { name: result.city.name, url: `${base}/${result.category.slug}/${result.city.slug}` },
+    ],
+    faqs: Array.isArray((categoryFeatures as any)?.seoContent?.faqs)
+      ? (categoryFeatures as any).seoContent.faqs
+      : [],
+  });
+
   return (
-    <CategoryDirectoryView
-      title={`Best ${result.category.name} in ${result.city.name}`}
-      category={result.category}
-      city={result.city}
-      listings={result.listings}
-      pagination={result.pagination}
-      categoryFeatures={categoryFeatures}
-      initialFilters={initialFilters}
-    />
+    <>
+      {cityDirSchemas.map((schema, idx) => (
+        <script
+          key={idx}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        />
+      ))}
+      <CategoryDirectoryView
+        title={`Best ${result.category.name} in ${result.city.name}`}
+        category={result.category}
+        city={result.city}
+        listings={result.listings}
+        pagination={result.pagination}
+        categoryFeatures={categoryFeatures}
+        initialFilters={initialFilters}
+      />
+    </>
   );
 }

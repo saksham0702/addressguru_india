@@ -200,8 +200,8 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   );
 
   useEffect(() => {
-    catalogService.getReviews(listing.id).then(setReviews).catch(() => {});
-  }, [listing.id]);
+    catalogService.getReviews(listing.id, listing.slug).then(setReviews).catch(() => {});
+  }, [listing.id, listing.slug]);
 
   useEffect(() => {
     if (listing.slug) {
@@ -429,27 +429,14 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
               {/* CONTENT */}
               <div className="flex-1 w-full min-w-0 flex flex-col justify-center gap-1.5 md:gap-2">
-                {/* Row 1: Title + AG Verified + Trusted */}
+                {/* Row 1: Business Title */}
                 <div className="flex gap-2.5 items-center flex-wrap">
                   <h1 className="text-xl md:text-[24px] font-semibold text-black leading-snug capitalize">
                     {listing.businessName}
                   </h1>
-                  {listing.isVerified && (
-                    <span className="flex items-center bg-[#EEF7FF] text-[#FF6E04] gap-1 py-0.5 px-2 rounded-full text-[11px] font-bold">
-                      <AgVerifiedSvg size={13} />
-                      <span>AG</span>
-                      <span className="text-black">Verified</span>
-                    </span>
-                  )}
-                  {isTrusted && (
-                    <span className="inline-flex items-center bg-gradient-to-r from-[#FFF6DE] via-[#FCEAB0] to-[#F9DB7D] text-[#8A6A00] gap-1 py-0.5 px-2.5 rounded-full text-[11px] font-bold border border-[#E5C158] shadow-xs">
-                      <ShieldCheck size={13} className="text-[#B8860B]" strokeWidth={2.5} />
-                      <span>Trusted</span>
-                    </span>
-                  )}
                 </div>
 
-                {/* Row 2: Ratings + Views + Extra Logo Fields */}
+                {/* Row 2: Ratings + AG Verified + Trusted + Views + Est */}
                 <div className="flex items-center gap-2.5 flex-wrap text-xs md:text-sm">
                   {avgRatingNum > 0 || totalReviews > 0 ? (
                     <div className="flex items-center gap-2">
@@ -466,7 +453,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                             size={14}
                             className={
                               starIdx <= Math.round(avgRatingNum)
-                                ? "fill-[#FFB800] text-[#FFB800]"
+                                ? "fill-[#E5A100] text-[#E5A100]"
                                 : "fill-gray-200 text-gray-200"
                             }
                           />
@@ -487,6 +474,20 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       <Star size={14} className="text-[#16a34a] fill-[#16a34a]/20" />
                       <span>Be the first one to review</span>
                     </button>
+                  )}
+
+                  {listing.isVerified && (
+                    <span className="flex items-center bg-[#EEF7FF] text-[#FF6E04] gap-1 py-0.5 px-2 rounded-full text-[11px] font-bold shrink-0">
+                      <AgVerifiedSvg size={13} />
+                      <span>AG</span>
+                      <span className="text-black">Verified</span>
+                    </span>
+                  )}
+                  {isTrusted && (
+                    <span className="inline-flex items-center bg-gradient-to-r from-[#FFF6DE] via-[#FCEAB0] to-[#F9DB7D] text-[#8A6A00] gap-1 py-0.5 px-2.5 rounded-full text-[11px] font-bold border border-[#E5C158] shadow-xs shrink-0">
+                      <ShieldCheck size={13} className="text-[#B8860B]" strokeWidth={2.5} />
+                      <span>Trusted</span>
+                    </span>
                   )}
 
                   <span className="text-gray-300">•</span>
@@ -628,14 +629,14 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
               {/* ─── MOBILE TitleAndLogoMobile (exact AE TitleAndLogoMobile.js) ─── */}
               <div className="md:hidden mx-auto w-full">
-                <section className="mt-2 h-full space-y-1">
+                <section className="mt-2 h-full space-y-1.5">
                   <h1 className="font-semibold text-lg md:text-xl text-black leading-snug capitalize">
                     {listing.businessName}
                   </h1>
 
                   <div
                     title={listing.businessAddress}
-                    className="text-gray-800 font-medium flex items-center w-full gap-1.5 text-sm"
+                    className="text-gray-800 font-normal flex items-center w-full gap-1.5 text-sm py-0.5"
                   >
                     <LocationPinSvg width={13} height={18} fill="#6B7280" />
                     <span className="truncate text-sm flex-1">{listing.businessAddress}</span>
@@ -645,105 +646,110 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="uppercase font-semibold text-sm whitespace-nowrap text-[#0876FE] shrink-0"
+                      className="uppercase font-semibold text-sm relative whitespace-nowrap text-[#0876FE] shrink-0"
                     >
                       (view map)
                     </a>
                   </div>
 
-                  <hr className="text-gray-200 max-w-full relative top-1" />
-
-                  <div className="flex justify-between border-b pb-1.5 border-gray-200 items-center mt-2 gap-1.5 flex-wrap">
-                    <h6 className="font-semibold truncate text-sm text-[#FF6E04]">
+                  <div className="flex justify-between items-center gap-2 py-2 border-y border-gray-100 mt-1">
+                    <h6 className="font-semibold truncate text-sm text-[#FF6E04] min-w-0 flex-1">
                       {catName}
                       {subCatName ? ` • ${subCatName}` : ""}
                     </h6>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {listing.isVerified && (
-                        <span className="flex items-center justify-center bg-[#EEF7FF] text-[#FF6E04] gap-0.5 py-0.5 px-2 rounded-full text-xs font-bold">
-                          <AgVerifiedSvg size={12} />
+                        <span className="inline-flex items-center justify-center bg-[#EEF7FF] text-[#FF6E04] gap-1 py-0.5 px-2.5 rounded-full text-[13px] font-bold whitespace-nowrap shrink-0">
+                          <AgVerifiedSvg size={13} />
                           <span>AG</span>
                           <span className="text-black">Verified</span>
                         </span>
                       )}
                       {isTrusted && (
-                        <span className="inline-flex items-center justify-center gap-1 py-0.5 px-2 rounded-full text-xs font-bold bg-gradient-to-r from-[#FFF6DE] via-[#FCEAB0] to-[#F9DB7D] text-[#8A6A00] border border-[#E5C158] shadow-xs">
-                          Trusted
+                        <span className="inline-flex items-center justify-center gap-1 py-0.5 px-2.5 rounded-full text-[13px] font-bold bg-gradient-to-r from-[#FFF6DE] via-[#FCEAB0] to-[#F9DB7D] text-[#8A6A00] border border-[#E5C158] shadow-xs whitespace-nowrap shrink-0">
+                          <ShieldCheck size={13} className="text-[#B8860B]" strokeWidth={2.5} />
+                          <span>Trusted</span>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Mobile Ratings Row */}
-                  <div className="flex justify-between items-center mt-1">
-                    {avgRatingNum > 0 || totalReviews > 0 ? (
-                      <span className="flex gap-2 items-center">
-                        <div className="flex items-center gap-1 bg-[#3D8727] text-white px-1.5 py-0.5 rounded text-sm font-semibold shrink-0">
-                          <span>{avgRating}</span>
-                          <Star size={11} className="fill-white text-white" />
+                  {/* Structured rating, review CTA, location & views block */}
+                  <div className="border-b border-gray-100 pb-2 pt-1 space-y-2">
+                    <div className="flex justify-between items-center gap-2 text-sm">
+                      {avgRatingNum > 0 || totalReviews > 0 ? (
+                        <div className="flex items-center gap-2 min-w-0">
+                          {avgRatingNum > 0 && (
+                            <span className="inline-flex items-center gap-1 bg-[#3D8727] text-white px-2 py-0.5 rounded text-sm font-semibold shrink-0 leading-tight">
+                              <span>{avgRating}</span>
+                              <Star size={12} className="fill-white text-white" />
+                            </span>
+                          )}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {[1, 2, 3, 4, 5].map((starIdx) => (
+                              <Star
+                                key={starIdx}
+                                className={`w-4 h-4 ${
+                                  starIdx <= Math.round(avgRatingNum)
+                                    ? "text-[#E5A100] fill-[#E5A100]"
+                                    : "text-gray-200 fill-gray-200"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          {totalReviews > 0 && (
+                            <span className="text-sm text-gray-600 font-normal truncate">
+                              ({totalReviews} {totalReviews === 1 ? "Rating" : "Ratings"})
+                            </span>
+                          )}
                         </div>
-                        <div className="flex items-center gap-0.5">
-                          {[1, 2, 3, 4, 5].map((starIdx) => (
-                            <Star
-                              key={starIdx}
-                              size={14}
-                              className={
-                                starIdx <= Math.round(avgRatingNum)
-                                  ? "text-[#FFB800] fill-[#FFB800]"
-                                  : "text-gray-200 fill-gray-200"
-                              }
-                            />
-                          ))}
-                        </div>
-                        {totalReviews > 0 && (
-                          <p className="text-sm text-gray-600 font-normal">
-                            ({totalReviews} {totalReviews === 1 ? "Rating" : "Ratings"})
-                          </p>
-                        )}
-                      </span>
-                    ) : (
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setRatePopOpen(true)}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#16a34a]"
+                        >
+                          <Star size={14} className="text-[#16a34a]" />
+                          <span>Be the first one to review</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setRatePopOpen(true)}
-                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#16a34a]"
+                        className="inline-flex items-center gap-1.5 bg-[#FFF8F3] text-[#FF6E04] px-3 py-1 rounded-full text-sm font-semibold shrink-0 hover:bg-orange-100/70 transition cursor-pointer"
                       >
-                        <Star size={14} className="text-[#16a34a]" />
-                        <span>Be the first one to review</span>
+                        <Star className="w-4 h-4 fill-[#E5A100] text-[#E5A100]" />
+                        <span>Rate us</span>
                       </button>
-                    )}
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setRatePopOpen(true)}
-                      className="flex items-center bg-[#FFF8F3] text-[#FF6E04] gap-1 py-1 px-2.5 rounded-full text-sm font-semibold cursor-pointer"
-                    >
-                      <Star size={13} className="fill-[#FFB800] text-[#FFB800]" />
-                      Rate us
-                    </button>
+                    {/* Sub-row 2: City / Location & Views */}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 text-sm">
+                      <span className="inline-flex items-center gap-1.5 min-w-0 font-medium text-gray-800">
+                        <LocationPinSvg width={12} height={16} fill="#6B7280" />
+                        <span className="truncate">{listing.locality || listing.city}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 shrink-0 text-gray-700 font-medium">
+                        <Eye className="w-4 h-4 text-gray-500" />
+                        <span>{Number(listing.views || 0).toLocaleString()} views</span>
+                      </span>
+                    </div>
+
+                    {/* Sub-row 3: Business Hours */}
+                    <div className="pt-2 border-t border-gray-100">
+                      <BusinessHours openingHours={listing.workingHours} mobile={true} />
+                    </div>
                   </div>
 
-                  {/* Mobile Location + Views */}
-                  <div className="mt-1 flex items-center justify-between gap-2 font-medium text-sm text-gray-800">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate">
-                      <LocationPinSvg width={12} height={16} fill="#6B7280" />
-                      <span className="truncate">{listing.locality || listing.city}</span>
-                    </span>
-                    <span className="flex items-center text-sm gap-1 shrink-0 text-gray-700 font-medium">
-                      <Eye className="w-4 h-4 text-gray-500" />
-                      <span>{Number(listing.views || 0).toLocaleString()} views</span>
-                    </span>
-                  </div>
-
-                  <BusinessHours openingHours={listing.workingHours} mobile={true} />
-
-                  <hr className="text-gray-200 my-2" />
+                  <div className="pt-1" />
 
                   {/* Mobile CTA buttons */}
-                  <div className="flex justify-between gap-2 items-center md:hidden">
+                  <div className="flex justify-between gap-1.5 sm:gap-2 items-center w-full md:hidden">
                     <button
                       type="button"
                       onClick={handleCallMobile}
-                      className={`flex-1 h-[35px] px-3 rounded-[4px] border border-[#FF6E04] font-[800] text-[14px] flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`flex-1 min-w-0 h-[36px] px-2 rounded-[4px] border border-[#FF6E04] font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer ${
                         showNumber ? "bg-[#FF6E04] text-white" : "bg-white text-[#FF6E04]"
                       }`}
                     >
@@ -751,16 +757,16 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                         fill={showNumber ? "white" : "#FF6E04"}
                         stroke={showNumber ? "white" : "#FF6E04"}
                       />
-                      <span>{showNumber ? phoneFull : "CALL NOW"}</span>
+                      <span className="truncate">{showNumber ? phoneFull : "CALL NOW"}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setEnquirePopOpen(true)}
-                      className="flex-1 h-[35px] px-3 rounded-[4px] border border-black bg-white text-black font-bold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 min-w-0 h-[36px] px-2 rounded-[4px] border border-black bg-white text-black font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <ChatSvg stroke="black" />
-                      <span>{ctaLabel}</span>
+                      <span className="truncate">{ctaLabel}</span>
                     </button>
 
                     <a
@@ -768,7 +774,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
-                      className="w-[35px] h-[35px] rounded bg-[#00a884] hover:bg-[#009272] text-white flex items-center justify-center shrink-0 shadow-xs transition"
+                      className="w-[36px] h-[36px] rounded bg-[#00a884] hover:bg-[#009272] text-white flex items-center justify-center shrink-0 shadow-xs transition"
                       title="WhatsApp"
                     >
                       <WhatsAppFaIcon className="w-5 h-5 text-white" />
@@ -1191,7 +1197,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                         size={26}
                         className={
                           s <= revRating
-                            ? "fill-yellow-400 text-yellow-400"
+                            ? "fill-[#E5A100] text-[#E5A100]"
                             : "fill-gray-200 text-gray-200"
                         }
                       />

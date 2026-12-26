@@ -285,7 +285,7 @@ export function CustomerReviewsSection({
                   size={15}
                   className={
                     s <= Math.round(avgRatingNum)
-                      ? "fill-amber-400 text-amber-400"
+                      ? "fill-[#E5A100] text-[#E5A100]"
                       : "fill-gray-200 text-gray-200"
                   }
                 />
@@ -320,11 +320,11 @@ export function CustomerReviewsSection({
                 <span className="text-xs font-semibold text-gray-700 w-3 text-left">
                   {star}
                 </span>
-                <Star size={12} className="fill-amber-400 text-amber-400 shrink-0" />
+                <Star size={12} className="fill-[#E5A100] text-[#E5A100] shrink-0" />
                 <div className="flex-1 h-2 bg-gray-200/90 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
-                      isActive ? "bg-[#FF6E04]" : "bg-amber-400"
+                      isActive ? "bg-[#FF6E04]" : "bg-[#E5A100]"
                     }`}
                     style={{ width: `${pct}%` }}
                   />

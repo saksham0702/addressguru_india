@@ -319,24 +319,28 @@ export const catalogService = {
   },
 
   // Reviews
-  async getReviews(listingId?: string): Promise<Review[]> {
+  async getReviews(listingId?: string, listingSlug?: string): Promise<Review[]> {
     if (!ENV.USE_MOCK_DATA) {
-      const res = await apiClient.get<any>("/reviews/admin", { limit: 100 });
+      const res = listingSlug
+        ? await apiClient.get<any>(`/reviews/business/${encodeURIComponent(listingSlug)}`, {
+            limit: 100,
+          })
+        : await apiClient.get<any>("/reviews/admin", { limit: 100 });
       const list = Array.isArray(res) ? res : res?.reviews || [];
       return list
         .map((r: any) => ({
           id: String(r.id),
-          listingId: String(r.listingId || ""),
+          listingId: String(r.listingId || listingId || ""),
           listingTitle: r.listingSlug || r.listingModel || "",
-          listingSlug: r.listingSlug || "",
+          listingSlug: r.listingSlug || listingSlug || "",
           reviewerName: r.reviewerName || r.fullName || "Customer",
           reviewerEmail: r.reviewerEmail || r.email || "",
           rating: Number(r.rating || 5),
           comment: r.comment || r.reviewText || "",
-          status: String(r.status || "pending").toLowerCase() as ListingStatus,
+          status: String(r.status || "approved").toLowerCase() as ListingStatus,
           createdAt: r.createdAt,
         }))
-        .filter((r: Review) => (!listingId ? true : r.listingId === String(listingId)));
+        .filter((r: Review) => (!listingId || listingSlug ? true : r.listingId === String(listingId)));
     }
     return listingId ? reviewStore.filter((r) => r.listingId === listingId) : [...reviewStore];
   },

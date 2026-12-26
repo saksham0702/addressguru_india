@@ -715,10 +715,7 @@ export default function AdminBusinessListingsPage() {
                         ? item.category.name
                         : item.category;
                     const basePublicHref = slugController.getBusinessUrl(item.slug);
-                    const publicHref =
-                      item.status === "approved"
-                        ? basePublicHref
-                        : `${basePublicHref}?preview=true`;
+                    const publicHref = `${basePublicHref}?preview=true`;
                     const roleInfo = getRoleBadge(item.createdBy?.role);
                     const followUpCount = item.followUps?.length || 0;
                     const isOnline = Boolean(item.createdBy?.isOnline);
