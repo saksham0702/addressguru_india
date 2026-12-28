@@ -102,9 +102,9 @@ export function WebsiteHeader({ hideOnMobile = false }: { hideOnMobile?: boolean
 
   const handlePostAd = () => {
     if (isAuthenticated && user) {
-      router.push("/dashboard/listing-forms");
+      router.push("/dashboard?postAd=true");
     } else {
-      openLoginModal("/dashboard/listing-forms");
+      openLoginModal("/dashboard?postAd=true");
     }
   };
 

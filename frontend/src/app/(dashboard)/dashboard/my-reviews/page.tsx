@@ -20,7 +20,7 @@ export default function MyReviewsPage() {
   const [replyText, setReplyText] = useState("");
 
   useEffect(() => {
-    if (ENV.USE_MOCK_DATA) return;
+    if (ENV.USE_MOCK_DATA || myListings.length === 0) return;
     let active = true;
     apiClient
       .get<{ reviews?: Review[] } | Review[]>("/reviews")
@@ -28,7 +28,7 @@ export default function MyReviewsPage() {
         if (!active) return;
         const list = Array.isArray(res) ? res : res?.reviews || [];
         const myIds = new Set(myListings.map((l) => String(l.id)));
-        setReviews(myIds.size > 0 ? list.filter((r) => myIds.has(String(r.listingId))) : []);
+        setReviews(list.filter((r) => myIds.has(String(r.listingId))));
       })
       .catch(() => {
         if (active) setReviews([]);

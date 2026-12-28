@@ -347,6 +347,7 @@ model Category {
   categoryFeatures    CategoryFeature[]
   additionalFields    AdditionalField[]
   seoContents         CategorySeoContent[]
+  seoUrls             SeoUrl[]
 
   @@index([type])
   @@index([parentId])
@@ -417,6 +418,7 @@ model Location {
   propertyListings    PropertyListing[]
   marketplaceListings MarketplaceListing[]
   seoContents         CategorySeoContent[]
+  seoUrls             SeoUrl[]
 
   @@unique([type, slug, parentId])
   @@index([type])
@@ -651,11 +653,23 @@ model BusinessListing {
   createdAt DateTime  @default(now()) // Legacy: created_at
   updatedAt DateTime  @updatedAt // Legacy: updated_at
 
+  bankDetail BankDetail?
+
   @@index([businessName, isDeleted])
   @@index([categoryId, subCategoryId])
   @@index([cityId, stateId])
   @@index([status, isDeleted, isPublished, isActive])
   @@index([paid, planStatus, planExpiryDate])
+  @@index([paid, createdAt])
+  @@index([paid, views, createdAt])
+  @@index([createdAt])
+  @@index([createdById, isDeleted])
+  @@index([legacyPostId])
+  @@index([updatedAt])
+  @@index([views])
+  @@index([planId])
+  @@index([subCategoryId])
+  @@index([ifsc])
   @@index([searchText])
   @@index([rent, hStar, rType])
   @@map("business_listings")
@@ -1517,4 +1531,119 @@ model ContactInquiry {
   @@index([status, createdAt])
   @@index([email])
   @@map("contact_inquiries")
+}
+
+// ============================================================================
+// MODULE 19: BANKS, MARKETPLACE DROPDOWNS, LEGACY SEO URLS & INSIGHT SUMMARY
+// ============================================================================
+
+model BankCategory {
+  id        Int          @id @default(autoincrement())
+  name      String
+  slug      String       @unique
+  legacyId  Int?         @unique
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  banks     BankDetail[]
+
+  @@map("bank_categories")
+}
+
+model BankType {
+  id        Int          @id @default(autoincrement())
+  name      String
+  slug      String       @unique
+  legacyId  Int?         @unique
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  banks     BankDetail[]
+
+  @@map("bank_types")
+}
+
+model BankDetail {
+  id                Int             @id @default(autoincrement())
+  businessListingId Int             @unique
+  businessListing   BusinessListing @relation(fields: [businessListingId], references: [id], onDelete: Cascade)
+  legacyBankId      Int?            @unique
+  bankCategoryId    Int?
+  bankCategory      BankCategory?   @relation(fields: [bankCategoryId], references: [id], onDelete: SetNull)
+  bankTypeId        Int?
+  bankType          BankType?       @relation(fields: [bankTypeId], references: [id], onDelete: SetNull)
+  bankName          String?
+  branchName        String?
+  branchCode        String?
+  ifsc              String?
+  micr              String?
+  pincode           String?
+  metaDesc          String?
+  estDate           DateTime?
+  isLegacy          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([bankCategoryId])
+  @@index([bankTypeId])
+  @@index([ifsc])
+  @@map("bank_details")
+}
+
+model MarketplaceDropdownOption {
+  id        Int       @id @default(autoincrement())
+  type      String
+  name      String
+  status    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  isLegacy  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@unique([type, name])
+  @@index([type, status])
+  @@map("marketplace_dropdown_options")
+}
+
+model SeoUrl {
+  id               Int       @id @default(autoincrement())
+  url              String    @unique
+  normalizedPath   String
+  status           Boolean   @default(false)
+  legacyCategoryId Int?
+  categoryId       Int?
+  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  cityName         String?
+  citySlug         String?
+  cityId           Int?
+  city             Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  locality         String?
+  limitCount       Int?
+  pattern          String?
+  isValid          Boolean   @default(true)
+  isLegacy         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([normalizedPath])
+  @@index([status, isValid])
+  @@index([categoryId, cityId])
+  @@map("seo_urls")
+}
+
+model InsightIpDailySummary {
+  id          Int      @id @default(autoincrement())
+  date        String
+  type        String
+  insightType String   @default("UNKNOWN")
+  totalHits   Int      @default(0)
+  uniqueIps   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([date, type, insightType])
+  @@index([date])
+  @@index([type, insightType])
+  @@map("insight_ip_daily_summary")
 }

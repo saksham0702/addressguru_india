@@ -2,35 +2,50 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldAlert, ExternalLink, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import { ShieldAlert, ExternalLink, Trash2, CheckCircle2, XCircle, Search } from "lucide-react";
 import { catalogService } from "@/services/catalog.service";
 import { useToast } from "@/providers/ToastProvider";
 import { fmtDate } from "@/utils/formatters";
+
+const PAGE_SIZE = 25;
 
 export default function AdminReportsPage() {
   const { showToast } = useToast();
   const [reports, setReports] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
     try {
       const data = await catalogService.getReports({
-        limit: 100,
+        page,
+        limit: PAGE_SIZE,
         status: statusFilter === "all" ? undefined : statusFilter,
-        search: search.trim() || undefined,
-      });
-      setReports(data.reports);
-      setTotal(data.total);
+        search: debouncedSearch || undefined,
+      } as any);
+      setReports(Array.isArray(data?.reports) ? data.reports : []);
+      setTotal(Number(data?.total || 0));
+      setTotalPages(Math.max(1, Number((data as any)?.totalPages || Math.ceil((data?.total || 0) / PAGE_SIZE))));
     } catch {
       setReports([]);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, search]);
+  }, [page, statusFilter, debouncedSearch]);
 
   useEffect(() => {
     loadReports();
@@ -74,7 +89,10 @@ export default function AdminReportsPage() {
             <button
               key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
                 statusFilter === st
                   ? "bg-orange-500 border-orange-500 text-white"
@@ -84,13 +102,16 @@ export default function AdminReportsPage() {
               {st.replace("_", " ")}
             </button>
           ))}
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reason, slug, email..."
-            className="px-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-52"
-          />
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search reason, slug, email..."
+              className="pl-8 pr-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-52"
+            />
+          </div>
         </div>
       </div>
 
@@ -152,6 +173,30 @@ export default function AdminReportsPage() {
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="px-5 py-3 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+          <span>Page {page} of {totalPages} ({total} reports)</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

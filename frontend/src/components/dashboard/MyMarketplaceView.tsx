@@ -10,11 +10,13 @@ import { formatCurrency } from "@/utils/formatters";
 import { resolveMediaUrl } from "@/config/env";
 import { ConfirmModal } from "@/components/common/Modals";
 import { UpgradePlanModal } from "./UpgradePlanModal";
+import { PostAdsModal } from "./PostAdsModal";
 
 /* ─── Exact AE MyMarketplace Port ─── */
 export function MyMarketplaceView() {
   const { myMarketplaceItems: marketplaceItems, deleteMarketplaceItem } = useClassifieds();
   const [search, setSearch] = useState("");
+  const [postModalOpen, setPostModalOpen] = useState(false);
   const [upgradeTarget, setUpgradeTarget] = useState<MarketplaceListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MarketplaceListing | null>(null);
 
@@ -36,12 +38,13 @@ export function MyMarketplaceView() {
               Plan Limit: {filtered.length} / 7 Free Product Ads Active
             </p>
           </div>
-          <Link
-            href="/dashboard/marketplace-listing"
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs lg:text-sm font-semibold rounded-lg shadow-xs transition"
+          <button
+            type="button"
+            onClick={() => setPostModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs lg:text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer"
           >
             <Plus size={16} /> Post Marketplace Ad
-          </Link>
+          </button>
         </div>
 
         <div className="p-4 bg-gray-50/70 border-b border-gray-200 flex justify-end">
@@ -59,12 +62,13 @@ export function MyMarketplaceView() {
             <div className="p-12 text-center space-y-3">
               <ShoppingBag size={40} className="mx-auto text-gray-300" />
               <h3 className="text-base font-semibold text-gray-900">No marketplace ads yet</h3>
-              <Link
-                href="/dashboard/marketplace-listing"
-                className="inline-flex items-center gap-1.5 px-5 py-2 bg-orange-600 text-white text-xs font-bold rounded-lg"
+              <button
+                type="button"
+                onClick={() => setPostModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 bg-orange-600 text-white text-xs font-bold rounded-lg cursor-pointer"
               >
                 <Plus size={15} /> Sell an Item
-              </Link>
+              </button>
             </div>
           ) : (
             filtered.map((item, idx) => (
@@ -165,6 +169,12 @@ export function MyMarketplaceView() {
           )}
         </div>
       </div>
+
+      <PostAdsModal
+        isOpen={postModalOpen}
+        onClose={() => setPostModalOpen(false)}
+        initialModule="marketplace"
+      />
 
       <UpgradePlanModal
         isOpen={Boolean(upgradeTarget)}

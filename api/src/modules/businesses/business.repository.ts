@@ -1,4 +1,5 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma, pgPool } from "../../lib/prisma.js";
+import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
 import type {
   CreateBusinessListingInput,
   UpdateBusinessListingInput,
@@ -137,6 +138,21 @@ export class BusinessRepository {
     if (query.paymentModes && query.paymentModes.length > 0) {
       where.paymentModes = { hasSome: query.paymentModes };
     }
+    if ((query as any).ifsc) {
+      where.ifsc = { equals: String((query as any).ifsc).trim(), mode: "insensitive" };
+    }
+    if ((query as any).bankCategory || (query as any).bankType) {
+      where.bankDetail = {
+        is: {
+          ...((query as any).bankCategory
+            ? { bankCategory: { is: { slug: String((query as any).bankCategory).toLowerCase() } } }
+            : {}),
+          ...((query as any).bankType
+            ? { bankType: { is: { slug: String((query as any).bankType).toLowerCase() } } }
+            : {}),
+        },
+      };
+    }
 
     const andConditions: any[] = [];
 
@@ -157,6 +173,10 @@ export class BusinessRepository {
       });
     }
 
+    if ((query as any).requireMedia) {
+      andConditions.push(BUSINESS_HAS_MEDIA_WHERE);
+    }
+
     if (andConditions.length > 0) {
       where.AND = andConditions;
     }
@@ -168,8 +188,49 @@ export class BusinessRepository {
     }
 
     const PINNED_TOP_SLUG = "dsom-dehradun-school-of-online-marketing";
-    const includeConfig = {
-      category: { select: { id: true, name: true, slug: true, iconSvg: true } },
+    const selectConfig = {
+      id: true,
+      categoryId: true,
+      subCategoryId: true,
+      stateId: true,
+      cityId: true,
+      locality: true,
+      businessName: true,
+      slug: true,
+      businessAddress: true,
+      description: true,
+      establishedYear: true,
+      ifsc: true,
+      websiteLink: true,
+      email: true,
+      countryCode: true,
+      mobileNumber: true,
+      alternateMobileNumber: true,
+      photo: true,
+      logo: true,
+      images: true,
+      facilities: true,
+      services: true,
+      courses: true,
+      paymentModes: true,
+      workingHours: true,
+      paid: true,
+      paymentStatus: true,
+      planStatus: true,
+      planExpiryDate: true,
+      isVerified: true,
+      isPublished: true,
+      isActive: true,
+      isClaimed: true,
+      status: true,
+      leadStatus: true,
+      views: true,
+      source: true,
+      provider: true,
+      createdById: true,
+      createdAt: true,
+      updatedAt: true,
+      category: { select: { id: true, name: true, slug: true } },
       city: { select: { id: true, name: true, slug: true } },
       plan: {
         select: {
@@ -184,12 +245,25 @@ export class BusinessRepository {
         },
       },
       createdBy: { select: { id: true, name: true, email: true, avatar: true, roles: true } },
+      bankDetail: {
+        select: {
+          id: true,
+          bankName: true,
+          branchName: true,
+          branchCode: true,
+          ifsc: true,
+          micr: true,
+          pincode: true,
+          bankCategory: { select: { id: true, name: true, slug: true } },
+          bankType: { select: { id: true, name: true, slug: true } },
+        },
+      },
     } as const;
 
     const [listings, total, pinnedRow] = await Promise.all([
       prisma.businessListing.findMany({
         where,
-        include: includeConfig,
+        select: selectConfig,
         orderBy,
         skip,
         take: limit,
@@ -198,7 +272,7 @@ export class BusinessRepository {
       page === 1
         ? prisma.businessListing.findFirst({
             where: { AND: [where, { slug: PINNED_TOP_SLUG }] },
-            include: includeConfig,
+            select: selectConfig,
           })
         : Promise.resolve(null),
     ]);
@@ -260,6 +334,7 @@ export class BusinessRepository {
         category: true,
         city: true,
         plan: true,
+        bankDetail: { include: { bankCategory: true, bankType: true } },
         createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
       },
     });
@@ -275,6 +350,7 @@ export class BusinessRepository {
         category: true,
         city: true,
         plan: true,
+        bankDetail: { include: { bankCategory: true, bankType: true } },
         createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
       },
     });
@@ -301,7 +377,7 @@ export class BusinessRepository {
       prisma.businessListing.findMany({
         where,
         include: {
-          category: { select: { id: true, name: true, iconSvg: true } },
+          category: { select: { id: true, name: true } },
           city: { select: { id: true, name: true } },
           plan: { select: { id: true, name: true } },
         },
@@ -331,6 +407,7 @@ export class BusinessRepository {
         isDeleted: false,
         status: "APPROVED",
         isPublished: true,
+        ...BUSINESS_HAS_MEDIA_WHERE,
       },
       select: {
         id: true,
@@ -346,7 +423,7 @@ export class BusinessRepository {
         paid: true,
         createdById: true,
         category: {
-          select: { id: true, name: true, iconSvg: true, slug: true },
+          select: { id: true, name: true, slug: true },
         },
         city: {
           select: { id: true, name: true, slug: true },
@@ -366,13 +443,14 @@ export class BusinessRepository {
       isDeleted: false,
       status: "APPROVED" as const,
       isPublished: true,
+      ...BUSINESS_HAS_MEDIA_WHERE,
     };
 
     const [listings, total] = await Promise.all([
       prisma.businessListing.findMany({
         where,
         include: {
-          category: { select: { id: true, name: true, slug: true, iconSvg: true } },
+          category: { select: { id: true, name: true, slug: true } },
           city: { select: { id: true, name: true, slug: true } },
           plan: {
             select: {
@@ -502,30 +580,71 @@ export class BusinessRepository {
     const baseWhere = { ...where };
     delete baseWhere.status;
 
-    const sortField = query.sortBy || "createdAt";
-    const sortOrder = query.order || "desc";
+    const ALLOWED_SORTS = new Set(["createdAt", "updatedAt", "views", "businessName", "status", "leadStatus", "paid"]);
+    const sortField = ALLOWED_SORTS.has(String(query.sortBy || "")) ? String(query.sortBy) : "createdAt";
+    const sortOrder = query.order === "asc" ? "asc" : "desc";
     const orderBy = { [sortField]: sortOrder };
 
+    // Fast SQL-side analytics aggregation (avoids loading 39k+ rows into Node RAM!)
     const analyticsPromise = query.includeAnalytics
-      ? prisma.businessListing.findMany({
-          where: {
-            isDeleted: false,
-            OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }],
-          },
-          select: {
-            status: true,
-            leadStatus: true,
-            planStatus: true,
-            paymentStatus: true,
-            paid: true,
-            createdAt: true,
-            plan: { select: { id: true, name: true, price: true } },
-            createdBy: { select: { roles: true } },
-          },
-        })
+      ? Promise.all([
+          pgPool.query(`
+            SELECT
+              COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE "planStatus" = 'ACTIVE' OR "paymentStatus" = 'PAID' OR (paid = true AND "planStatus" NOT IN ('ADMIN_ASSIGNED','EXPIRED','FREE','ROLE_FREE')))::int AS paid,
+              COUNT(*) FILTER (WHERE "planStatus" = 'ADMIN_ASSIGNED')::int AS admin_assigned,
+              COUNT(*) FILTER (WHERE "planStatus" = 'EXPIRED')::int AS expired,
+              COUNT(*) FILTER (WHERE "leadStatus" = 'HOT')::int AS lead_hot,
+              COUNT(*) FILTER (WHERE "leadStatus" = 'WARM')::int AS lead_warm,
+              COUNT(*) FILTER (WHERE "leadStatus" = 'COLD')::int AS lead_cold,
+              COUNT(*) FILTER (WHERE "leadStatus" = 'NEW')::int AS lead_new
+            FROM business_listings
+            WHERE "isDeleted" = false AND ("isPublished" = true OR "stepCompleted" >= 4)
+          `),
+          pgPool.query(`
+            SELECT
+              CASE
+                WHEN 'ADMIN' = ANY(u.roles) THEN 'Admin'
+                WHEN 'MODERATOR' = ANY(u.roles) THEN 'Editor'
+                WHEN 'BUSINESS_OWNER' = ANY(u.roles) THEN 'Agent'
+                ELSE 'User'
+              END AS role_bucket,
+              COUNT(*)::int AS cnt
+            FROM business_listings b
+            LEFT JOIN users u ON u.id = b."createdById"
+            WHERE b."isDeleted" = false AND (b."isPublished" = true OR b."stepCompleted" >= 4)
+            GROUP BY 1
+          `),
+          pgPool.query(`
+            SELECT
+              COALESCE(p.name, 'Paid Plan') AS plan_name,
+              COALESCE(p.price, 0)::float AS price,
+              COUNT(*)::int AS total
+            FROM business_listings b
+            LEFT JOIN plans p ON p.id = b."planId"
+            WHERE b."isDeleted" = false
+              AND (b."isPublished" = true OR b."stepCompleted" >= 4)
+              AND (b."planStatus" IN ('ACTIVE','ADMIN_ASSIGNED') OR b."paymentStatus" = 'PAID' OR b.paid = true OR COALESCE(p.price, 0) > 0)
+            GROUP BY 1, 2
+            ORDER BY total DESC
+            LIMIT 20
+          `),
+          pgPool.query(`
+            SELECT
+              TO_CHAR(b."createdAt"::date, 'YYYY-MM-DD') AS day,
+              COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE b."planStatus" = 'ACTIVE' OR b."paymentStatus" = 'PAID' OR b.paid = true)::int AS paid
+            FROM business_listings b
+            WHERE b."isDeleted" = false
+              AND (b."isPublished" = true OR b."stepCompleted" >= 4)
+              AND b."createdAt" >= NOW() - INTERVAL '14 days'
+            GROUP BY 1
+            ORDER BY 1
+          `),
+        ])
       : Promise.resolve(null);
 
-    const [listings, total, pendingCount, approvedCount, rejectedCount, totalAll, analyticsRows] =
+    const [listings, total, pendingCount, approvedCount, rejectedCount, totalAll, analyticsResult] =
       await Promise.all([
         prisma.businessListing.findMany({
           where,
@@ -550,69 +669,57 @@ export class BusinessRepository {
       ]);
 
     let analytics: any = undefined;
-    if (Array.isArray(analyticsRows)) {
-      const planBreakdown = { paid: 0, adminAssigned: 0, expired: 0, free: 0 };
+    if (analyticsResult) {
+      const [aggRes, roleRes, planRes, trendRes] = analyticsResult;
+      const a = aggRes.rows[0] || {};
+      const totalAnalyzed = Number(a.total || 0);
+      const paidCnt = Number(a.paid || 0);
+      const adminAssignedCnt = Number(a.admin_assigned || 0);
+      const expiredCnt = Number(a.expired || 0);
+      const planBreakdown = {
+        paid: paidCnt,
+        adminAssigned: adminAssignedCnt,
+        expired: expiredCnt,
+        free: Math.max(0, totalAnalyzed - paidCnt - adminAssignedCnt - expiredCnt),
+      };
       const roleBreakdown = { User: 0, Agent: 0, Editor: 0, Admin: 0 };
-      const leadBreakdown = { hot: 0, warm: 0, cold: 0, new: 0 };
-      const planMap = new Map<string, { _id: string; price: number; total: number }>();
-
-      const trendMap = new Map<string, { date: string; total: number; paid: number }>();
+      for (const rr of roleRes.rows) {
+        const key = String(rr.role_bucket) as keyof typeof roleBreakdown;
+        if (roleBreakdown[key] !== undefined) roleBreakdown[key] = Number(rr.cnt || 0);
+      }
+      const leadBreakdown = {
+        hot: Number(a.lead_hot || 0),
+        warm: Number(a.lead_warm || 0),
+        cold: Number(a.lead_cold || 0),
+        new: Number(a.lead_new || 0),
+      };
+      const trendLookup = new Map<string, { total: number; paid: number }>();
+      for (const tr of trendRes.rows) {
+        trendLookup.set(String(tr.day), { total: Number(tr.total || 0), paid: Number(tr.paid || 0) });
+      }
+      const trend14Days = [];
       for (let i = 13; i >= 0; i--) {
         const d = new Date();
         d.setDate(d.getDate() - i);
         const key = d.toISOString().slice(0, 10);
-        const label = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-        trendMap.set(key, { date: label, total: 0, paid: 0 });
+        const hit = trendLookup.get(key) || { total: 0, paid: 0 };
+        trend14Days.push({
+          date: d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
+          total: hit.total,
+          paid: hit.paid,
+        });
       }
-
-      for (const row of analyticsRows) {
-        const ps = String(row.planStatus || "FREE").toUpperCase();
-        const payS = String(row.paymentStatus || "PENDING").toUpperCase();
-        const planPrice = Number(row.plan?.price ?? 0);
-        const isPaid =
-          ps === "ACTIVE" ||
-          payS === "PAID" ||
-          ((Boolean(row.paid) || planPrice > 0) &&
-            !["ADMIN_ASSIGNED", "EXPIRED", "FREE", "ROLE_FREE"].includes(ps));
-
-        if (isPaid) planBreakdown.paid += 1;
-        else if (ps === "ADMIN_ASSIGNED") planBreakdown.adminAssigned += 1;
-        else if (ps === "EXPIRED") planBreakdown.expired += 1;
-        else planBreakdown.free += 1;
-
-        if (isPaid || ps === "ADMIN_ASSIGNED" || planPrice > 0) {
-          const pName = row.plan?.name || (isPaid ? "Paid Plan" : "Assigned Plan");
-          const existingPlan = planMap.get(pName) || { _id: pName, price: planPrice, total: 0 };
-          existingPlan.total += 1;
-          planMap.set(pName, existingPlan);
-        }
-
-        const roles = Array.isArray(row.createdBy?.roles) ? row.createdBy.roles : [];
-        if (roles.includes("ADMIN")) roleBreakdown.Admin += 1;
-        else if (roles.includes("MODERATOR")) roleBreakdown.Editor += 1;
-        else if (roles.includes("BUSINESS_OWNER")) roleBreakdown.Agent += 1;
-        else roleBreakdown.User += 1;
-
-        const leadKey = String(row.leadStatus || "NEW").toLowerCase() as keyof typeof leadBreakdown;
-        if (leadBreakdown[leadKey] !== undefined) leadBreakdown[leadKey] += 1;
-
-        if (row.createdAt) {
-          const dayKey = new Date(row.createdAt).toISOString().slice(0, 10);
-          const entry = trendMap.get(dayKey);
-          if (entry) {
-            entry.total += 1;
-            if (isPaid) entry.paid += 1;
-          }
-        }
-      }
-
       analytics = {
-        totalAnalyzed: analyticsRows.length,
+        totalAnalyzed,
         planBreakdown,
         roleBreakdown,
         leadBreakdown,
-        trend14Days: Array.from(trendMap.values()),
-        paidPlanBreakdown: Array.from(planMap.values()).sort((a, b) => b.total - a.total),
+        trend14Days,
+        paidPlanBreakdown: planRes.rows.map((p: any) => ({
+          _id: String(p.plan_name),
+          price: Number(p.price || 0),
+          total: Number(p.total || 0),
+        })),
       };
     }
 

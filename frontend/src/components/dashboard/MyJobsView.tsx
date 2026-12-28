@@ -25,11 +25,13 @@ import { formatCurrency, fmtDate } from "@/utils/formatters";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { CircularProgress } from "./CircularProgress";
 import { UpgradePlanModal } from "./UpgradePlanModal";
+import { PostAdsModal } from "./PostAdsModal";
 
 /* ─── Exact AE MyJobListings Port ─── */
 export function MyJobsView() {
   const { myJobs: jobs, enquiries, deleteJob } = useClassifieds();
   const [search, setSearch] = useState("");
+  const [postModalOpen, setPostModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const [applicantsJob, setApplicantsJob] = useState<JobListing | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<JobListing | null>(null);
@@ -58,12 +60,13 @@ export function MyJobsView() {
               Manage, edit, and track applicants for your job postings
             </p>
           </div>
-          <Link
-            href="/dashboard/jobs-listing"
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs lg:text-sm font-semibold rounded-lg transition shadow-xs shrink-0"
+          <button
+            type="button"
+            onClick={() => setPostModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs lg:text-sm font-semibold rounded-lg transition shadow-xs shrink-0 cursor-pointer"
           >
             <Plus size={16} /> Post New Job
-          </Link>
+          </button>
         </div>
 
         {/* Exact AE 4-Col Summary Stats Bar */}
@@ -126,12 +129,13 @@ export function MyJobsView() {
             <div className="p-12 text-center space-y-3">
               <Briefcase size={40} className="mx-auto text-gray-300" />
               <h3 className="text-base font-semibold text-gray-900">No job postings found</h3>
-              <Link
-                href="/dashboard/jobs-listing"
-                className="inline-flex items-center gap-1.5 px-5 py-2 bg-orange-600 text-white text-xs font-bold rounded-lg"
+              <button
+                type="button"
+                onClick={() => setPostModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 bg-orange-600 text-white text-xs font-bold rounded-lg cursor-pointer"
               >
                 <Plus size={15} /> Post a Job
-              </Link>
+              </button>
             </div>
           ) : (
             filtered.map((job, idx) => {
@@ -370,6 +374,12 @@ export function MyJobsView() {
           </div>
         )}
       </Modal>
+
+      <PostAdsModal
+        isOpen={postModalOpen}
+        onClose={() => setPostModalOpen(false)}
+        initialModule="job"
+      />
 
       <UpgradePlanModal
         isOpen={Boolean(upgradeTarget)}

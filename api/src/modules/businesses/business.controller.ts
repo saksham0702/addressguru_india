@@ -177,8 +177,8 @@ export async function listBusinesses(req: Request, res: Response): Promise<void>
     ? (String(req.query["status"]).toUpperCase() as any)
     : undefined;
   const query: BusinessListingFilterQuery = {
-    page: req.query["page"] ? Number(req.query["page"]) : 1,
-    limit: req.query["limit"] ? Number(req.query["limit"]) : 20,
+    page: Number.isFinite(Number(req.query["page"])) ? Math.max(1, Number(req.query["page"])) : 1,
+    limit: Number.isFinite(Number(req.query["limit"])) ? Math.min(100, Math.max(1, Number(req.query["limit"]))) : 20,
     categoryId: req.query["categoryId"] ? Number(req.query["categoryId"]) : undefined,
     subCategoryId: req.query["subCategoryId"] ? Number(req.query["subCategoryId"]) : undefined,
     cityId: req.query["cityId"] ? Number(req.query["cityId"]) : undefined,
@@ -200,7 +200,11 @@ export async function listBusinesses(req: Request, res: Response): Promise<void>
     paymentModes: parseArrayQueryParam(req.query["paymentModes"] ?? req.query["payment_mode_id"]),
     leadStatus: req.query["leadStatus"] ? (String(req.query["leadStatus"]).toUpperCase() as any) : undefined,
     viewType: req.query["viewType"] as any,
-  };
+    bankCategory: req.query["bankCategory"] as string | undefined,
+    bankType: req.query["bankType"] as string | undefined,
+    ifsc: req.query["ifsc"] as string | undefined,
+    requireMedia: !isAdminOrMod,
+  } as any;
 
   const data = await businessService.listListings(query);
   const gatedListings = (data.listings || []).map((l: any) =>
@@ -324,7 +328,8 @@ export async function getBusinessByIdOrSlug(req: Request, res: Response): Promis
   const { isAdminOrMod, isOwner } = assertPublicOrAuthorizedListing(
     listing,
     req,
-    `Listing '${idOrSlug}' not found`
+    `Listing '${idOrSlug}' not found`,
+    { requireMedia: true }
   );
   const gatedListing = applyBusinessPlanGating(listing, {
     bypassPublicPlanGate: isAdminOrMod || isOwner,

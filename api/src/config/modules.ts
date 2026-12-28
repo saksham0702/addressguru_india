@@ -225,6 +225,20 @@ export const MODULE_REGISTRY: Record<string, ModuleDefinition> = {
     enabled: true,
     basePath: "/api/v1/contacts",
   },
+  banks: {
+    key: "banks",
+    name: "Banks Directory Meta",
+    description: "Bank categories, bank types, facilities, and services metadata",
+    enabled: true,
+    basePath: "/api/v1/banks",
+  },
+  surls: {
+    key: "surls",
+    name: "Legacy SEO URLs (surls)",
+    description: "Resolver for legacy indexed AddressGuru India filter/subcategory URLs",
+    enabled: true,
+    basePath: "/api/v1/surls",
+  },
 };
 
 export function isModuleEnabled(moduleKey: string): boolean {

@@ -46,7 +46,14 @@ const DRAFT_KEY = "ag_india_draft_business_v1";
 function BusinessListingWizardInner() {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatParam =
+    searchParams.get("categoryId") ||
+    searchParams.get("id") ||
+    searchParams.get("category");
   const initialCatSlug = searchParams.get("category");
+  const initialSubParam =
+    searchParams.get("subCategoryId") || searchParams.get("subCategory");
+  const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
@@ -55,7 +62,13 @@ function BusinessListingWizardInner() {
   const { showToast } = useToast();
 
   const availableCategories = useMemo(
-    () => categories.filter((c) => !c.type || String(c.type).toLowerCase() === "business"),
+    () =>
+      categories.filter(
+        (c) =>
+          (!c.type || String(c.type).toLowerCase() === "business") &&
+          (c as typeof c & { parentId?: number | string | null }).parentId == null &&
+          !/\btest\b/i.test(c.name || "")
+      ),
     [categories]
   );
   const availableCities = cities;
@@ -75,13 +88,28 @@ function BusinessListingWizardInner() {
 
   // Step 1: Business Information State
   const defaultCat =
-    availableCategories.find((c) => c.slug === initialCatSlug) || availableCategories[0];
+    availableCategories.find(
+      (c) =>
+        (initialCatParam &&
+          (String(c.id) === String(initialCatParam) ||
+            c.slug.toLowerCase() === initialCatParam.toLowerCase())) ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    ) || availableCategories[0];
   const [categorySlug, setCategorySlug] = useState<string>(
     defaultCat?.slug || initialCatSlug || ""
   );
-  const [subCategoryId, setSubCategoryId] = useState<string>(
-    defaultCat?.subCategories?.[0]?.id || ""
-  );
+  const [subCategoryId, setSubCategoryId] = useState<string>(() => {
+    if (initialSubParam && /^\d+$/.test(initialSubParam)) return initialSubParam;
+    if (initialSubNameParam) {
+      const matched = defaultCat?.subCategories?.find(
+        (s) =>
+          s.slug.toLowerCase() === initialSubNameParam.toLowerCase() ||
+          s.name.toLowerCase() === initialSubNameParam.toLowerCase()
+      );
+      if (matched) return String(matched.id);
+    }
+    return "";
+  });
   const [businessName, setBusinessName] = useState("");
   const [establishedYear, setEstablishedYear] = useState("");
   const [gstNumber, setGstNumber] = useState("");
@@ -146,19 +174,40 @@ function BusinessListingWizardInner() {
 
   useEffect(() => {
     if (editId || availableCategories.length === 0) return;
-    if (initialCatSlug) {
+    if (initialCatParam || initialCatSlug) {
+      const target = initialCatParam || initialCatSlug || "";
       const matched = availableCategories.find(
-        (c) => c.slug.toLowerCase() === initialCatSlug.toLowerCase() || String(c.id) === initialCatSlug
+        (c) =>
+          String(c.id) === String(target) ||
+          c.slug.toLowerCase() === target.toLowerCase() ||
+          (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
       );
       if (matched) {
         setCategorySlug(matched.slug);
+        if (initialSubParam || initialSubNameParam) {
+          const subTarget = initialSubParam || initialSubNameParam || "";
+          const matchedSub = matched.subCategories?.find(
+            (s) =>
+              String(s.id) === String(subTarget) ||
+              s.slug.toLowerCase() === subTarget.toLowerCase() ||
+              s.name.toLowerCase() === subTarget.toLowerCase() ||
+              (initialSubNameParam &&
+                (s.slug.toLowerCase() === initialSubNameParam.toLowerCase() ||
+                  s.name.toLowerCase() === initialSubNameParam.toLowerCase()))
+          );
+          if (matchedSub) {
+            setSubCategoryId(String(matchedSub.id));
+          } else if (initialSubParam && /^\d+$/.test(initialSubParam)) {
+            setSubCategoryId(initialSubParam);
+          }
+        }
         return;
       }
     }
     if (!categorySlug) {
       setCategorySlug(availableCategories[0].slug);
     }
-  }, [editId, initialCatSlug, availableCategories, categorySlug]);
+  }, [editId, initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, availableCategories, categorySlug]);
 
   type FeatureOpt = { id: number; name: string };
   const [catFeatures, setCatFeatures] = useState<{
@@ -379,8 +428,12 @@ function BusinessListingWizardInner() {
         const raw = localStorage.getItem(DRAFT_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (parsed.categorySlug) setCategorySlug(parsed.categorySlug);
-        if (parsed.subCategoryId) setSubCategoryId(parsed.subCategoryId);
+        if (!initialCatParam && !initialCatSlug && parsed.categorySlug) {
+          setCategorySlug(parsed.categorySlug);
+        }
+        if (!initialSubParam && !initialSubNameParam && parsed.subCategoryId) {
+          setSubCategoryId(String(parsed.subCategoryId));
+        }
         if (parsed.businessName) setBusinessName(parsed.businessName);
         if (parsed.establishedYear) setEstablishedYear(parsed.establishedYear);
         if (parsed.gstNumber) setGstNumber(parsed.gstNumber);
@@ -717,7 +770,7 @@ function BusinessListingWizardInner() {
       <WizardShell
         categoryName={activeCategory?.name || "Business Listing"}
         subCategoryName={
-          activeCategory?.subCategories?.find((s) => s.id === subCategoryId)?.name
+          activeCategory?.subCategories?.find((s) => String(s.id) === String(subCategoryId))?.name
         }
         fallbackBackHref="/dashboard/listings"
         steps={steps}
@@ -1080,8 +1133,7 @@ function BusinessListingWizardInner() {
         }))}
         onSelectCategory={(cat) => {
           setCategorySlug(cat.slug);
-          const matched = availableCategories.find((x) => x.slug === cat.slug);
-          setSubCategoryId(matched?.subCategories?.[0]?.id || "");
+          setSubCategoryId("");
         }}
       />
     </>

@@ -10,12 +10,14 @@ export async function listCategories(req: Request, res: Response): Promise<void>
   const popularRaw = req.query["popular"] as string | undefined;
   const treeRaw = req.query["tree"] as string | undefined;
   const includeSubsRaw = req.query["includeSubcategories"] as string | undefined;
+  const includeSvgRaw = req.query["includeSvg"] as string | undefined;
   const search = req.query["search"] as string | undefined;
 
   const onlyParents = onlyParentsRaw === "true" || onlyParentsRaw === "1";
   const isPopular = popularRaw !== undefined ? (popularRaw === "true" || popularRaw === "1") : undefined;
   const tree = treeRaw === "true" || treeRaw === "1";
   const includeSubcategories = includeSubsRaw !== undefined ? (includeSubsRaw === "true" || includeSubsRaw === "1") : true;
+  const includeSvg = includeSvgRaw !== undefined ? (includeSvgRaw !== "false" && includeSvgRaw !== "0") : true;
 
   if (tree) {
     const treeData = await categoryService.getCategoryTree(type);
@@ -29,6 +31,7 @@ export async function listCategories(req: Request, res: Response): Promise<void>
     onlyParents,
     isPopular,
     includeSubcategories,
+    includeSvg,
     search,
   };
 

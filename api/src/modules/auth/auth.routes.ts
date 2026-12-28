@@ -4,6 +4,10 @@ import {
   register,
   verifyEmailOtp,
   resendEmailOtp,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+  googleLogin,
   logout,
   requestOtp,
   verifyOtp,
@@ -18,6 +22,10 @@ import {
   registerSchema,
   verifyEmailOtpSchema,
   resendEmailOtpSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  changePasswordSchema,
+  googleAuthSchema,
   requestOtpSchema,
   verifyOtpSchema,
   refreshTokenSchema,
@@ -59,6 +67,34 @@ authRouter.post(
   otpLimiter,
   validateRequest({ body: resendEmailOtpSchema }),
   asyncHandler(resendEmailOtp)
+);
+
+authRouter.post(
+  "/forgot-password",
+  otpLimiter,
+  validateRequest({ body: forgotPasswordSchema }),
+  asyncHandler(forgotPassword)
+);
+
+authRouter.post(
+  "/reset-password",
+  authLimiter,
+  validateRequest({ body: resetPasswordSchema }),
+  asyncHandler(resetPassword)
+);
+
+authRouter.post(
+  "/change-password",
+  requireAuth,
+  validateRequest({ body: changePasswordSchema }),
+  asyncHandler(changePassword)
+);
+
+authRouter.post(
+  "/google",
+  authLimiter,
+  validateRequest({ body: googleAuthSchema }),
+  asyncHandler(googleLogin)
 );
 
 authRouter.post("/logout", asyncHandler(logout));

@@ -39,7 +39,14 @@ const DRAFT_KEY = "ag_india_draft_job_v1";
 function JobsWizardInner() {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatParam =
+    searchParams.get("categoryId") ||
+    searchParams.get("id") ||
+    searchParams.get("category");
   const initialCatSlug = searchParams.get("category");
+  const initialSubParam =
+    searchParams.get("subCategoryId") || searchParams.get("subCategory");
+  const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
@@ -48,7 +55,13 @@ function JobsWizardInner() {
 
   const availableCities = cities;
   const liveJobCategories = useMemo(
-    () => categories.filter((c) => String(c.type || "").toLowerCase() === "job"),
+    () =>
+      categories.filter(
+        (c) =>
+          String(c.type || "").toLowerCase() === "job" &&
+          (c as typeof c & { parentId?: number | string | null }).parentId == null &&
+          !/\btest\b/i.test(c.name || "")
+      ),
     [categories]
   );
 
@@ -67,6 +80,7 @@ function JobsWizardInner() {
   const [title, setTitle] = useState("");
   const [jobCategory, setJobCategory] = useState("");
   const [jobSubCategory, setJobSubCategory] = useState("");
+  const [selectedSubCatId, setSelectedSubCatId] = useState("");
   const [sector, setSector] = useState(JOB_SECTOR_OPTIONS[0].value);
   const [jobType, setJobType] = useState<string>("full-time");
   const [salaryPeriod, setSalaryPeriod] = useState("monthly");
@@ -161,16 +175,18 @@ function JobsWizardInner() {
     }
   }, [jobCategory, liveJobCategories]);
 
-  // Restore saved draft on mount
+  // Restore saved draft on mount (ONLY when creating a new job, never overwrite edit mode!)
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (editId || typeof window === "undefined") return;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
       if (d.title) setTitle(d.title);
-      if (d.jobCategory) setJobCategory(d.jobCategory);
-      if (d.jobSubCategory) setJobSubCategory(d.jobSubCategory);
+      if (!initialCatParam && !initialCatSlug && d.jobCategory) setJobCategory(d.jobCategory);
+      if (!initialSubParam && !initialSubNameParam && d.jobSubCategory) {
+        setJobSubCategory(d.jobSubCategory);
+      }
       if (d.sector) setSector(d.sector);
       if (d.jobType) setJobType(d.jobType);
       if (d.workMode) setWorkMode(d.workMode);
@@ -195,7 +211,7 @@ function JobsWizardInner() {
   const handleTogglePreviousCompany = (checked: boolean) => {
     setUsePreviousCompany(checked);
     if (!checked) return;
-    const prevJob = myJobs[0] || jobs[0];
+    const prevJob = myJobs[0];
     const parsedPrev = parseStoredPhone(prevJob?.phone || user?.phone);
     setCompanyName(prevJob?.companyName || `${user?.name || "Enterprise"} Pvt. Ltd.`);
     setCompanyLogo(prevJob?.companyLogo || "/assets/Job/adxventure.png");
@@ -216,16 +232,37 @@ function JobsWizardInner() {
   };
 
   useEffect(() => {
-    if (initialCatSlug && !editId && liveJobCategories.length > 0) {
-      const match = liveJobCategories.find(
-        (c) =>
-          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
-          c.name.toLowerCase() === initialCatSlug.toLowerCase() ||
-          String(c.id) === initialCatSlug
-      );
-      if (match) setJobCategory(match.name);
+    if ((!initialCatParam && !initialCatSlug) || editId || liveJobCategories.length === 0) return;
+    const catTarget = initialCatParam || initialCatSlug || "";
+    const match = liveJobCategories.find(
+      (c) =>
+        String(c.id) === String(catTarget) ||
+        c.slug.toLowerCase() === catTarget.toLowerCase() ||
+        c.name.toLowerCase() === catTarget.toLowerCase() ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    );
+    if (match) {
+      setJobCategory(match.name);
+      if (initialSubParam || initialSubNameParam) {
+        const subTarget = initialSubParam || initialSubNameParam || "";
+        const subMatch = match.subCategories?.find(
+          (s) =>
+            String(s.id) === String(subTarget) ||
+            s.slug.toLowerCase() === subTarget.toLowerCase() ||
+            s.name.toLowerCase() === subTarget.toLowerCase() ||
+            (initialSubNameParam &&
+              (s.slug.toLowerCase() === initialSubNameParam.toLowerCase() ||
+                s.name.toLowerCase() === initialSubNameParam.toLowerCase()))
+        );
+        if (subMatch) {
+          setSelectedSubCatId(String(subMatch.id));
+          setJobSubCategory(subMatch.name);
+        } else if (initialSubParam && /^\d+$/.test(initialSubParam)) {
+          setSelectedSubCatId(initialSubParam);
+        }
+      }
     }
-  }, [initialCatSlug, editId, liveJobCategories]);
+  }, [initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, editId, liveJobCategories]);
 
   useEffect(() => {
     if (!editId || !authReady) return;
@@ -261,7 +298,20 @@ function JobsWizardInner() {
       } else if (ext.category) {
         setJobCategory(String(ext.category));
       }
-      if (ext.subCategory) setJobSubCategory(String(ext.subCategory));
+      if (ext.subCategoryId) {
+        setSelectedSubCatId(String(ext.subCategoryId));
+      }
+      if (ext.subCategory) {
+        setJobSubCategory(String(ext.subCategory));
+      } else if (ext.subCategoryId) {
+        const matchedCat = liveJobCategories.find(
+          (c) => String(c.id) === String(ext.categoryId || activeLiveJobCat?.id)
+        );
+        const subMatch = matchedCat?.subCategories?.find(
+          (s) => String(s.id) === String(ext.subCategoryId)
+        );
+        if (subMatch) setJobSubCategory(subMatch.name);
+      }
       if (ext.sector) {
         const cleanSector = String(ext.sector).split(" (")[0].trim();
         if (cleanSector) setSector(cleanSector);
@@ -452,9 +502,11 @@ function JobsWizardInner() {
       );
       const numericCatId = Number(activeLiveJobCat?.id);
       const matchedSub = activeLiveJobCat?.subCategories?.find(
-        (s) => s.name.toLowerCase() === jobSubCategory.toLowerCase()
+        (s) =>
+          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+          (jobSubCategory && s.name.toLowerCase() === jobSubCategory.toLowerCase())
       );
-      const numericSubCatId = Number(matchedSub?.id);
+      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
       const numericCityId = Number(matchedCity?.id);
       const fullDescription = [
         description.trim(),
@@ -469,10 +521,12 @@ function JobsWizardInner() {
       const ageRangeFrom = ageMatch ? Number(ageMatch[1]) : ageSingle ? Number(ageSingle[1]) : null;
       const ageRangeTo = ageMatch ? Number(ageMatch[2]) : null;
 
+      const numericPlanId = Number(selectedPlan?.id);
       const jobPayload = {
-        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : { categoryId: 1 }),
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
         ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
         ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
         title: title.trim(),
         companyName: companyName.trim(),
         companyLogo: companyLogo || "/assets/Job/adxventure.png",
@@ -607,7 +661,9 @@ function JobsWizardInner() {
                   const val = e.target.value;
                   setJobCategory(val);
                   const found = liveJobCategories.find((c) => c.name === val);
-                  setJobSubCategory(found?.subCategories?.[0]?.name || "");
+                  const firstSub = found?.subCategories?.[0];
+                  setJobSubCategory(firstSub?.name || "");
+                  setSelectedSubCatId(firstSub ? String(firstSub.id) : "");
                 }}
                 className={inputBase}
               >
@@ -630,9 +686,15 @@ function JobsWizardInner() {
                 </label>
                 <select
                   value={jobSubCategory}
-                  onChange={(e) => setJobSubCategory(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setJobSubCategory(val);
+                    const subMatch = activeLiveJobCat?.subCategories?.find((s) => s.name === val);
+                    setSelectedSubCatId(subMatch ? String(subMatch.id) : "");
+                  }}
                   className={inputBase}
                 >
+                  <option value="">All / General</option>
                   {subCatOptions.map((s) => (
                     <option key={s.value} value={s.value}>
                       {s.label}

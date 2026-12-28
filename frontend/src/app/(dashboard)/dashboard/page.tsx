@@ -10,7 +10,7 @@ import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 import { DashboardGraph } from "@/components/dashboard/DashboardGraph";
 import { CountCard } from "@/components/dashboard/CountCard";
 import { MyListingsView } from "@/components/dashboard/MyListingsView";
-import { PostAdsModal } from "@/components/dashboard/PostAdsModal";
+import { PostAdsModal, PostAdModuleType } from "@/components/dashboard/PostAdsModal";
 
 const MODULE_CARDS = [
   {
@@ -52,7 +52,12 @@ export default function DashboardOverviewPage() {
   const { myListings } = useListings();
   const { myProperties, myMarketplaceItems, myJobs, enquiries, categories } = useClassifieds();
   const [postAdsOpen, setPostAdsOpen] = useState(false);
-  const [selectedModule, setSelectedModule] = useState<string | null>(null);
+  const [postAdsModule, setPostAdsModule] = useState<PostAdModuleType | undefined>(undefined);
+
+  const openPostAds = (mod?: PostAdModuleType) => {
+    setPostAdsModule(mod);
+    setPostAdsOpen(true);
+  };
 
   const totalViews = myListings.reduce((acc, l) => acc + (l.views || 0), 0);
   const totalCalls = myListings.reduce((acc, l) => acc + (l.callsCount || 0), 0);
@@ -62,11 +67,6 @@ export default function DashboardOverviewPage() {
 
   const totalMyItems =
     myListings.length + myProperties.length + myMarketplaceItems.length + myJobs.length;
-
-  const activeModuleMeta = MODULE_CARDS.find((m) => m.type === selectedModule);
-  const activeModuleCategories = selectedModule
-    ? categories.filter((c) => String(c.type || "business").toLowerCase() === selectedModule)
-    : [];
 
   return (
     <div className="space-y-5">
@@ -85,7 +85,7 @@ export default function DashboardOverviewPage() {
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => setPostAdsOpen(true)}
+              onClick={() => openPostAds()}
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#FF6E04] hover:bg-orange-600 text-white text-xs font-extrabold tracking-wide shadow-sm transition cursor-pointer"
             >
               <Plus size={14} /> Post Ads
@@ -108,7 +108,7 @@ export default function DashboardOverviewPage() {
         </div>
       </section>
 
-      {/* If the user has NO listings yet: show Post Ads + Modules -> Categories flow */}
+      {/* If the user has NO listings yet: show Post Ads module cards launching the unified popup */}
       {totalMyItems === 0 && (
         <section className="bg-white rounded-xl border border-orange-200 p-5 lg:p-6 space-y-4 shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -117,106 +117,53 @@ export default function DashboardOverviewPage() {
                 You haven&apos;t posted any listings yet
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
-                {selectedModule
-                  ? `Step 2: Choose a category under ${activeModuleMeta?.title}`
-                  : "Step 1: Select a module below (Business Listings, Properties, Jobs, or Marketplace) to pick a category and post your ad."}
+                Choose a module below (Business Listings, Properties, Jobs, or Marketplace) to select your category &amp; sub-category and post your ad.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setPostAdsOpen(true)}
+              onClick={() => openPostAds()}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FF6E04] hover:bg-orange-600 text-white text-xs font-bold cursor-pointer w-fit"
             >
               <Plus size={14} /> Post Ads
             </button>
           </div>
 
-          {!selectedModule ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {MODULE_CARDS.map((mod) => {
-                const Icon = mod.icon;
-                const count = categories.filter(
-                  (c) => String(c.type || "business").toLowerCase() === mod.type
-                ).length;
-                return (
-                  <button
-                    key={mod.type}
-                    type="button"
-                    onClick={() => setSelectedModule(mod.type)}
-                    className="text-left p-4 rounded-xl border border-gray-200 hover:border-[#FF6E04] hover:shadow-sm transition bg-white flex flex-col justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <div className={`w-9 h-9 rounded-lg border flex items-center justify-center ${mod.tone}`}>
-                        <Icon size={17} />
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
-                        {count} Categories
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-gray-900 flex items-center justify-between">
-                        <span>{mod.title}</span>
-                        <ArrowRight size={14} className="text-[#FF6E04]" />
-                      </p>
-                      <p className="text-[11px] text-gray-500 mt-1">{mod.desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {MODULE_CARDS.map((mod) => {
+              const Icon = mod.icon;
+              const count = categories.filter(
+                (c) =>
+                  String(c.type || "business").toLowerCase() === mod.type &&
+                  (c as typeof c & { parentId?: number | string | null }).parentId == null &&
+                  !/\btest\b/i.test(c.name || "")
+              ).length;
+              return (
                 <button
+                  key={mod.type}
                   type="button"
-                  onClick={() => setSelectedModule(null)}
-                  className="text-xs font-bold text-gray-600 hover:text-gray-900 cursor-pointer"
+                  onClick={() => openPostAds(mod.type)}
+                  className="text-left p-4 rounded-xl border border-gray-200 hover:border-[#FF6E04] hover:shadow-sm transition bg-white flex flex-col justify-between gap-3 cursor-pointer"
                 >
-                  &larr; Back to Modules
-                </button>
-                {activeModuleMeta && (
-                  <Link
-                    href={activeModuleMeta.href}
-                    className="text-xs font-bold text-[#FF6E04] hover:underline"
-                  >
-                    Open {activeModuleMeta.title} Form &rarr;
-                  </Link>
-                )}
-              </div>
-
-              {activeModuleCategories.length === 0 ? (
-                <div className="p-5 rounded-xl border border-dashed border-gray-200 text-center space-y-2">
-                  <p className="text-xs text-gray-500">
-                    No categories added for {activeModuleMeta?.title} yet.
-                  </p>
-                  {activeModuleMeta && (
-                    <Link
-                      href={activeModuleMeta.href}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FF6E04] text-white text-xs font-bold"
-                    >
-                      Post in {activeModuleMeta.title} <ArrowRight size={14} />
-                    </Link>
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                  {activeModuleCategories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`${activeModuleMeta?.href || "/dashboard/listing-forms"}?category=${encodeURIComponent(cat.slug)}`}
-                      className="flex items-center justify-between p-3 rounded-xl border border-gray-200 hover:border-[#FF6E04] hover:bg-orange-50/40 transition"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-gray-900">{cat.name}</p>
-                        <p className="text-[10px] text-gray-400">/{cat.slug}</p>
-                      </div>
+                  <div className="flex items-center justify-between w-full">
+                    <div className={`w-9 h-9 rounded-lg border flex items-center justify-center ${mod.tone}`}>
+                      <Icon size={17} />
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                      {count} {count === 1 ? "Category" : "Categories"}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-gray-900 flex items-center justify-between">
+                      <span>{mod.title}</span>
                       <ArrowRight size={14} className="text-[#FF6E04]" />
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                    </p>
+                    <p className="text-[11px] text-gray-500 mt-1">{mod.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -275,9 +222,16 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* User-Scoped MyListings Preview */}
-      <MyListingsView limit={4} onOpenPostAds={() => setPostAdsOpen(true)} />
+      <MyListingsView limit={4} onOpenPostAds={() => openPostAds()} />
 
-      <PostAdsModal isOpen={postAdsOpen} onClose={() => setPostAdsOpen(false)} />
+      <PostAdsModal
+        isOpen={postAdsOpen}
+        onClose={() => {
+          setPostAdsOpen(false);
+          setPostAdsModule(undefined);
+        }}
+        initialModule={postAdsModule}
+      />
     </div>
   );
 }

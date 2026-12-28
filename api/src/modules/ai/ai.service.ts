@@ -58,6 +58,7 @@ export const aiService = {
                 maxOutputTokens: options.maxOutputTokens ?? 700,
               },
             }),
+            signal: AbortSignal.timeout(15000),
           }
         );
         if (!res.ok) continue;

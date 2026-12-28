@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
 import type {
   CreatePropertyListingInput,
   UpdatePropertyListingInput,
@@ -7,8 +8,8 @@ import type {
 
 export class PropertyRepository {
   async findAll(query: PropertyListingFilterQuery) {
-    const page = Math.max(1, query.page || 1);
-    const limit = Math.min(50, Math.max(1, query.limit || 10));
+    const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
     const where: any = { isDeleted: false };
@@ -32,7 +33,10 @@ export class PropertyRepository {
         },
       };
     }
-    if (query.purpose) where.purpose = { contains: query.purpose, mode: "insensitive" };
+    if (query.purpose) {
+      const normP = String(query.purpose).toLowerCase().trim().replace(/^for\s+/, "");
+      where.purpose = { equals: normP, mode: "insensitive" };
+    }
     if (query.isPublished !== undefined) where.isPublished = query.isPublished;
     if (query.isVerified !== undefined) where.isVerified = query.isVerified;
     if (query.isSold !== undefined) where.isSold = query.isSold;
@@ -61,28 +65,88 @@ export class PropertyRepository {
       ];
     }
 
-    const [listings, total, totalAll, totalPending, totalApproved, totalRejected] =
+    if ((query as any).requireMedia) {
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), HAS_IMAGES_WHERE];
+    }
+
+    const needCounts = Boolean((query as any).includeStatusCounts);
+    const selectClause = needCounts
+      ? {
+          id: true,
+          categoryId: true,
+          subCategoryId: true,
+          title: true,
+          slug: true,
+          purpose: true,
+          priceAmount: true,
+          priceCurrency: true,
+          priceNegotiable: true,
+          pricePeriod: true,
+          priceType: true,
+          areaSize: true,
+          areaUnit: true,
+          floorNumber: true,
+          images: true,
+          address: true,
+          locality: true,
+          soldBy: true,
+          contactPersonName: true,
+          mobileNumber: true,
+          countryCode: true,
+          status: true,
+          isVerified: true,
+          isPublished: true,
+          isSold: true,
+          paid: true,
+          isFeatured: true,
+          views: true,
+          createdAt: true,
+          category: { select: { id: true, name: true, slug: true } },
+          city: { select: { id: true, name: true, slug: true } },
+          plan: { select: { id: true, name: true, slug: true } },
+        }
+      : {
+          id: true,
+          title: true,
+          slug: true,
+          purpose: true,
+          priceAmount: true,
+          pricePeriod: true,
+          areaSize: true,
+          images: true,
+          address: true,
+          locality: true,
+          mobileNumber: true,
+          countryCode: true,
+          isVerified: true,
+          paid: true,
+          isFeatured: true,
+          category: { select: { name: true } },
+          city: { select: { name: true } },
+        };
+
+    const [rawListings, total, totalAll, totalPending, totalApproved, totalRejected] =
       await Promise.all([
         prisma.propertyListing.findMany({
           where,
-          include: {
-            category: { select: { id: true, name: true, slug: true, iconSvg: true } },
-            city: { select: { id: true, name: true, slug: true } },
-            plan: { select: { id: true, name: true, slug: true } },
-            createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
-            approvedBy: { select: { id: true, name: true, email: true } },
-            rejectedBy: { select: { id: true, name: true, email: true } },
-          },
+          select: selectClause,
           orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
           skip,
           take: limit,
         }),
         prisma.propertyListing.count({ where }),
-        prisma.propertyListing.count({ where: { isDeleted: false } }),
-        prisma.propertyListing.count({ where: { isDeleted: false, status: "PENDING" } }),
-        prisma.propertyListing.count({ where: { isDeleted: false, status: "APPROVED" } }),
-        prisma.propertyListing.count({ where: { isDeleted: false, status: "REJECTED" } }),
+        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
+        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
+        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
       ]);
+
+    const listings = needCounts
+      ? rawListings
+      : rawListings.map((row: any) => ({
+          ...row,
+          images: Array.isArray(row.images) ? row.images.slice(0, 5) : [],
+        }));
 
     return {
       listings,
@@ -90,14 +154,18 @@ export class PropertyRepository {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.ceil(total / limit) || 1,
       },
-      totalAll,
-      statusCounts: {
-        pending: totalPending,
-        approved: totalApproved,
-        rejected: totalRejected,
-      },
+      ...(needCounts
+        ? {
+            totalAll,
+            statusCounts: {
+              pending: totalPending,
+              approved: totalApproved,
+              rejected: totalRejected,
+            },
+          }
+        : {}),
     };
   }
 
@@ -182,7 +250,11 @@ export class PropertyRepository {
 
   async findApproved(page = 1, limit = 10) {
     const skip = (page - 1) * limit;
-    const where = { isDeleted: false, status: "APPROVED" as const };
+    const where = {
+      isDeleted: false,
+      status: "APPROVED" as const,
+      ...HAS_IMAGES_WHERE,
+    };
 
     const [listings, total] = await Promise.all([
       prisma.propertyListing.findMany({

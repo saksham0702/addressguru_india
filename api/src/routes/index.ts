@@ -29,6 +29,8 @@ import { logRouter } from "../modules/logs/log.routes.js";
 import { seoContentRouter } from "../modules/seo-content/seo-content.routes.js";
 import { reportRouter } from "../modules/reports/report.routes.js";
 import { contactRouter } from "../modules/contacts/contact.routes.js";
+import { bankRouter } from "../modules/banks/bank.routes.js";
+import { surlRouter } from "../modules/surls/surl.routes.js";
 
 export const apiRouter = Router();
 
@@ -64,6 +66,8 @@ const moduleRouters: Record<string, Router> = {
   seoContent: seoContentRouter,
   reports: reportRouter,
   contacts: contactRouter,
+  banks: bankRouter,
+  surls: surlRouter,
 };
 
 // Register routes only for enabled modules

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useRef } from "react";
 import { Sparkles } from "lucide-react";
 
 export interface SeoMetadataState {
@@ -10,6 +10,7 @@ export interface SeoMetadataState {
 
 /**
  * Exact AE Forms/FormSections/SearchEngine.js for Admin/Editor SEO control.
+ * Fixed: never auto-locks title on first keystroke or fights user clearing input.
  */
 export default function SearchEngineSection({
   seo,
@@ -24,11 +25,8 @@ export default function SearchEngineSection({
   listingDescription?: string;
   listingAddress?: string;
 }) {
-  useEffect(() => {
-    if (listingTitle && !seo.title) {
-      setSeo((prev) => ({ ...prev, title: `${listingTitle} | AddressGuru India` }));
-    }
-  }, [listingTitle, seo.title, setSeo]);
+  const userTouchedTitleRef = useRef(false);
+  void userTouchedTitleRef;
 
   const handleAutoGenerate = () => {
     const title = listingTitle?.trim() || "Verified Listing";

@@ -36,6 +36,7 @@ export interface CategoryFilterQuery {
   onlyParents?: boolean | undefined;
   isPopular?: boolean | undefined;
   includeSubcategories?: boolean | undefined;
+  includeSvg?: boolean | undefined;
   tree?: boolean | undefined;
   search?: string | undefined;
 }

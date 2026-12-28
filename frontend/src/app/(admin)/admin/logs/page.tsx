@@ -35,11 +35,8 @@ const METHOD_CLS: Record<string, string> = {
 export default function AdminLogsPage() {
   const { logs, refreshLogs } = useAdminContext();
   const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    refreshLogs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 25;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -164,7 +161,7 @@ export default function AdminLogsPage() {
                 </td>
               </tr>
             ) : (
-              filteredLogs.map((log) => {
+              filteredLogs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((log) => {
                 const modMeta = MODULES[log.module] || {
                   label: log.module,
                   cls: "bg-stone-100 text-stone-600 ring-stone-200",
@@ -223,6 +220,32 @@ export default function AdminLogsPage() {
           </tbody>
         </table>
       </div>
+
+      {filteredLogs.length > PAGE_SIZE && (
+        <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 flex items-center justify-between text-xs text-stone-600">
+          <span>
+            Showing {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, filteredLogs.length)} of {filteredLogs.length} logs
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1 rounded border border-stone-300 bg-white disabled:opacity-40 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page * PAGE_SIZE >= filteredLogs.length}
+              onClick={() => setPage((p) => p + 1)}
+              className="px-3 py-1 rounded border border-stone-300 bg-white disabled:opacity-40 cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Inspection Slide-Over Drawer */}
       {selectedLog && (

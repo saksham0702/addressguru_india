@@ -24,7 +24,7 @@ function getOriginValidator(): CorsOptions["origin"] {
       return callback(null, true);
     }
 
-    return callback(new Error(`Origin '${origin}' not allowed by CORS policy`));
+    return callback(null, false);
   };
 }
 

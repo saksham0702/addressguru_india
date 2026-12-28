@@ -61,18 +61,26 @@ interface ClassifiedsContextType {
 
 const ClassifiedsContext = createContext<ClassifiedsContextType | undefined>(undefined);
 
-export function ClassifiedsProvider({ children }: { children: ReactNode }) {
+export function ClassifiedsProvider({
+  children,
+  initialCities = [],
+  initialCategories = [],
+}: {
+  children: ReactNode;
+  initialCities?: LocationCity[];
+  initialCategories?: Category[];
+}) {
   const [properties, setProperties] = useState<PropertyListing[]>([]);
   const [myProperties, setMyProperties] = useState<PropertyListing[]>([]);
   const [marketplaceItems, setMarketplaceItems] = useState<MarketplaceListing[]>([]);
   const [myMarketplaceItems, setMyMarketplaceItems] = useState<MarketplaceListing[]>([]);
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [myJobs, setMyJobs] = useState<JobListing[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [cities, setCities] = useState<LocationCity[]>([]);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [cities, setCities] = useState<LocationCity[]>(initialCities);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [claims, setClaims] = useState<ClaimRequest[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(initialCities.length === 0 && initialCategories.length === 0);
   const { user } = useAuth();
   const { showToast } = useToast();
 
@@ -81,17 +89,14 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/register") ||
     pathname.startsWith("/admin/login");
-  const isDashboardOrAdmin =
-    pathname.startsWith("/dashboard") || pathname.startsWith("/admin");
-  const needsClassifiedsList =
-    isDashboardOrAdmin ||
-    pathname.startsWith("/properties") ||
-    pathname.startsWith("/marketplace") ||
-    pathname.startsWith("/jobs") ||
-    pathname.startsWith("/search");
+  const isDashboardRoute = pathname.startsWith("/dashboard");
 
-  const catalogLoadedRef = useRef(false);
-  const classifiedsLoadedRef = useRef(false);
+  // Keep SSR's popular + top 40 cities immediately — NEVER eagerly download all 11,424 cities (1.94 MB) on public pages.
+  // Only load the full city list when visiting /admin/cities.
+  const isAdminCitiesPage = pathname.startsWith("/admin/cities");
+  const catalogLoadedRef = useRef(initialCategories.length > 0);
+  const citiesLoadedRef = useRef(initialCities.length > 0);
+  const fullCitiesLoadedRef = useRef(initialCities.length > 200);
   const mineLoadedUserRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -100,37 +105,40 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    async function hydrate() {
-      const needCatalog = !catalogLoadedRef.current;
-      const needLists = needsClassifiedsList && !classifiedsLoadedRef.current;
-      if (!needCatalog && !needLists) return;
+    async function hydrateCatalogOnly() {
+      const needCats = !catalogLoadedRef.current;
+      const needInitialCities = !citiesLoadedRef.current;
+      const needFullCities = isAdminCitiesPage && !fullCitiesLoadedRef.current;
+      if (!needCats && !needInitialCities && !needFullCities) {
+        setLoading(false);
+        return;
+      }
 
       setLoading(true);
       try {
-        const [propRes, mktRes, jobRes, catRes, cityRes] = await Promise.all([
-          needLists ? propertyService.getProperties({ limit: 50 }).catch(() => null) : Promise.resolve(null),
-          needLists ? marketplaceService.getItems({ limit: 50 }).catch(() => null) : Promise.resolve(null),
-          needLists ? jobService.getJobs({ limit: 50 }).catch(() => null) : Promise.resolve(null),
-          needCatalog ? catalogService.getCategories().catch(() => null) : Promise.resolve(null),
-          needCatalog ? catalogService.getCities().catch(() => null) : Promise.resolve(null),
+        const [catRes, cityRes] = await Promise.all([
+          needCats ? catalogService.getCategories().catch(() => null) : Promise.resolve(null),
+          needInitialCities || needFullCities
+            ? catalogService.getCities().catch(() => null)
+            : Promise.resolve(null),
         ]);
-        if (propRes) setProperties(Array.isArray(propRes?.properties) ? propRes.properties : []);
-        if (mktRes) setMarketplaceItems(Array.isArray(mktRes?.items) ? mktRes.items : []);
-        if (jobRes) setJobs(Array.isArray(jobRes?.jobs) ? jobRes.jobs : []);
         if (catRes) {
           setCategories(Array.isArray(catRes) ? catRes : []);
           catalogLoadedRef.current = true;
         }
-        if (cityRes) setCities(Array.isArray(cityRes) ? cityRes : []);
-        if (needLists) classifiedsLoadedRef.current = true;
+        if (cityRes && Array.isArray(cityRes) && cityRes.length > 0) {
+          setCities(cityRes);
+          citiesLoadedRef.current = true;
+          fullCitiesLoadedRef.current = cityRes.length > 200;
+        }
       } catch {
         // Prevent uncaught promise rejections when API is temporarily unavailable
       } finally {
         setLoading(false);
       }
     }
-    hydrate();
-  }, [isAuthPage, needsClassifiedsList]);
+    hydrateCatalogOnly();
+  }, [isAuthPage, isAdminCitiesPage]);
 
   useEffect(() => {
     async function hydrateMine() {
@@ -141,18 +149,19 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
         setMyJobs([]);
         return;
       }
-      if (!isDashboardOrAdmin || mineLoadedUserRef.current === user.id) {
+      // Only eagerly load user's own items inside /dashboard (NOT /admin or public website)
+      if (!isDashboardRoute || mineLoadedUserRef.current === user.id) {
         return;
       }
       try {
+        mineLoadedUserRef.current = user.id;
         const [propRes, mktRes, jobRes, enqRes, clmRes] = await Promise.all([
-          propertyService.getMyProperties(1, 50, user.id),
-          marketplaceService.getMyItems(1, 50, user.id),
-          jobService.getMyJobs(1, 50, user.id),
+          propertyService.getMyProperties(1, 50, user.id).catch(() => null),
+          marketplaceService.getMyItems(1, 50, user.id).catch(() => null),
+          jobService.getMyJobs(1, 50, user.id).catch(() => null),
           catalogService.getEnquiries().catch(() => []),
           catalogService.getClaims().catch(() => []),
         ]);
-        mineLoadedUserRef.current = user.id;
         setMyProperties(Array.isArray(propRes?.properties) ? propRes.properties : []);
         setMyMarketplaceItems(Array.isArray(mktRes?.items) ? mktRes.items : []);
         setMyJobs(Array.isArray(jobRes?.jobs) ? jobRes.jobs : []);
@@ -163,7 +172,7 @@ export function ClassifiedsProvider({ children }: { children: ReactNode }) {
       }
     }
     hydrateMine();
-  }, [user?.id, isDashboardOrAdmin]);
+  }, [user?.id, isDashboardRoute]);
 
   const createProperty = async (data: Partial<PropertyListing>) => {
     const created = await propertyService.createProperty({ createdById: user?.id, ...data });

@@ -167,7 +167,10 @@ export async function listProperties(req: Request, res: Response): Promise<void>
     isSold: req.query["is_sold"] !== undefined ? req.query["is_sold"] === "true" : undefined,
     provider: req.query["provider"] as string | undefined,
     search: req.query["search"] as string | undefined,
-  };
+    includeStatusCounts:
+      String(req.query["includeStatusCounts"] ?? "") === "true" || isAdminOrMod,
+    requireMedia: !isAdminOrMod,
+  } as any;
 
   const data = await propertyService.listProperties(query);
   sendSuccess(res, data, "Properties fetched successfully");
@@ -200,7 +203,9 @@ export async function getMyProperties(req: Request, res: Response): Promise<void
 export async function getPropertyBySlug(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
   const data = await propertyService.getProperty(slug);
-  assertPublicOrAuthorizedListing(data, req, `Property listing '${slug}' not found`);
+  assertPublicOrAuthorizedListing(data, req, `Property listing '${slug}' not found`, {
+    requireMedia: true,
+  });
   sendSuccess(res, data, "Property listing fetched successfully");
 }
 

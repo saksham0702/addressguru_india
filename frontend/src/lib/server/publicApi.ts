@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { normalizeBusinessRow } from "@/services/business.service";
 import type {
@@ -67,7 +68,8 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 
 async function serverGet<T>(
   path: string,
-  params?: Record<string, string | number | boolean | undefined | null>
+  params?: Record<string, string | number | boolean | undefined | null>,
+  options?: { revalidate?: number; skipCookies?: boolean }
 ): Promise<{ ok: boolean; status: number; data: T | null }> {
   const url = new URL(`${getApiBase()}${path.startsWith("/") ? path : `/${path}`}`);
   if (params) {
@@ -79,12 +81,12 @@ async function serverGet<T>(
   }
 
   try {
-    const headers = await getAuthHeaders();
-    const res = await fetch(url.toString(), {
-      method: "GET",
-      headers,
-      cache: "no-store",
-    });
+    const headers = options?.skipCookies ? {} : await getAuthHeaders();
+    const fetchOpts: RequestInit & { next?: { revalidate: number } } =
+      options?.revalidate && options.revalidate > 0
+        ? { method: "GET", headers, next: { revalidate: options.revalidate } }
+        : { method: "GET", headers, cache: "no-store" };
+    const res = await fetch(url.toString(), fetchOpts);
     const json = await res.json().catch(() => null);
     if (!res.ok) {
       return { ok: false, status: res.status, data: null };
@@ -198,28 +200,186 @@ export async function fetchApprovedMarketplace(limit = 10): Promise<MarketplaceL
   return raw.map(normalizeMarketplace);
 }
 
-export async function fetchPublicCategories(type?: string): Promise<Category[]> {
-  const res = await serverGet<any[]>("/categories", type ? { type } : undefined);
+export const fetchPublicCategories = cache(async (type?: string): Promise<Category[]> => {
+  const res = await serverGet<any[]>(
+    "/categories",
+    type ? { type } : undefined,
+    { revalidate: 300, skipCookies: true }
+  );
   if (!res.ok || !Array.isArray(res.data)) return [];
   return res.data.map(normalizeCategory);
-}
+});
 
-export async function fetchPublicCities(): Promise<LocationCity[]> {
-  const res = await serverGet<any[]>("/locations/cities");
+export const fetchPublicCategoriesSlim = cache(async (type?: string): Promise<Category[]> => {
+  const res = await serverGet<any[]>(
+    "/categories",
+    type ? { type, includeSvg: "false" } : { includeSvg: "false" },
+    { revalidate: 300, skipCookies: true }
+  );
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.map(normalizeCategory);
+});
+
+export const fetchPublicCities = cache(async (): Promise<LocationCity[]> => {
+  const res = await serverGet<any[]>("/locations/cities", undefined, {
+    revalidate: 300,
+    skipCookies: true,
+  });
   if (!res.ok || !Array.isArray(res.data)) return [];
   return res.data.map(normalizeCity);
+});
+
+export const fetchPublicCitiesSlim = cache(async (limit = 80): Promise<LocationCity[]> => {
+  const res = await serverGet<any[]>("/locations/cities", { limit }, {
+    revalidate: 300,
+    skipCookies: true,
+  });
+  if (!res.ok || !Array.isArray(res.data)) return [];
+  return res.data.map(normalizeCity);
+});
+
+export async function fetchPropertiesList(params: {
+  category?: string;
+  purpose?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ properties: PropertyListing[]; pagination: PaginationMeta }> {
+  const limit = params.limit || 12;
+  const page = params.page || 1;
+  const res = await serverGet<any>(
+    "/properties",
+    {
+      status: "APPROVED",
+      isPublished: true,
+      category: params.category,
+      purpose: params.purpose,
+      search: params.search,
+      page,
+      limit,
+    },
+    { skipCookies: true }
+  );
+  const raw = Array.isArray(res.data?.listings)
+    ? res.data.listings
+    : Array.isArray(res.data?.properties)
+      ? res.data.properties
+      : [];
+  const p = res.data?.pagination || {};
+  const total = Number(p.total ?? raw.length);
+  return {
+    properties: raw.map(normalizeProperty),
+    pagination: {
+      total,
+      page: Number(p.page ?? page),
+      limit: Number(p.limit ?? limit),
+      totalPages: Math.max(1, Number(p.totalPages ?? Math.ceil(total / limit))),
+    },
+  };
 }
 
-export async function fetchBusinessBySlug(slug: string): Promise<{
+export async function fetchPropertyBySlug(slug: string): Promise<PropertyListing | null> {
+  const res = await serverGet<any>(`/properties/${encodeURIComponent(slug)}`);
+  if (!res.ok || !res.data) return null;
+  return normalizeProperty(res.data);
+}
+
+export async function fetchMarketplaceList(params: {
+  category?: string;
+  condition?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ items: MarketplaceListing[]; pagination: PaginationMeta }> {
+  const limit = params.limit || 12;
+  const page = params.page || 1;
+  const res = await serverGet<any>(
+    "/marketplace",
+    {
+      status: "APPROVED",
+      isPublished: true,
+      category: params.category,
+      condition: params.condition,
+      search: params.search,
+      page,
+      limit,
+    },
+    { skipCookies: true }
+  );
+  const raw = Array.isArray(res.data?.listings)
+    ? res.data.listings
+    : Array.isArray(res.data?.items)
+      ? res.data.items
+      : [];
+  const p = res.data?.pagination || {};
+  const total = Number(p.total ?? raw.length);
+  return {
+    items: raw.map(normalizeMarketplace),
+    pagination: {
+      total,
+      page: Number(p.page ?? page),
+      limit: Number(p.limit ?? limit),
+      totalPages: Math.max(1, Number(p.totalPages ?? Math.ceil(total / limit))),
+    },
+  };
+}
+
+export async function fetchMarketplaceBySlug(slug: string): Promise<MarketplaceListing | null> {
+  const res = await serverGet<any>(`/marketplace/${encodeURIComponent(slug)}`);
+  if (!res.ok || !res.data) return null;
+  return normalizeMarketplace(res.data);
+}
+
+export async function fetchMarketplaceMeta(): Promise<{
+  dropdowns: Record<string, string[]>;
+  categories: Category[];
+}> {
+  const res = await serverGet<any>("/marketplace/meta", undefined, {
+    revalidate: 300,
+    skipCookies: true,
+  });
+  return {
+    dropdowns: res.data?.dropdowns || {},
+    categories: Array.isArray(res.data?.categories)
+      ? res.data.categories.map(normalizeCategory)
+      : [],
+  };
+}
+
+export async function fetchBankMeta(): Promise<any | null> {
+  const res = await serverGet<any>("/banks/meta", undefined, {
+    revalidate: 300,
+    skipCookies: true,
+  });
+  return res.ok ? res.data : null;
+}
+
+export async function resolveLegacySurl(rawPath: string): Promise<any | null> {
+  const res = await serverGet<any>("/surls/resolve", { path: rawPath }, {
+    skipCookies: true,
+  });
+  return res.ok ? res.data : null;
+}
+
+export async function fetchSeoContentLookup(categorySlug: string, citySlug: string): Promise<any | null> {
+  const res = await serverGet<any>(
+    "/seo-content/lookup",
+    { category: categorySlug, city: citySlug },
+    { revalidate: 300, skipCookies: true }
+  );
+  return res.ok ? res.data : null;
+}
+
+export const fetchBusinessBySlug = cache(async (slug: string): Promise<{
   listing: BusinessListing | null;
   status: number;
-}> {
+}> => {
   const res = await serverGet<any>(`/businesses/${encodeURIComponent(slug)}`);
   if (!res.ok || !res.data) {
     return { listing: null, status: res.status };
   }
   return { listing: normalizeBusinessRow(res.data), status: res.status };
-}
+});
 
 export async function fetchBusinessesList(params: {
   category?: string;
@@ -315,9 +475,9 @@ export async function fetchBusinessesByCategoryAndCity(
   };
 }
 
-export async function fetchCategoryFeaturesAndFields(
+export const fetchCategoryFeaturesAndFields = cache(async (
   categorySlug: string
-): Promise<CategoryFeaturesPayload> {
+): Promise<CategoryFeaturesPayload> => {
   const res = await serverGet<any>(
     `/businesses/category/slug/${encodeURIComponent(categorySlug)}/fields-and-features`
   );
@@ -343,4 +503,4 @@ export async function fetchCategoryFeaturesAndFields(
     paymentModes: clean(res.data.paymentModes),
     additionalFields: Array.isArray(res.data.additionalFields) ? res.data.additionalFields : [],
   };
-}
+});

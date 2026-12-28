@@ -14,13 +14,13 @@ export class PropertyService {
     return this.repo.findAll(query);
   }
 
-  async getProperty(idOrSlug: string | number) {
+  async getProperty(idOrSlug: string | number, trackView = false) {
     const listing = await this.repo.findBySlugOrId(idOrSlug);
     if (!listing) {
       throw new NotFoundError(`Property listing '${idOrSlug}' not found`);
     }
 
-    this.repo.incrementViews(listing.id).catch(() => {});
+    if (trackView) this.repo.incrementViews(listing.id).catch(() => {});
     return listing;
   }
 

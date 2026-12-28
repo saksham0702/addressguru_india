@@ -14,6 +14,7 @@ import {
   FiArrowRight,
 } from "react-icons/fi";
 import { useAuth } from "@/providers/AuthProvider";
+import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { searchController } from "@/controllers/search.controller";
 import { SearchSuggestion } from "@/types";
 import { CityDropdown } from "./CityDropdown";
@@ -42,6 +43,7 @@ const TYPEWRITER_STRINGS = [
 export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header" }) {
   const router = useRouter();
   const { city } = useAuth();
+  const { categories, cities } = useClassifieds();
 
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -58,13 +60,13 @@ export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header
       return;
     }
     const timer = setTimeout(async () => {
-      const res = await searchController.getSuggestions(q, city);
+      const res = await searchController.getSuggestions(q, city, categories);
       setSuggestions(res);
       setShowDropdown(res.length > 0);
       setActiveIndex(-1);
-    }, 180);
+    }, 250);
     return () => clearTimeout(timer);
-  }, [query, city]);
+  }, [query, city, categories]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -86,7 +88,7 @@ export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header
       router.push(`/digital-marketing-agency/${city.toLowerCase().replace(/\s+/g, "-")}`);
       return;
     }
-    const res = await searchController.resolveQuery(q, city);
+    const res = await searchController.resolveQuery(q, city, categories, cities);
     if (res.redirectUrl) {
       router.push(res.redirectUrl);
     } else {

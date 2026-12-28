@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, Globe, Video, ChevronDown, Search } from "lucide-react";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { LocationCity } from "@/types";
-import { MOCK_CITIES } from "@/data/mock";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { resolveHasWebsite } from "@/utils/validation";
 
@@ -54,11 +53,7 @@ export default function ContactAndSocialSection({
 }: ContactAndSocialSectionProps) {
   const { cities: liveCities } = useClassifieds();
   const cityOptions =
-    cities && cities.length > 0
-      ? cities
-      : liveCities.length > 0
-        ? liveCities
-        : MOCK_CITIES;
+    cities && cities.length > 0 ? cities : liveCities;
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
   const [citySearch, setCitySearch] = useState("");
   const [localityDropdownOpen, setLocalityDropdownOpen] = useState(false);

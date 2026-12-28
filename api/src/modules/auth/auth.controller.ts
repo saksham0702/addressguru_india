@@ -25,6 +25,42 @@ export async function resendEmailOtp(req: Request, res: Response): Promise<void>
   sendSuccess(res, result, "OTP resent successfully");
 }
 
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  const { email } = req.body as { email: string };
+  const result = await authService.forgotPassword(email);
+  sendSuccess(res, result, result.message);
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const { email, otp, newPassword } = req.body as {
+    email: string;
+    otp: string;
+    newPassword: string;
+  };
+  const result = await authService.resetPassword(email, otp, newPassword);
+  sendSuccess(res, result, "Password updated successfully. You can now log in.");
+}
+
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  const userId = req.user?.id;
+  if (!userId) {
+    res.status(401).json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } });
+    return;
+  }
+  const { currentPassword, newPassword } = req.body as {
+    currentPassword?: string;
+    newPassword: string;
+  };
+  const result = await authService.changePassword(userId, currentPassword, newPassword);
+  sendSuccess(res, result, "Password updated successfully");
+}
+
+export async function googleLogin(req: Request, res: Response): Promise<void> {
+  const { credential } = req.body as { credential: string };
+  const result = await authService.loginWithGoogle(credential);
+  sendSuccess(res, result, "Signed in with Google successfully");
+}
+
 export async function logout(req: Request, res: Response): Promise<void> {
   const result = await authService.logout(req.user?.id);
   res.clearCookie("authToken");

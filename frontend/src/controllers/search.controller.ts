@@ -1,9 +1,6 @@
+import { apiClient } from "@/lib/http/apiClient";
 import { businessService } from "@/services/business.service";
-import { propertyService } from "@/services/property.service";
-import { marketplaceService } from "@/services/marketplace.service";
-import { jobService } from "@/services/job.service";
-import { MOCK_CATEGORIES, MOCK_CITIES } from "@/data/mock";
-import { BusinessListing, SearchSuggestion } from "@/types";
+import { BusinessListing, Category, LocationCity, SearchSuggestion } from "@/types";
 import { slugController } from "./slug.controller";
 
 export type SearchIntent =
@@ -22,77 +19,94 @@ export interface SearchResolutionResult {
 
 /**
  * Search & Autocomplete Controller
- * Resolves live autocomplete dropdown suggestions and search intent routing (`/{slug}` or `/{category}/{city}`).
+ * Uses the unified backend `GET /api/v1/search` endpoint (1 request per keystroke instead of 4!)
+ * and live categories/cities from context (no hardcoded mocks).
  */
 export const searchController = {
-  async getSuggestions(rawQuery: string, selectedCity?: string): Promise<SearchSuggestion[]> {
+  async getSuggestions(
+    rawQuery: string,
+    selectedCity?: string,
+    liveCategories: Category[] = []
+  ): Promise<SearchSuggestion[]> {
     const q = rawQuery.trim().toLowerCase();
     if (q.length < 2) return [];
 
     const suggestions: SearchSuggestion[] = [];
     const citySlug = selectedCity ? selectedCity.toLowerCase().replace(/\s+/g, "-") : "";
 
-    // 1. Category matches
-    MOCK_CATEGORIES.forEach((cat) => {
-      if (cat.name.toLowerCase().includes(q) || cat.slug.includes(q)) {
+    // 1. Live category matches (zero network cost)
+    liveCategories
+      .filter((c) => c.name.toLowerCase().includes(q) || c.slug.includes(q))
+      .slice(0, 4)
+      .forEach((cat) => {
         suggestions.push({
           type: citySlug ? "category_city" : "category",
           label: selectedCity ? `${cat.name} in ${selectedCity}` : cat.name,
           subLabel: cat.description,
           redirectUrl: slugController.getCategoryUrl(cat.slug, citySlug || undefined),
         });
-      }
-    });
-
-    // 2. Business matches (URL = `/{slug}`)
-    const { listings } = await businessService.getListings({ search: q, status: "approved", limit: 5 });
-    listings.forEach((b) => {
-      const catName = typeof b.category === "object" ? b.category.name : b.category;
-      suggestions.push({
-        type: "business",
-        label: b.businessName,
-        subLabel: `${catName} · ${b.city}`,
-        redirectUrl: slugController.getBusinessUrl(b.slug),
-        logo: b.logo,
       });
-    });
 
-    // 3. Jobs / Properties / Marketplace quick matches
-    const [{ jobs }, { properties }, { items }] = await Promise.all([
-      jobService.getJobs({ search: q, limit: 3 }),
-      propertyService.getProperties({ search: q, limit: 3 }),
-      marketplaceService.getItems({ search: q, limit: 3 }),
-    ]);
+    // 2. Single unified backend search request
+    try {
+      const data = await apiClient.get<any>("/search", {
+        q,
+        city: citySlug || undefined,
+        limit: 6,
+      });
+      const businesses = Array.isArray(data?.businesses) ? data.businesses : [];
+      const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
+      const properties = Array.isArray(data?.properties) ? data.properties : [];
+      const marketplace = Array.isArray(data?.marketplace) ? data.marketplace : [];
 
-    jobs.forEach((j) =>
-      suggestions.push({
-        type: "job",
-        label: j.title,
-        subLabel: `Job · ${j.companyName} · ${j.city}`,
-        redirectUrl: slugController.getJobUrl(j.slug),
-      })
-    );
-    properties.forEach((p) =>
-      suggestions.push({
-        type: "property",
-        label: p.title,
-        subLabel: `${p.listingType} · ${p.locality}, ${p.city}`,
-        redirectUrl: slugController.getPropertyUrl(p.slug),
-      })
-    );
-    items.forEach((m) =>
-      suggestions.push({
-        type: "marketplace",
-        label: m.title,
-        subLabel: `Marketplace · ${m.city}`,
-        redirectUrl: slugController.getMarketplaceUrl(m.slug),
-      })
-    );
+      businesses.slice(0, 4).forEach((b: any) => {
+        const catName = typeof b.category === "object" ? b.category?.name : b.category || "";
+        const cityName = typeof b.city === "object" ? b.city?.name : b.city || "";
+        suggestions.push({
+          type: "business",
+          label: b.businessName || b.title,
+          subLabel: [catName, cityName].filter(Boolean).join(" · "),
+          redirectUrl: slugController.getBusinessUrl(b.slug),
+          logo: b.logo,
+        });
+      });
+      jobs.slice(0, 2).forEach((j: any) =>
+        suggestions.push({
+          type: "job",
+          label: j.title,
+          subLabel: `Job · ${j.companyName || ""}`,
+          redirectUrl: slugController.getJobUrl(j.slug),
+        })
+      );
+      properties.slice(0, 2).forEach((p: any) =>
+        suggestions.push({
+          type: "property",
+          label: p.title,
+          subLabel: `Property · ${p.locality || ""}`,
+          redirectUrl: slugController.getPropertyUrl(p.slug),
+        })
+      );
+      marketplace.slice(0, 2).forEach((m: any) =>
+        suggestions.push({
+          type: "marketplace",
+          label: m.title,
+          subLabel: "Marketplace",
+          redirectUrl: slugController.getMarketplaceUrl(m.slug),
+        })
+      );
+    } catch {
+      // Keep category suggestions even if search API is briefly unreachable
+    }
 
     return suggestions.slice(0, 10);
   },
 
-  async resolveQuery(rawQuery: string, selectedCity?: string): Promise<SearchResolutionResult> {
+  async resolveQuery(
+    rawQuery: string,
+    selectedCity?: string,
+    liveCategories: Category[] = [],
+    liveCities: LocationCity[] = []
+  ): Promise<SearchResolutionResult> {
     const q = rawQuery.trim().toLowerCase();
     if (!q) {
       return { intent: "keyword_search", listings: [], total: 0 };
@@ -101,12 +115,12 @@ export const searchController = {
     // Detect `"{category} in {city}"` pattern
     const inSplit = q.split(/\s+in\s+/i);
     if (inSplit.length === 2) {
-      const catPart = inSplit[0].trim();
-      const cityPart = inSplit[1].trim();
-      const matchedCat = MOCK_CATEGORIES.find(
+      const catPart = inSplit[0]!.trim();
+      const cityPart = inSplit[1]!.trim();
+      const matchedCat = liveCategories.find(
         (c) => c.name.toLowerCase().includes(catPart) || c.slug.includes(catPart.replace(/\s+/g, "-"))
       );
-      const matchedCity = MOCK_CITIES.find(
+      const matchedCity = liveCities.find(
         (c) => c.name.toLowerCase().includes(cityPart) || c.slug.includes(cityPart.replace(/\s+/g, "-"))
       );
       if (matchedCat && matchedCity) {
@@ -119,8 +133,8 @@ export const searchController = {
       }
     }
 
-    // Detect exact category match
-    const exactCategory = MOCK_CATEGORIES.find(
+    // Exact category match
+    const exactCategory = liveCategories.find(
       (c) => c.name.toLowerCase() === q || c.slug === q.replace(/\s+/g, "-")
     );
     if (exactCategory) {
@@ -135,7 +149,6 @@ export const searchController = {
       };
     }
 
-    // Search businesses
     const res = await businessService.getListings({ search: q, status: "approved", limit: 20 });
     const exactBiz = res.listings.find((b) => b.businessName.toLowerCase() === q);
     if (exactBiz) {

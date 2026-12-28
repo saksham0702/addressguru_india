@@ -9,16 +9,51 @@ export interface PlanAccessResult {
   isActivePaidPlan: boolean;
 }
 
+export const BUSINESS_HAS_MEDIA_WHERE = {
+  OR: [
+    { AND: [{ logo: { not: null } }, { logo: { not: "" } }] },
+    { AND: [{ photo: { not: null } }, { photo: { not: "" } }] },
+    { images: { isEmpty: false } },
+  ],
+};
+
+export const HAS_IMAGES_WHERE = {
+  images: { isEmpty: false },
+};
+
+export function hasListingMedia(listing: {
+  logo?: string | null;
+  photo?: string | null;
+  images?: unknown;
+}): boolean {
+  if (typeof listing?.logo === "string" && listing.logo.trim().length > 0) return true;
+  if (typeof listing?.photo === "string" && listing.photo.trim().length > 0) return true;
+  if (
+    Array.isArray(listing?.images) &&
+    listing.images.some((img) => typeof img === "string" && img.trim().length > 0)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Shared guard for single-listing public endpoints:
- * - APPROVED listings are publicly visible.
+ * - APPROVED listings are publicly visible (optionally requiring image/logo media).
  * - Unapproved listings (PENDING, REJECTED, DRAFT, etc.) return 404 unless
  *   the requester is an ADMIN/MODERATOR or the logged-in listing owner.
  */
 export function assertPublicOrAuthorizedListing(
-  listing: { status?: string; createdById?: number | null },
+  listing: {
+    status?: string;
+    createdById?: number | null;
+    logo?: string | null;
+    photo?: string | null;
+    images?: unknown;
+  },
   req: Request,
-  notFoundMessage = "Listing not found"
+  notFoundMessage = "Listing not found",
+  options?: { requireMedia?: boolean }
 ): { isAdminOrMod: boolean; isOwner: boolean; isEditMode: boolean } {
   const roles = req.user?.roles || [];
   const isAdminOrMod = roles.includes("ADMIN") || roles.includes("MODERATOR");
@@ -29,8 +64,13 @@ export function assertPublicOrAuthorizedListing(
     Number(listing.createdById) === Number(req.user?.id);
   const isEditMode = req.query["forEdit"] === "true" || req.query["preview"] === "true";
 
-  if (listing.status !== "APPROVED" && !isAdminOrMod && !isOwner) {
-    throw new NotFoundError(notFoundMessage);
+  if (!isAdminOrMod && !isOwner) {
+    if (listing.status !== "APPROVED") {
+      throw new NotFoundError(notFoundMessage);
+    }
+    if (options?.requireMedia && !hasListingMedia(listing)) {
+      throw new NotFoundError(notFoundMessage);
+    }
   }
 
   return { isAdminOrMod, isOwner, isEditMode };

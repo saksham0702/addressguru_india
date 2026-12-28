@@ -8,8 +8,8 @@ import type {
 
 export class JobRepository {
   async findAll(query: JobFilterQuery) {
-    const page = Math.max(1, query.page || 1);
-    const limit = Math.min(50, Math.max(1, query.limit || 10));
+    const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
     const where: any = { isDeleted: false };
@@ -65,27 +65,25 @@ export class JobRepository {
       ];
     }
 
+    const needCounts = Boolean((query as any).includeStatusCounts);
     const [listings, total, totalAll, totalPending, totalApproved, totalRejected] =
       await Promise.all([
         prisma.jobListing.findMany({
           where,
           include: {
-            category: { select: { id: true, name: true, slug: true, iconSvg: true } },
+            category: { select: { id: true, name: true, slug: true } },
             city: { select: { id: true, name: true, slug: true } },
             plan: { select: { id: true, name: true, slug: true } },
-            createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
-            approvedBy: { select: { id: true, name: true, email: true } },
-            rejectedBy: { select: { id: true, name: true, email: true } },
           },
           orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
           skip,
           take: limit,
         }),
         prisma.jobListing.count({ where }),
-        prisma.jobListing.count({ where: { isDeleted: false } }),
-        prisma.jobListing.count({ where: { isDeleted: false, status: "PENDING" } }),
-        prisma.jobListing.count({ where: { isDeleted: false, status: "APPROVED" } }),
-        prisma.jobListing.count({ where: { isDeleted: false, status: "REJECTED" } }),
+        needCounts ? prisma.jobListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
+        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
+        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
       ]);
 
     return {
@@ -94,14 +92,18 @@ export class JobRepository {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.ceil(total / limit) || 1,
       },
-      totalAll,
-      statusCounts: {
-        pending: totalPending,
-        approved: totalApproved,
-        rejected: totalRejected,
-      },
+      ...(needCounts
+        ? {
+            totalAll,
+            statusCounts: {
+              pending: totalPending,
+              approved: totalApproved,
+              rejected: totalRejected,
+            },
+          }
+        : {}),
     };
   }
 

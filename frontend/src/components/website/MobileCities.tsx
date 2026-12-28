@@ -17,33 +17,73 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { city, setCity } = useAuth();
-  const { cities: contextCities } = useClassifieds();
+  const { cities: contextCities, loading: catalogLoading } = useClassifieds();
   const [fallbackCities, setFallbackCities] = useState<LocationCity[]>([]);
+  const [loadingFallback, setLoadingFallback] = useState(false);
   const [search, setSearch] = useState("");
+  const [remoteCities, setRemoteCities] = useState<LocationCity[] | null>(null);
+  const [searchingCities, setSearchingCities] = useState(false);
 
   useEffect(() => {
     if (!isOpen || contextCities.length > 0 || fallbackCities.length > 0) return;
     let active = true;
+    setLoadingFallback(true);
     catalogService
-      .getCities()
+      .searchCities("", 60)
       .then((list) => {
         if (active && Array.isArray(list)) setFallbackCities(list);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingFallback(false);
+      });
     return () => {
       active = false;
     };
   }, [isOpen, contextCities.length, fallbackCities.length]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const q = search.trim();
+    if (q.length < 2) {
+      setRemoteCities(null);
+      setSearchingCities(false);
+      return;
+    }
+    let active = true;
+    const t = setTimeout(() => {
+      setSearchingCities(true);
+      catalogService
+        .searchCities(q, 80)
+        .then((list) => {
+          if (active) setRemoteCities(list);
+        })
+        .catch(() => {
+          if (active) setRemoteCities(null);
+        })
+        .finally(() => {
+          if (active) setSearchingCities(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [isOpen, search]);
+
   const cities = contextCities.length > 0 ? contextCities : fallbackCities;
+  const isLoadingCities = (cities.length === 0 && (catalogLoading || loadingFallback)) || searchingCities;
 
   if (!isOpen) return null;
 
-  const filtered = cities.filter(
-    (c) =>
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.state.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered =
+    remoteCities !== null
+      ? remoteCities
+      : cities.filter(
+          (c) =>
+            c.name.toLowerCase().includes(search.toLowerCase()) ||
+            c.state.toLowerCase().includes(search.toLowerCase())
+        );
 
   return (
     <div className="fixed inset-0 z-[80] flex flex-col justify-end md:hidden">
@@ -86,9 +126,16 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
           </div>
         </div>
 
-        {/* City Grid & List */}
+        {/* City Grid & List (capped at 120 rows for mobile performance) */}
         <div className="overflow-y-auto p-4 space-y-2 flex-1">
-          {filtered.map((c) => {
+          {isLoadingCities ? (
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
+              <span className="w-5 h-5 rounded-full border-2 border-[#FF6E04] border-t-transparent animate-spin" />
+              <span>Loading cities...</span>
+            </div>
+          ) : (
+            <>
+              {filtered.slice(0, 120).map((c) => {
             const active = c.name === city;
             return (
               <button
@@ -131,9 +178,16 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
                 {active && <Check className="w-4 h-4 text-[#FF6E04]" />}
               </button>
             );
-          })}
-          {filtered.length === 0 && (
-            <p className="text-center text-sm text-gray-500 py-8">No matching cities found</p>
+              })}
+              {filtered.length > 120 && (
+                <p className="text-center text-xs text-gray-400 py-2">
+                  Showing top 120 of {filtered.length} cities — type to search
+                </p>
+              )}
+              {filtered.length === 0 && (
+                <p className="text-center text-sm text-gray-500 py-8">No matching cities found</p>
+              )}
+            </>
           )}
         </div>
       </div>

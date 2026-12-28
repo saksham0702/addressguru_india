@@ -4,7 +4,9 @@ import { sendSuccess } from "../../common/utils/response.js";
 
 export async function listCities(req: Request, res: Response): Promise<void> {
   const parentId = req.query["parentId"] ? Number(req.query["parentId"]) : undefined;
-  const cities = await locationService.listLocations("CITY", parentId);
+  const search = typeof req.query["search"] === "string" ? req.query["search"] : undefined;
+  const limit = req.query["limit"] ? Number(req.query["limit"]) : undefined;
+  const cities = await locationService.listLocations("CITY", parentId, search, limit);
   sendSuccess(res, cities, "Cities retrieved successfully");
 }
 

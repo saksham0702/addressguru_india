@@ -1,5 +1,6 @@
 import { businessRepository, BusinessRepository } from "./business.repository.js";
 import { prisma } from "../../lib/prisma.js";
+import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
 import type {
   CreateBusinessListingInput,
@@ -15,14 +16,15 @@ export class BusinessService {
     return this.repo.findAll(query);
   }
 
-  async getListing(idOrSlug: string | number) {
+  async getListing(idOrSlug: string | number, trackView = false) {
     const listing = await this.repo.findByIdOrSlug(idOrSlug);
     if (!listing) {
       throw new NotFoundError(`Listing '${idOrSlug}' not found`);
     }
 
-    // Increment views asynchronously without blocking response
-    this.repo.incrementViews(listing.id).catch(() => {});
+    if (trackView) {
+      this.repo.incrementViews(listing.id).catch(() => {});
+    }
 
     return listing;
   }
@@ -74,7 +76,8 @@ export class BusinessService {
       citySlug: cleanCitySlug,
       status: "APPROVED",
       isPublished: true,
-    };
+      requireMedia: true,
+    } as any;
 
     const result = await this.repo.findAll(filterQuery);
 
@@ -194,6 +197,7 @@ export class BusinessService {
         status: "APPROVED",
         isPublished: true,
         isDeleted: false,
+        ...BUSINESS_HAS_MEDIA_WHERE,
       },
       select: {
         id: true,

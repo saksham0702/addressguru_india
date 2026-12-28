@@ -25,6 +25,7 @@ import {
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency } from "@/utils/formatters";
 import { resolveMediaUrl } from "@/config/env";
+import { catalogService } from "@/services/catalog.service";
 import { CategoryVisual } from "@/components/common/CategoryVisual";
 
 /* ─── AE View More Dashed Grid SVG ─── */
@@ -42,8 +43,24 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
   const { city } = useAuth();
   const [maxItems, setMaxItems] = useState(17);
   const [showAllCategory, setShowAllCategory] = useState(false);
+  const [drawerCategories, setDrawerCategories] = useState<Category[] | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const citySlug = (city || "Delhi").toLowerCase().replace(/\s+/g, "-");
+
+  useEffect(() => {
+    if (!showAllCategory || drawerCategories) return;
+    let active = true;
+    catalogService
+      .getCategories("business")
+      .then((list) => {
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        setDrawerCategories(list.filter((c) => !(c as any).parentId && !/test/i.test(c.name || "")));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [showAllCategory, drawerCategories]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -68,38 +85,51 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
     };
   }, [showAllCategory]);
 
-  const visibleCategories = categories.slice(0, maxItems);
-  const filteredCategories = [...categories]
+  const cleanTopCategories = categories.filter(
+    (c) => !(c as any).parentId && !/test/i.test(c.name || "")
+  );
+
+  const visibleCategories = [...cleanTopCategories]
+    .filter((c) => Boolean((c.iconSvg || "").trim() || (c.image || "").trim() || (c.iconPng || "").trim()))
+    .sort((a, b) => {
+      const aPop = (a as any).isPopular ? 1 : 0;
+      const bPop = (b as any).isPopular ? 1 : 0;
+      if (aPop !== bPop) return bPop - aPop;
+      return (a.name || "").localeCompare(b.name || "");
+    })
+    .slice(0, maxItems);
+
+  const filteredCategories = [...(drawerCategories || cleanTopCategories)]
     .filter((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <>
-      <div className="grid grid-cols-3 min-[420px]:grid-cols-5 sm:grid-cols-6 lg:grid-cols-9 gap-2.5 md:gap-3.5 px-2 md:px-4 py-2 w-full">
+      <div className="grid grid-cols-3 min-[420px]:grid-cols-5 sm:grid-cols-6 lg:grid-cols-9 gap-2.5 sm:gap-3.5 md:gap-4 px-2 md:px-4 py-2 w-full">
         {visibleCategories.map((cat) => (
           <Link
             key={cat.id}
             href={slugController.getCategoryUrl(cat.slug, citySlug)}
             className="flex flex-col items-center group"
           >
-            <div className="flex flex-col items-center justify-center bg-white border border-gray-200 group-hover:border-[#FF6E04] w-full max-w-[120px] aspect-square rounded-xl p-1.5 shadow-2xs group-hover:shadow-md transition">
-              <div className="mb-1 flex items-center justify-center h-12 w-12 md:h-14 md:w-14">
+            <div className="flex flex-col items-center justify-center bg-white border border-gray-200/90 group-hover:border-[#FF6E04] w-full max-w-[132px] h-[96px] sm:h-[118px] lg:h-[126px] rounded-2xl px-1.5 sm:px-2 py-2 sm:py-2.5 shadow-xs group-hover:shadow-md transition-all">
+              <div className="flex items-center justify-center h-11 w-11 sm:h-14 sm:w-14 lg:h-[60px] lg:w-[60px] shrink-0">
                 <CategoryVisual
                   name={cat.name}
                   image={cat.image}
                   iconPng={cat.iconPng}
                   iconSvg={cat.iconSvg}
                   icon={cat.icon}
-                  imgClassName="w-12 h-12 md:w-14 md:h-14 object-contain"
-                  iconClassName="w-9 h-9 md:w-11 md:h-11 text-[#FF6E04]"
-                  emojiClassName="text-3xl leading-none"
+                  imgClassName="w-full h-full object-contain"
+                  iconClassName="w-full h-full text-[#FF6E04] [&>svg]:max-w-full [&>svg]:max-h-full"
+                  emojiClassName="text-4xl leading-none"
                 />
               </div>
-              <p className="text-[11px] text-center max-md:hidden w-full font-semibold truncate px-1 text-gray-800 group-hover:text-[#FF6E04] transition-colors">
+              <p className="mt-1.5 text-[11.5px] lg:text-[12.5px] leading-[1.18] text-center max-md:hidden w-full font-bold line-clamp-2 px-0.5 text-[#111827] group-hover:text-[#FF6E04] transition-colors">
                 {cat.name}
               </p>
             </div>
-            <p className="md:hidden text-[10px] mt-1 text-center font-bold line-clamp-1 text-gray-800 w-full px-0.5">
+            <p className="md:hidden text-[10.5px] leading-tight mt-1 text-center font-bold line-clamp-2 text-gray-800 w-full px-0.5">
               {cat.name}
             </p>
           </Link>
@@ -114,18 +144,18 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
             key="view-more"
           >
             <div
-              className="flex flex-col items-center justify-center w-full max-w-[120px] aspect-square border border-gray-200 group-hover:border-[#FF6E04] rounded-xl p-1.5 shadow-2xs group-hover:shadow-md transition"
+              className="flex flex-col items-center justify-center w-full max-w-[132px] h-[96px] sm:h-[118px] lg:h-[126px] border border-gray-200/90 group-hover:border-[#FF6E04] rounded-2xl px-2 py-2.5 shadow-xs group-hover:shadow-md transition-all"
               style={{ backgroundColor: "#F6FFEA" }}
             >
               <div
-                className="scale-75 md:scale-90 -my-1"
+                className="scale-90 sm:scale-100 -my-1 flex items-center justify-center"
                 dangerouslySetInnerHTML={{ __html: VIEW_MORE_SVG }}
               />
-              <p className="text-[11px] text-center max-md:hidden w-full font-semibold">
+              <p className="mt-1.5 text-[11.5px] lg:text-[12.5px] leading-[1.18] text-center max-md:hidden w-full font-bold text-[#111827]">
                 View More
               </p>
             </div>
-            <p className="md:hidden text-[10px] mt-1 text-center font-bold">
+            <p className="md:hidden text-[10.5px] leading-tight mt-1 text-center font-bold text-gray-800">
               View More
             </p>
           </button>

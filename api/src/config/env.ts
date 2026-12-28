@@ -12,6 +12,11 @@ const envSchema = z.object({
     .string()
     .min(1, "DATABASE_URL is required")
     .default("postgresql://addressguru:dev_only_change_me@127.0.0.1:5432/addressguru?schema=public"),
+  DB_POOL_MAX: z
+    .string()
+    .default("20")
+    .transform((val) => Number.parseInt(val, 10))
+    .pipe(z.number().int().min(2).max(100)),
   CORS_ORIGIN: z.string().default("*"),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace"])
@@ -45,6 +50,7 @@ const envSchema = z.object({
   APP_BASE_URL: z.string().default("http://localhost:3000"),
   BACKEND_BASE_URL: z.string().default("http://localhost:4000"),
   GEMINI_API_KEY: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),

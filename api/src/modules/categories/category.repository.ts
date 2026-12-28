@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { getCached, setCached, invalidateCachePrefix } from "../../lib/memory-cache.js";
 import type {
   CategoryType,
   CreateCategoryInput,
@@ -47,24 +48,74 @@ export class CategoryRepository {
     }
 
     const includeSubs = options?.includeSubcategories ?? true;
+    const includeSvg = options?.includeSvg ?? true;
+    const isCacheable = !options?.search;
+    const cacheKey = `categories:list:${JSON.stringify({ type: typeEnum, parentId: where.parentId, isPopular: where.isPopular, includeSubs, includeSvg })}`;
+    if (isCacheable) {
+      const cached = getCached<any[]>(cacheKey);
+      if (cached) return cached;
+    }
 
-    return prisma.category.findMany({
-      where,
-      ...(includeSubs
-        ? {
-            include: {
-              subCategories: {
-                where: { isActive: true, deletedAt: null },
-                orderBy: { sortOrder: "asc" },
-              },
-              parent: {
-                select: { id: true, name: true, slug: true },
-              },
-            },
-          }
-        : {}),
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    });
+    const subSelect = {
+      where: { isActive: true, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        parentId: true,
+        icon: true,
+        color: true,
+        sortOrder: true,
+        isPopular: true,
+        isActive: true,
+      },
+      orderBy: { sortOrder: "asc" as const },
+    };
+
+    const rows = includeSvg
+      ? await prisma.category.findMany({
+          where,
+          ...(includeSubs
+            ? {
+                include: {
+                  subCategories: subSelect,
+                  parent: { select: { id: true, name: true, slug: true } },
+                },
+              }
+            : {}),
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        })
+      : await prisma.category.findMany({
+          where,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            type: true,
+            parentId: true,
+            image: true,
+            icon: true,
+            iconPng: true,
+            color: true,
+            textColor: true,
+            sortOrder: true,
+            isPopular: true,
+            isActive: true,
+            ctaButtonText: true,
+            imageLayout: true,
+            enableBookingRooms: true,
+            ...(includeSubs
+              ? {
+                  subCategories: subSelect,
+                  parent: { select: { id: true, name: true, slug: true } },
+                }
+              : {}),
+          },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        });
+    return isCacheable ? setCached(cacheKey, rows, 5 * 60 * 1000) : rows;
   }
 
   async findTree(type?: string) {
@@ -160,6 +211,7 @@ export class CategoryRepository {
       });
     }
 
+    invalidateCachePrefix("categories:");
     return created;
   }
 
@@ -181,6 +233,7 @@ export class CategoryRepository {
       });
     }
 
+    invalidateCachePrefix("categories:");
     return updated;
   }
 
@@ -196,6 +249,7 @@ export class CategoryRepository {
       data: { deletedAt: new Date(), isActive: false },
     });
 
+    invalidateCachePrefix("categories:");
     return true;
   }
 }

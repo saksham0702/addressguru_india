@@ -5,8 +5,13 @@ import type { CreateLocationInput, UpdateLocationInput } from "./location.types.
 export class LocationService {
   constructor(private readonly repo: LocationRepository = locationRepository) {}
 
-  async listLocations(type?: "STATE" | "CITY" | "LOCALITY", parentId?: number) {
-    return this.repo.findAll(type, parentId);
+  async listLocations(
+    type?: "STATE" | "CITY" | "LOCALITY",
+    parentId?: number,
+    search?: string,
+    limit?: number
+  ) {
+    return this.repo.findAll(type, parentId, search, limit);
   }
 
   async getLocation(idOrSlug: string | number, parentId?: number) {

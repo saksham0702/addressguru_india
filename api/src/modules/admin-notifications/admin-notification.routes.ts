@@ -23,8 +23,8 @@ adminNotificationRouter.get(
       prisma.propertyListing.count({ where: { status: "PENDING", isDeleted: false } }),
       prisma.marketplaceListing.count({ where: { status: "PENDING", isDeleted: false } }),
       prisma.jobListing.count({ where: { status: "PENDING", isDeleted: false } }),
-      prisma.listingClaim.count({ where: { status: "PENDING" } }),
-      prisma.listingReview.count({ where: { status: "PENDING" } }),
+      prisma.listingClaim.count({ where: { status: { in: ["pending", "PENDING"] }, isDeleted: false } }),
+      prisma.listingReview.count({ where: { status: { in: ["pending", "PENDING"] }, isDeleted: false } }),
     ]);
 
     sendSuccess(

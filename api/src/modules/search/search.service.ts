@@ -1,5 +1,9 @@
 import { prisma } from "../../lib/prisma.js";
-import { applyBusinessPlanGating } from "../../common/utils/plan-access.js";
+import {
+  applyBusinessPlanGating,
+  BUSINESS_HAS_MEDIA_WHERE,
+  HAS_IMAGES_WHERE,
+} from "../../common/utils/plan-access.js";
 
 export const searchService = {
   async unifiedSearch(queryText: string, citySlug?: string, limit = 10) {
@@ -18,6 +22,7 @@ export const searchService = {
           status: "APPROVED",
           isDeleted: false,
           ...cityFilter,
+          AND: [BUSINESS_HAS_MEDIA_WHERE],
           OR: [
             { businessName: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
@@ -33,6 +38,7 @@ export const searchService = {
           status: "APPROVED",
           isDeleted: false,
           ...cityFilter,
+          ...HAS_IMAGES_WHERE,
           OR: [
             { title: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },
@@ -48,6 +54,7 @@ export const searchService = {
           status: "APPROVED",
           isDeleted: false,
           ...cityFilter,
+          ...HAS_IMAGES_WHERE,
           OR: [
             { title: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },

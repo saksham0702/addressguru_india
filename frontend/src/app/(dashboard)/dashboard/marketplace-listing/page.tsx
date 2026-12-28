@@ -63,7 +63,14 @@ const MARKETPLACE_TIPS = [
 function MarketplaceWizardInner() {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatParam =
+    searchParams.get("categoryId") ||
+    searchParams.get("id") ||
+    searchParams.get("category");
   const initialCatSlug = searchParams.get("category");
+  const initialSubParam =
+    searchParams.get("subCategoryId") || searchParams.get("subCategory");
+  const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
@@ -79,7 +86,13 @@ function MarketplaceWizardInner() {
 
   const availableCities = cities;
   const liveMarketplaceCategories = useMemo(
-    () => categories.filter((c) => String(c.type || "").toLowerCase() === "marketplace"),
+    () =>
+      categories.filter(
+        (c) =>
+          String(c.type || "").toLowerCase() === "marketplace" &&
+          (c as typeof c & { parentId?: number | string | null }).parentId == null &&
+          !/\btest\b/i.test(c.name || "")
+      ),
     [categories]
   );
 
@@ -97,6 +110,7 @@ function MarketplaceWizardInner() {
 
   // Step 1: Product Info (loaded from backend DB — no dummy categories)
   const [selectedCatId, setSelectedCatId] = useState("");
+  const [selectedSubCatId, setSelectedSubCatId] = useState("");
   const [subCategory, setSubCategory] = useState("");
   const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
   const [condition, setCondition] =
@@ -196,15 +210,36 @@ function MarketplaceWizardInner() {
   }, [activeLiveCategory?.id, activeLiveCategory?.slug]);
 
   useEffect(() => {
-    if (initialCatSlug && !editId && liveMarketplaceCategories.length > 0) {
-      const match = liveMarketplaceCategories.find(
-        (c) =>
-          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
-          String(c.id) === String(initialCatSlug)
-      );
-      if (match) setSelectedCatId(String(match.id));
+    if ((!initialCatParam && !initialCatSlug) || editId || liveMarketplaceCategories.length === 0) return;
+    const catTarget = initialCatParam || initialCatSlug || "";
+    const match = liveMarketplaceCategories.find(
+      (c) =>
+        String(c.id) === String(catTarget) ||
+        c.slug.toLowerCase() === catTarget.toLowerCase() ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    );
+    if (match) {
+      setSelectedCatId(String(match.id));
+      if (initialSubParam || initialSubNameParam) {
+        const subTarget = initialSubParam || initialSubNameParam || "";
+        const subMatch = match.subCategories?.find(
+          (s) =>
+            String(s.id) === String(subTarget) ||
+            s.slug.toLowerCase() === subTarget.toLowerCase() ||
+            s.name.toLowerCase() === subTarget.toLowerCase() ||
+            (initialSubNameParam &&
+              (s.slug.toLowerCase() === initialSubNameParam.toLowerCase() ||
+                s.name.toLowerCase() === initialSubNameParam.toLowerCase()))
+        );
+        if (subMatch) {
+          setSelectedSubCatId(String(subMatch.id));
+          setSubCategory(subMatch.name);
+        } else if (initialSubParam && /^\d+$/.test(initialSubParam)) {
+          setSelectedSubCatId(initialSubParam);
+        }
+      }
     }
-  }, [initialCatSlug, editId, liveMarketplaceCategories]);
+  }, [initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, editId, liveMarketplaceCategories]);
 
   useEffect(() => {
     const populateFromExisting = (existing: MarketplaceListing) => {
@@ -232,7 +267,20 @@ function MarketplaceWizardInner() {
         );
         if (catMatch) setSelectedCatId(String(catMatch.id));
       }
-      if (ext.subCategory) setSubCategory(String(ext.subCategory));
+      if (ext.subCategoryId) {
+        setSelectedSubCatId(String(ext.subCategoryId));
+      }
+      if (ext.subCategory) {
+        setSubCategory(String(ext.subCategory));
+      } else if (ext.subCategoryId) {
+        const matchedCat = liveMarketplaceCategories.find(
+          (c) => String(c.id) === String(ext.categoryId || selectedCatId)
+        );
+        const subMatch = matchedCat?.subCategories?.find(
+          (s) => String(s.id) === String(ext.subCategoryId)
+        );
+        if (subMatch) setSubCategory(subMatch.name);
+      }
       setTitle(existing.title || "");
       setDescription(existing.description || "");
       setCondition(existing.condition || "Like New");
@@ -298,8 +346,15 @@ function MarketplaceWizardInner() {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (d.selectedCatId) setSelectedCatId(d.selectedCatId);
-      if (d.subCategory) setSubCategory(d.subCategory);
+      if (!initialCatParam && !initialCatSlug && d.selectedCatId) {
+        setSelectedCatId(String(d.selectedCatId));
+      }
+      if (!initialSubParam && !initialSubNameParam && d.subCategory) {
+        setSubCategory(d.subCategory);
+      }
+      if (!initialSubParam && !initialSubNameParam && d.selectedSubCatId) {
+        setSelectedSubCatId(String(d.selectedSubCatId));
+      }
       if (d.condition) setCondition(d.condition);
       if (d.title) setTitle(d.title);
       if (d.description) setDescription(d.description);
@@ -436,9 +491,11 @@ function MarketplaceWizardInner() {
       );
       const numericCatId = Number(activeLiveCategory?.id);
       const matchedSub = activeLiveCategory?.subCategories?.find(
-        (s) => s.name.toLowerCase() === subCategory.toLowerCase()
+        (s) =>
+          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+          (subCategory && s.name.toLowerCase() === subCategory.toLowerCase())
       );
-      const numericSubCatId = Number(matchedSub?.id);
+      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
       const numericCityId = Number(matchedCity?.id);
       const numericPlanId = Number(selectedPlan?.id);
 
@@ -556,7 +613,14 @@ function MarketplaceWizardInner() {
                   </label>
                   <select
                     value={subCategory}
-                    onChange={(e) => setSubCategory(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSubCategory(val);
+                      const subMatch = activeLiveCategory?.subCategories?.find(
+                        (s) => s.name === val
+                      );
+                      setSelectedSubCatId(subMatch ? String(subMatch.id) : "");
+                    }}
                     className={inputBase}
                   >
                     <option value="">All / General</option>
@@ -755,8 +819,8 @@ function MarketplaceWizardInner() {
         }))}
         onSelectCategory={(cat) => {
           setSelectedCatId(cat.id);
-          const matched = liveMarketplaceCategories.find((x) => String(x.id) === String(cat.id));
-          setSubCategory(matched?.subCategories?.[0]?.name || "");
+          setSelectedSubCatId("");
+          setSubCategory("");
           setAdditionalValues({});
         }}
       />

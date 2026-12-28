@@ -156,7 +156,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             {isAuthenticated ? (
               <>
                 <Link
-                  href="/dashboard/listing-forms"
+                  href="/dashboard?postAd=true"
                   onClick={onClose}
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-[#EE7630] text-[#EE7630] font-semibold text-xs hover:bg-[#EE7630] hover:text-white transition"
                 >
@@ -179,7 +179,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 type="button"
                 onClick={() => {
                   onClose();
-                  openLoginModal("/dashboard/listing-forms");
+                  openLoginModal("/dashboard?postAd=true");
                 }}
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-[#EE7630] text-[#EE7630] font-semibold text-xs hover:bg-[#EE7630] hover:text-white transition cursor-pointer"
               >

@@ -22,10 +22,44 @@ import {
 } from "./marketplace.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
 import { requireAuth, optionalAuth } from "../../middleware/auth.js";
+import { sendSuccess } from "../../common/utils/response.js";
+import { prisma } from "../../lib/prisma.js";
+import { getCached, setCached } from "../../lib/memory-cache.js";
 
 export const marketplaceRouter = Router();
 
 // ─── Static / Dashboard / Public Routes ──────────────────────────────────────
+marketplaceRouter.get(
+  "/meta",
+  asyncHandler(async (_req, res) => {
+    const cacheKey = "marketplace:meta";
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      sendSuccess(res, cached, "Marketplace metadata fetched successfully");
+      return;
+    }
+    const [options, categories] = await Promise.all([
+      prisma.marketplaceDropdownOption.findMany({
+        where: { status: true, deletedAt: null },
+        orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.category.findMany({
+        where: { type: "MARKETPLACE", isActive: true, deletedAt: null },
+        select: { id: true, name: true, slug: true, parentId: true, icon: true, color: true, sortOrder: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+    ]);
+    const dropdowns: Record<string, string[]> = {};
+    for (const opt of options) {
+      const arr = dropdowns[opt.type] ?? [];
+      arr.push(opt.name);
+      dropdowns[opt.type] = arr;
+    }
+    const payload = { dropdowns, categories };
+    setCached(cacheKey, payload, 5 * 60 * 1000);
+    sendSuccess(res, payload, "Marketplace metadata fetched successfully");
+  })
+);
 marketplaceRouter.get("/", optionalAuth, asyncHandler(listMarketplace));
 marketplaceRouter.get("/public/approved", asyncHandler(getApprovedMarketplace));
 marketplaceRouter.get("/user/me", requireAuth, asyncHandler(getMyMarketplace));

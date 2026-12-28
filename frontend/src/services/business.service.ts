@@ -75,8 +75,10 @@ export function normalizeBusinessRow(item: any): BusinessListing {
   const courseIds = toIdArray(item.courseIds ?? item.courses);
   const paymentModeIds = toIdArray(item.paymentModeIds ?? item.paymentModes);
 
+      const bankDetail = item.bankDetail ?? null;
   return {
     ...item,
+    ...(bankDetail ? { bankDetail } : {}),
     id: String(item.id),
     city:
       typeof item.city === "object" && item.city !== null

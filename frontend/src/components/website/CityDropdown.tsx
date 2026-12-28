@@ -17,41 +17,81 @@ export function CityDropdown({ variant = "banner", onCitySelect }: CityDropdownP
   const pathname = usePathname();
   const router = useRouter();
   const { city, setCity } = useAuth();
-  const { cities: contextCities } = useClassifieds();
+  const { cities: contextCities, loading: catalogLoading } = useClassifieds();
   const [fallbackCities, setFallbackCities] = useState<LocationCity[]>([]);
+  const [loadingFallback, setLoadingFallback] = useState(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [remoteCities, setRemoteCities] = useState<LocationCity[] | null>(null);
+  const [searchingCities, setSearchingCities] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const cities = contextCities.length > 0 ? contextCities : fallbackCities;
+  const isLoadingCities = (cities.length === 0 && (catalogLoading || loadingFallback)) || searchingCities;
 
   useEffect(() => {
-    if (open && contextCities.length === 0 && fallbackCities.length === 0) {
+    if (open && contextCities.length === 0 && fallbackCities.length === 0 && !loadingFallback) {
+      setLoadingFallback(true);
       catalogService
-        .getCities()
+        .searchCities("", 60)
         .then((list) => {
           if (Array.isArray(list)) setFallbackCities(list);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setLoadingFallback(false));
     }
-  }, [open, contextCities.length, fallbackCities.length]);
+  }, [open, contextCities.length, fallbackCities.length, loadingFallback]);
+
+  // Query backend for full 11k-city search only when user types 2+ characters
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    if (q.length < 2) {
+      setRemoteCities(null);
+      setSearchingCities(false);
+      return;
+    }
+    let active = true;
+    const t = setTimeout(() => {
+      setSearchingCities(true);
+      catalogService
+        .searchCities(q, 80)
+        .then((list) => {
+          if (active) setRemoteCities(list);
+        })
+        .catch(() => {
+          if (active) setRemoteCities(null);
+        })
+        .finally(() => {
+          if (active) setSearchingCities(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [open, query]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
         setQuery("");
+        setRemoteCities(null);
       }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const filtered = cities.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      c.state.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered =
+    remoteCities !== null
+      ? remoteCities
+      : cities.filter(
+          (c) =>
+            c.name.toLowerCase().includes(query.toLowerCase()) ||
+            c.state.toLowerCase().includes(query.toLowerCase())
+        );
 
   const popularCities = cities.filter((c) => c.isPopular);
 
@@ -170,31 +210,45 @@ export function CityDropdown({ variant = "banner", onCitySelect }: CityDropdownP
             </div>
           )}
 
-          {/* Full List */}
+          {/* Full List (capped at 120 rendered rows for instant responsiveness) */}
           <div className="max-h-52 overflow-y-auto space-y-0.5 orange-scrollbar">
-            {filtered.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleSelect(c.name)}
-                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
-                  c.name === city
-                    ? "bg-orange-50 text-[#FF6E04] font-bold"
-                    : "text-gray-700 hover:bg-gray-50"
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <MapPin className="w-3 h-3 text-gray-400" />
-                  <span>{c.name}</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="text-[10px] text-gray-400">{c.state}</span>
-                  {c.name === city && <Check className="w-3.5 h-3.5 text-[#FF6E04]" />}
-                </span>
-              </button>
-            ))}
-            {filtered.length === 0 && (
-              <p className="text-center text-xs text-gray-400 py-4">No matching cities</p>
+            {isLoadingCities ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-xs text-gray-500">
+                <span className="w-4 h-4 rounded-full border-2 border-[#FF6E04] border-t-transparent animate-spin" />
+                <span>Loading cities...</span>
+              </div>
+            ) : (
+              <>
+                {filtered.slice(0, 120).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSelect(c.name)}
+                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
+                      c.name === city
+                        ? "bg-orange-50 text-[#FF6E04] font-bold"
+                        : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <MapPin className="w-3 h-3 text-gray-400" />
+                      <span>{c.name}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-gray-400">{c.state}</span>
+                      {c.name === city && <Check className="w-3.5 h-3.5 text-[#FF6E04]" />}
+                    </span>
+                  </button>
+                ))}
+                {filtered.length > 120 && (
+                  <p className="text-center text-[10px] text-gray-400 py-1.5">
+                    Showing top 120 of {filtered.length} cities — type to narrow down
+                  </p>
+                )}
+                {filtered.length === 0 && (
+                  <p className="text-center text-xs text-gray-400 py-4">No matching cities</p>
+                )}
+              </>
             )}
           </div>
         </div>

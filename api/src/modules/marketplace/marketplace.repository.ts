@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
 import type {
   CreateMarketplaceListingInput,
   UpdateMarketplaceListingInput,
@@ -7,8 +8,8 @@ import type {
 
 export class MarketplaceRepository {
   async findAll(query: MarketplaceListingFilterQuery) {
-    const page = Math.max(1, query.page || 1);
-    const limit = Math.min(50, Math.max(1, query.limit || 10));
+    const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
     const where: any = { isDeleted: false };
@@ -57,27 +58,55 @@ export class MarketplaceRepository {
       ];
     }
 
+    if ((query as any).requireMedia) {
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), HAS_IMAGES_WHERE];
+    }
+
+    const needCounts = Boolean((query as any).includeStatusCounts);
     const [listings, total, totalAll, totalPending, totalApproved, totalRejected] =
       await Promise.all([
         prisma.marketplaceListing.findMany({
           where,
-          include: {
-            category: { select: { id: true, name: true, slug: true, iconSvg: true } },
+          select: {
+            id: true,
+            categoryId: true,
+            subCategoryId: true,
+            title: true,
+            slug: true,
+            condition: true,
+            priceAmount: true,
+            priceCurrency: true,
+            isNegotiable: true,
+            isFixed: true,
+            isFree: true,
+            priceType: true,
+            images: true,
+            locality: true,
+            address: true,
+            contactPersonName: true,
+            mobileNumber: true,
+            countryCode: true,
+            status: true,
+            isVerified: true,
+            isPublished: true,
+            isSold: true,
+            paid: true,
+            isFeatured: true,
+            views: true,
+            createdAt: true,
+            category: { select: { id: true, name: true, slug: true } },
             city: { select: { id: true, name: true, slug: true } },
             plan: { select: { id: true, name: true, slug: true } },
-            createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
-            approvedBy: { select: { id: true, name: true, email: true } },
-            rejectedBy: { select: { id: true, name: true, email: true } },
           },
           orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
           skip,
           take: limit,
         }),
         prisma.marketplaceListing.count({ where }),
-        prisma.marketplaceListing.count({ where: { isDeleted: false } }),
-        prisma.marketplaceListing.count({ where: { isDeleted: false, status: "PENDING" } }),
-        prisma.marketplaceListing.count({ where: { isDeleted: false, status: "APPROVED" } }),
-        prisma.marketplaceListing.count({ where: { isDeleted: false, status: "REJECTED" } }),
+        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
+        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
+        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
       ]);
 
     return {
@@ -86,14 +115,18 @@ export class MarketplaceRepository {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.ceil(total / limit) || 1,
       },
-      totalAll,
-      statusCounts: {
-        pending: totalPending,
-        approved: totalApproved,
-        rejected: totalRejected,
-      },
+      ...(needCounts
+        ? {
+            totalAll,
+            statusCounts: {
+              pending: totalPending,
+              approved: totalApproved,
+              rejected: totalRejected,
+            },
+          }
+        : {}),
     };
   }
 
@@ -178,7 +211,11 @@ export class MarketplaceRepository {
 
   async findApproved(page = 1, limit = 10) {
     const skip = (page - 1) * limit;
-    const where = { isDeleted: false, status: "APPROVED" as const };
+    const where = {
+      isDeleted: false,
+      status: "APPROVED" as const,
+      ...HAS_IMAGES_WHERE,
+    };
 
     const [listings, total] = await Promise.all([
       prisma.marketplaceListing.findMany({

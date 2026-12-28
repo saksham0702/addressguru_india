@@ -23,27 +23,27 @@ const BUSINESS_COMPARISON_ROWS: {
   {
     key: "trusted",
     label: "Golden Trusted Partner Badge",
-    resolve: (p) => Boolean(p.flags.trustedBadge),
+    resolve: (p) => Boolean(p.flags?.trustedBadge),
   },
   {
     key: "highlight",
     label: "Priority Category Highlight",
-    resolve: (p) => Boolean(p.flags.highlightBadge),
+    resolve: (p) => Boolean(p.flags?.highlightBadge),
   },
   {
     key: "top_search",
     label: "Top 3 Search Placement",
-    resolve: (p) => Boolean(p.flags.topSearchPlacement),
+    resolve: (p) => Boolean(p.flags?.topSearchPlacement),
   },
   {
     key: "website",
     label: "Direct Website & Social Links",
-    resolve: (p) => Boolean(p.flags.websiteLinkAllowed),
+    resolve: (p) => Boolean(p.flags?.websiteLinkAllowed),
   },
   {
     key: "leads",
     label: "Direct Lead & WhatsApp Enquiries",
-    resolve: (p) => Boolean(p.flags.leadEnquiryForm),
+    resolve: (p) => Boolean(p.flags?.leadEnquiryForm),
   },
 ];
 

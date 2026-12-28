@@ -42,5 +42,6 @@ export const listCategoriesQuerySchema = z.object({
   popular: z.enum(["true", "false", "1", "0"]).optional(),
   tree: z.enum(["true", "false", "1", "0"]).optional(),
   includeSubcategories: z.enum(["true", "false", "1", "0"]).optional(),
+  includeSvg: z.enum(["true", "false", "1", "0"]).optional(),
   search: z.string().optional(),
 });

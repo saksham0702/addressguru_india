@@ -24,6 +24,7 @@ export default function JobsPage() {
   const [jobPeriodsMeta, setJobPeriodsMeta] = useState<JobMetaOption[]>([]);
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selected, setSelected] = useState<Record<string, string[]>>({
     jobType: [],
     workMode: [],
@@ -32,6 +33,11 @@ export default function JobsPage() {
   });
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
   // Load live job types & salary periods from DB (/api/v1/jobs/meta)
   useEffect(() => {
@@ -49,17 +55,18 @@ export default function JobsPage() {
     };
   }, []);
 
+  const activeJobType = selected.jobType[0];
+  const activeWorkMode = selected.workMode[0];
+  const activePeriod = selected.salaryPeriod[0];
+  const activeCity = selected.city[0];
+  const activeCitySlug = activeCity
+    ? cities.find((c) => c.name === activeCity || c.slug === activeCity)?.slug || activeCity
+    : undefined;
+
   // Load approved, published, paid-first jobs via server-side pagination
   useEffect(() => {
     let active = true;
     setLoading(true);
-    const activeJobType = selected.jobType[0];
-    const activeWorkMode = selected.workMode[0];
-    const activePeriod = selected.salaryPeriod[0];
-    const activeCity = selected.city[0];
-    const citySlug = activeCity
-      ? cities.find((c) => c.name === activeCity || c.slug === activeCity)?.slug || activeCity
-      : undefined;
 
     jobService
       .getJobs({
@@ -68,8 +75,8 @@ export default function JobsPage() {
         jobType: activeJobType,
         workMode: activeWorkMode,
         salaryPeriod: activePeriod,
-        city: citySlug,
-        search: search.trim() || undefined,
+        city: activeCitySlug,
+        search: debouncedSearch || undefined,
         page,
         limit: PER_PAGE,
       })
@@ -92,7 +99,7 @@ export default function JobsPage() {
     return () => {
       active = false;
     };
-  }, [selected, search, page, cities]);
+  }, [activeJobType, activeWorkMode, activePeriod, activeCitySlug, debouncedSearch, page]);
 
   const filterSections: JobFilterSection[] = useMemo(() => {
     const typeOptions =

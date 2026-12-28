@@ -4,12 +4,14 @@ import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Mic, X } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
+import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { searchController } from "@/controllers/search.controller";
 import { SearchSuggestion } from "@/types";
 
 export function MobileSearchBar() {
   const router = useRouter();
   const { city } = useAuth();
+  const { categories, cities } = useClassifieds();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -23,12 +25,12 @@ export function MobileSearchBar() {
       return;
     }
     const timer = setTimeout(async () => {
-      const res = await searchController.getSuggestions(q, city);
+      const res = await searchController.getSuggestions(q, city, categories);
       setSuggestions(res);
       setShowDropdown(res.length > 0);
-    }, 180);
+    }, 250);
     return () => clearTimeout(timer);
-  }, [query, city]);
+  }, [query, city, categories]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -48,7 +50,7 @@ export function MobileSearchBar() {
       router.push(`/digital-marketing-agency/${city.toLowerCase().replace(/\s+/g, "-")}`);
       return;
     }
-    const res = await searchController.resolveQuery(q, city);
+    const res = await searchController.resolveQuery(q, city, categories, cities);
     if (res.redirectUrl) {
       router.push(res.redirectUrl);
     } else {

@@ -142,7 +142,10 @@ export async function listMarketplace(req: Request, res: Response): Promise<void
     isVerified: req.query["is_verified"] !== undefined ? req.query["is_verified"] === "true" : undefined,
     status: requestedStatus || (isAdminOrMod ? undefined : "APPROVED"),
     search: req.query["search"] as string | undefined,
-  };
+    includeStatusCounts:
+      String(req.query["includeStatusCounts"] ?? "") === "true" || isAdminOrMod,
+    requireMedia: !isAdminOrMod,
+  } as any;
 
   const data = await marketplaceService.listMarketplace(query);
   sendSuccess(res, data, "Marketplace listings fetched successfully");
@@ -167,7 +170,9 @@ export async function getMyMarketplace(req: Request, res: Response): Promise<voi
 export async function getMarketplaceBySlug(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
   const data = await marketplaceService.getMarketplaceItem(slug);
-  assertPublicOrAuthorizedListing(data, req, `Marketplace listing '${slug}' not found`);
+  assertPublicOrAuthorizedListing(data, req, `Marketplace listing '${slug}' not found`, {
+    requireMedia: true,
+  });
   sendSuccess(res, data, "Marketplace item fetched successfully");
 }
 

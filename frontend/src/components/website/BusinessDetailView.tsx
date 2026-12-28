@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Check, CircleCheck, Eye, Globe, ShieldCheck, Star, X } from "lucide-react";
+import { Check, CircleCheck, Eye, Globe, Share2, ShieldCheck, Star, X } from "lucide-react";
 import { BusinessListing, Review } from "@/types";
 import { ClaimModal, ReportModal, ShareModal } from "@/components/common/Modals";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
@@ -176,6 +176,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [ratePopOpen, setRatePopOpen] = useState(false);
   const [thanksType, setThanksType] = useState<"claim" | "report" | "rate" | "enquiry" | null>(null);
+  const [showStickyBar, setShowStickyBar] = useState(false);
+  const desktopTitleRef = useRef<HTMLDivElement>(null);
+  const mobileTitleRef = useRef<HTMLDivElement>(null);
+  const viewTrackedRef = useRef<string | null>(null);
 
   const [reviews, setReviews] = useState<Review[]>(() => {
     const initial = (listing as BusinessListing & { reviews?: Review[] }).reviews;
@@ -205,14 +209,36 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   );
 
   useEffect(() => {
+    const initial = (listing as BusinessListing & { reviews?: Review[] }).reviews;
+    if (Array.isArray(initial) && initial.length > 0) return;
     catalogService.getReviews(listing.id, listing.slug).then(setReviews).catch(() => {});
   }, [listing.id, listing.slug]);
 
   useEffect(() => {
-    if (listing.slug) {
+    if (listing.slug && viewTrackedRef.current !== listing.slug) {
+      viewTrackedRef.current = listing.slug;
       statService.trackEvent("business", listing.slug, "view");
     }
   }, [listing.slug]);
+
+  useEffect(() => {
+    const checkScroll = () => {
+      const isDesktop = window.innerWidth >= 768;
+      const target = isDesktop ? desktopTitleRef.current : mobileTitleRef.current;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      const threshold = isDesktop ? 76 : 64;
+      setShowStickyBar(rect.bottom < threshold);
+    };
+
+    checkScroll();
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    window.addEventListener("resize", checkScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", checkScroll);
+      window.removeEventListener("resize", checkScroll);
+    };
+  }, []);
 
   const catObj = typeof listing.category === "object" ? listing.category : null;
   const catName = catObj ? catObj.name : String(listing.category);
@@ -421,7 +447,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
           </div>
 
           {/* ─── DESKTOP TitleAndLogo (exact AE TitleAndLogo.js) ─── */}
-          <div className="max-md:hidden w-full mb-1">
+          <div ref={desktopTitleRef} className="max-md:hidden w-full mb-1">
             <div className="flex gap-4 md:gap-5 items-start">
               {/* LOGO */}
               <div className="w-[110px] h-[110px] md:w-[132px] md:h-[132px] border border-gray-200 flex-shrink-0 rounded-lg overflow-hidden bg-white p-1.5 shadow-2xs">
@@ -608,8 +634,80 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
           {/* ─── TWO-COLUMN BODY (AE flex w-full justify-between max-md:flex-col md:mt-1) ─── */}
           <div className="flex w-full justify-between max-md:flex-col md:mt-1">
-            {/* ── LEFT COLUMN (64.5%) ── */}
+          {/* ── LEFT COLUMN (64.5%) ── */}
             <div className="w-full md:w-[64.5%] min-w-0">
+              {/* Desktop Bank Branch & IFSC Details Card */}
+              {(listing as any).bankDetail && (
+                <div className="hidden md:block bg-gradient-to-br from-blue-50/80 via-white to-orange-50/40 border border-blue-200/80 rounded-xl p-5 mb-4 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Bank Branch &amp; IFSC Details
+                      </h2>
+                      {(listing as any).bankDetail.bankName && (
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          {(listing as any).bankDetail.bankName}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {(listing as any).bankDetail.bankCategory?.name && (
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
+                          {(listing as any).bankDetail.bankCategory.name}
+                        </span>
+                      )}
+                      {(listing as any).bankDetail.bankType?.name && (
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-orange-100 text-[#FF6E04]">
+                          {(listing as any).bankDetail.bankType.name}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    {(listing as any).bankDetail.ifsc && (
+                      <div className="bg-white rounded-lg p-3 border border-blue-100">
+                        <p className="text-[10px] uppercase font-bold text-slate-400">IFSC Code</p>
+                        <p className="text-sm font-bold text-slate-900 tracking-wide mt-0.5">
+                          {(listing as any).bankDetail.ifsc}
+                        </p>
+                      </div>
+                    )}
+                    {(listing as any).bankDetail.branchCode && (
+                      <div className="bg-white rounded-lg p-3 border border-blue-100">
+                        <p className="text-[10px] uppercase font-bold text-slate-400">Branch Code</p>
+                        <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                          {(listing as any).bankDetail.branchCode}
+                        </p>
+                      </div>
+                    )}
+                    {(listing as any).bankDetail.branchName && (
+                      <div className="bg-white rounded-lg p-3 border border-blue-100">
+                        <p className="text-[10px] uppercase font-bold text-slate-400">Branch Name</p>
+                        <p className="text-sm font-semibold text-slate-900 mt-0.5 truncate" title={(listing as any).bankDetail.branchName}>
+                          {(listing as any).bankDetail.branchName}
+                        </p>
+                      </div>
+                    )}
+                    {(listing as any).bankDetail.micr && (
+                      <div className="bg-white rounded-lg p-3 border border-blue-100">
+                        <p className="text-[10px] uppercase font-bold text-slate-400">MICR Code</p>
+                        <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                          {(listing as any).bankDetail.micr}
+                        </p>
+                      </div>
+                    )}
+                    {(listing as any).bankDetail.pincode && (
+                      <div className="bg-white rounded-lg p-3 border border-blue-100">
+                        <p className="text-[10px] uppercase font-bold text-slate-400">Pincode</p>
+                        <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                          {(listing as any).bankDetail.pincode}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Mobile SliderCard OR desktop SliderCard if < 3 images */}
               <div className={hasDesktopFullGrid ? "md:hidden w-full mb-4" : "w-full mb-4"}>
                 <ListingImageGallery
@@ -620,11 +718,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
               </div>
 
               {/* ─── MOBILE TitleAndLogoMobile (exact AE TitleAndLogoMobile.js) ─── */}
-              <div className="md:hidden mx-auto w-full">
+              <div ref={mobileTitleRef} className="md:hidden mx-auto w-full">
                 <section className="mt-2 h-full space-y-1.5">
-                  <h1 className="font-semibold text-lg md:text-xl text-black leading-snug capitalize">
+                  <h2 className="font-semibold text-lg md:text-xl text-black leading-snug capitalize">
                     {listing.businessName}
-                  </h1>
+                  </h2>
 
                   <div
                     title={listing.businessAddress}
@@ -725,6 +823,71 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                   </div>
 
                   <div className="pt-1" />
+
+                  {/* Bank Branch Details (shown when listing is a Bank with bankDetail metadata) */}
+                  {(listing as any).bankDetail && (
+                    <div className="bg-blue-50/60 border border-blue-200/80 rounded-xl p-4 my-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Bank Branch &amp; IFSC Details
+                        </h3>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {(listing as any).bankDetail.bankCategory?.name && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                              {(listing as any).bankDetail.bankCategory.name}
+                            </span>
+                          )}
+                          {(listing as any).bankDetail.bankType?.name && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-[#FF6E04]">
+                              {(listing as any).bankDetail.bankType.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                        {(listing as any).bankDetail.ifsc && (
+                          <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                            <p className="text-[10px] uppercase font-bold text-slate-400">IFSC Code</p>
+                            <p className="font-bold text-slate-900 tracking-wide mt-0.5">
+                              {(listing as any).bankDetail.ifsc}
+                            </p>
+                          </div>
+                        )}
+                        {(listing as any).bankDetail.branchCode && (
+                          <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Branch Code</p>
+                            <p className="font-semibold text-slate-900 mt-0.5">
+                              {(listing as any).bankDetail.branchCode}
+                            </p>
+                          </div>
+                        )}
+                        {(listing as any).bankDetail.branchName && (
+                          <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Branch</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 truncate">
+                              {(listing as any).bankDetail.branchName}
+                            </p>
+                          </div>
+                        )}
+                        {(listing as any).bankDetail.micr && (
+                          <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                            <p className="text-[10px] uppercase font-bold text-slate-400">MICR Code</p>
+                            <p className="font-semibold text-slate-900 mt-0.5">
+                              {(listing as any).bankDetail.micr}
+                            </p>
+                          </div>
+                        )}
+                        {(listing as any).bankDetail.pincode && (
+                          <div className="bg-white rounded-lg p-2.5 border border-blue-100">
+                            <p className="text-[10px] uppercase font-bold text-slate-400">Pincode</p>
+                            <p className="font-semibold text-slate-900 mt-0.5">
+                              {(listing as any).bankDetail.pincode}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Mobile CTA buttons */}
                   <div className="flex justify-between gap-1.5 sm:gap-2 items-center w-full md:hidden">
@@ -1285,6 +1448,203 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
         onClose={() => setShareOpen(false)}
         title={listing.businessName}
       />
+
+      {/* ─── CENTERED 80%-WIDTH STICKY ACTION BAR (attached to bottom, appears after Title & Logo scrolls out) ─── */}
+      <div
+        aria-hidden={!showStickyBar}
+        className={`fixed left-1/2 -translate-x-1/2 bottom-16 md:bottom-0 z-40 w-[92%] md:w-[80%] max-w-[1152px] transition-all duration-300 ease-out ${
+          showStickyBar
+            ? "translate-y-0 opacity-100 pointer-events-auto"
+            : "translate-y-full opacity-0 pointer-events-none"
+        }`}
+      >
+        <div className="w-full bg-white/75 backdrop-blur-lg border border-b-0 border-gray-200/80 rounded-t-2xl rounded-b-none shadow-[0_-8px_32px_-6px_rgba(15,23,42,0.18)]">
+          <div className="px-4 py-3.5 md:px-6 md:py-4">
+            {/* Desktop Layout */}
+            <div className="hidden md:flex items-center justify-between gap-6">
+              {/* Left: Logo + Title + Trust/Rating Badges */}
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-14 h-14 rounded-xl border border-gray-200/90 bg-white/90 p-1 shrink-0 overflow-hidden shadow-2xs">
+                  <img
+                    src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
+                    alt={listing.businessName}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-[20px] font-bold text-gray-900 truncate capitalize leading-tight">
+                    {listing.businessName}
+                  </h2>
+                  <div className="flex items-center gap-2.5 mt-1.5 flex-wrap">
+                    {(avgRatingNum > 0 || totalReviews > 0) && (
+                      <div className="flex items-center gap-1.5">
+                        {avgRatingNum > 0 && (
+                          <span className="inline-flex items-center gap-0.5 bg-[#3D8727] text-white px-2 py-0.5 rounded text-xs font-semibold leading-none">
+                            <span>{avgRating}</span>
+                            <Star size={11} className="fill-[#FFD700] text-[#FFD700]" />
+                          </span>
+                        )}
+                        {totalReviews > 0 && (
+                          <span className="text-[13px] text-gray-600 font-medium">
+                            {totalReviews} {totalReviews === 1 ? "Rating" : "Ratings"}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {listing.isVerified && (
+                      <span className="inline-flex items-center bg-[#EEF7FF] text-[#FF6E04] gap-1 py-0.5 px-2.5 rounded-full text-xs font-bold">
+                        <AgVerifiedSvg size={13} />
+                        <span>AG</span>
+                        <span className="text-black">Verified</span>
+                      </span>
+                    )}
+                    {isTrusted && (
+                      <span className="inline-flex items-center bg-gradient-to-r from-[#FFF6DE] via-[#FCEAB0] to-[#F9DB7D] text-[#8A6A00] gap-1 py-0.5 px-2.5 rounded-full text-xs font-bold border border-[#E5C158]">
+                        <ShieldCheck size={13} className="text-[#B8860B]" strokeWidth={2.5} />
+                        <span>Trusted</span>
+                      </span>
+                    )}
+                    {listing.isClaimed && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                        <CircleCheck className="w-3.5 h-3.5 text-emerald-600" />
+                        Claimed
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: AddressGuru Action Buttons */}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleRevealPhone}
+                  className={`inline-flex items-center justify-center gap-1.5 h-[36px] px-3.5 rounded-md border border-[#FF6E04] text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    showNumber
+                      ? "bg-[#FF6E04] text-white"
+                      : "bg-white/90 text-[#FF6E04] hover:bg-orange-50"
+                  }`}
+                >
+                  <PhoneSvg
+                    fill={showNumber ? "white" : "none"}
+                    stroke={showNumber ? "white" : "#FF6E04"}
+                  />
+                  <span>{showNumber ? phoneFull : "Show Number"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEnquirePopOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 h-[36px] px-4 rounded-md bg-[#0876FE] hover:bg-blue-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors shadow-xs"
+                >
+                  <ChatSvg stroke="white" />
+                  <span>{ctaLabel}</span>
+                </button>
+
+                <a
+                  href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
+                  className="inline-flex items-center justify-center gap-1.5 h-[36px] px-3.5 rounded-md bg-[#00a884] hover:bg-[#009272] text-white text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors shadow-xs"
+                >
+                  <WhatsAppFaIcon className="w-4 h-4 text-white shrink-0" />
+                  <span>WhatsApp</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  title="Share"
+                  aria-label="Share listing"
+                  className="inline-flex items-center justify-center w-[36px] h-[36px] rounded-md border border-gray-300 bg-white/90 hover:bg-gray-50 text-gray-700 cursor-pointer transition-colors"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRatePopOpen(true)}
+                  title="Rate Us"
+                  aria-label="Rate this business"
+                  className="inline-flex items-center justify-center w-[36px] h-[36px] rounded-md border border-gray-300 bg-white/90 hover:bg-orange-50 cursor-pointer transition-colors"
+                >
+                  <GoldenStar size={16} filled />
+                </button>
+              </div>
+            </div>
+
+            {/* Mobile Layout */}
+            <div className="flex md:hidden flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg border border-gray-200 bg-white/90 p-0.5 shrink-0 overflow-hidden">
+                    <img
+                      src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
+                      alt={listing.businessName}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <span className="text-sm font-bold text-gray-900 truncate capitalize">
+                    {listing.businessName}
+                  </span>
+                </div>
+                {avgRatingNum > 0 && (
+                  <span className="inline-flex items-center gap-0.5 bg-[#3D8727] text-white px-2 py-0.5 rounded text-xs font-semibold shrink-0">
+                    <span>{avgRating}</span>
+                    <Star size={10} className="fill-[#FFD700] text-[#FFD700]" />
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCallMobile}
+                  className={`flex-1 min-w-0 h-9 px-3 rounded-md border border-[#FF6E04] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    showNumber ? "bg-[#FF6E04] text-white" : "bg-white/90 text-[#FF6E04]"
+                  }`}
+                >
+                  <PhoneSvg
+                    fill={showNumber ? "white" : "#FF6E04"}
+                    stroke={showNumber ? "white" : "#FF6E04"}
+                  />
+                  <span className="truncate">{showNumber ? phoneFull : "Call Now"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEnquirePopOpen(true)}
+                  className="flex-1 min-w-0 h-9 px-3 rounded-md bg-[#0876FE] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ChatSvg stroke="white" />
+                  <span className="truncate">Enquire</span>
+                </button>
+
+                <a
+                  href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
+                  aria-label="WhatsApp"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-[#00a884] text-white shrink-0"
+                >
+                  <WhatsAppFaIcon className="w-4 h-4 text-white" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  aria-label="Share"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-md border border-gray-300 bg-white/90 text-gray-700 shrink-0"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

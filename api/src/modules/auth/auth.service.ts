@@ -12,17 +12,21 @@ import {
 } from "../../common/utils/token.js";
 import { env } from "../../config/env.js";
 import { Role as PrismaRoleEnum } from "../../generated/prisma/enums.js";
-import { sendEmailOtp } from "../../lib/mailer.js";
+import { sendEmailOtp, sendPasswordResetOtp } from "../../lib/mailer.js";
 
-function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+/**
+ * Standard password hasher for all new/reset passwords: bcrypt ($2b$, cost 10).
+ */
+export function hashPassword(password: string): string {
+  return bcrypt.hashSync(password, 10);
 }
 
+/**
+ * Verifies legacy Laravel bcrypt ($2y$), standard bcrypt ($2a$/$2b$),
+ * and legacy Node scrypt (salt:hex) hashes.
+ */
 function verifyPassword(password: string, storedHash: string): boolean {
-  if (!storedHash) return false;
-  // Support legacy Laravel/PHP bcrypt hashes ($2y$, $2a$, $2b$)
+  if (!storedHash || !password) return false;
   if (storedHash.startsWith("$2")) {
     const normalizedHash = storedHash.startsWith("$2y$")
       ? `$2b$${storedHash.slice(4)}`
@@ -37,6 +41,10 @@ function verifyPassword(password: string, storedHash: string): boolean {
   const keyBuf = Buffer.from(keyHex, "hex");
   if (derived.length !== keyBuf.length) return false;
   return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function needsPasswordUpgrade(storedHash: string): boolean {
+  return !storedHash.startsWith("$2b$10$");
 }
 
 function generateNumericOtp(): string {
@@ -61,29 +69,40 @@ export class AuthService {
   async login(email: string, passwordPlain: string): Promise<AuthResponse> {
     const cleanEmail = email.toLowerCase().trim();
 
-    // 1. Fetch user or initialize fallback demo record
-    let user = await prisma.user.findFirst({
-      where: { email: cleanEmail, deletedAt: null },
+    // 1. Strict case-insensitive lookup — NEVER auto-create accounts on login
+    const user = await prisma.user.findFirst({
+      where: {
+        email: { equals: cleanEmail, mode: "insensitive" },
+        deletedAt: null,
+      },
     });
 
     if (!user) {
-      user = await prisma.user.create({
-        data: {
-          email: cleanEmail,
-          name: cleanEmail.split("@")[0] || "User",
-          passwordHash: passwordPlain ? hashPassword(passwordPlain) : null,
-          roles: [PrismaRoleEnum.USER],
-          verifiedEmail: true,
-        },
-      });
-    } else if (user.passwordHash) {
-      if (!passwordPlain || !verifyPassword(passwordPlain, user.passwordHash)) {
-        throw new UnauthorizedError("Invalid email or password");
-      }
+      throw new UnauthorizedError("Invalid email or password");
     }
 
-    // 2. Fetch roles and effective permissions
-    let roleData = { directPermissions: [] as string[], effectivePermissions: ["*"] };
+    if (user.status === "SUSPENDED" || user.status === "DEACTIVATED" || !user.isActive) {
+      throw new ForbiddenError("Your account is inactive or suspended. Please contact support.");
+    }
+
+    // 2. Reject passwordless / Google-only accounts clearly instead of bypassing auth
+    if (!user.passwordHash) {
+      throw new UnauthorizedError(
+        "No password is set for this account (it may have been created with Google). Please use Forgot Password to set a password."
+      );
+    }
+
+    if (!passwordPlain || !verifyPassword(passwordPlain, user.passwordHash)) {
+      throw new UnauthorizedError("Invalid email or password");
+    }
+
+    // 3. Auto-upgrade legacy $2y$ / scrypt hash to standard bcrypt $2b$10$ on successful login
+    const upgradedHash = needsPasswordUpgrade(user.passwordHash)
+      ? hashPassword(passwordPlain)
+      : undefined;
+
+    // 4. Fetch roles and effective permissions
+    let roleData = { directPermissions: [] as string[], effectivePermissions: [] as string[] };
     try {
       roleData = await rolesRepository.getUserRolesAndPermissions(user.id);
     } catch {
@@ -103,7 +122,212 @@ export class AuthService {
 
     await prisma.user.update({
       where: { id: user.id },
-      data: { refreshTokenEncrypted: refreshToken, lastSeenAt: new Date(), isOnline: true },
+      data: {
+        refreshTokenEncrypted: refreshToken,
+        lastSeenAt: new Date(),
+        lastLoginAt: new Date(),
+        isOnline: true,
+        ...(upgradedHash ? { passwordHash: upgradedHash } : {}),
+        ...(user.email !== cleanEmail ? { email: cleanEmail } : {}),
+      },
+    });
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        mobileNumber: user.phone,
+        name: user.name,
+        roles: user.roles,
+        permissions: roleData.effectivePermissions,
+      },
+      tokens: {
+        accessToken,
+        refreshToken,
+        expiresInSeconds: env.JWT_ACCESS_EXPIRES_IN,
+      },
+    };
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string; sent: boolean; devOtp?: string }> {
+    const cleanEmail = email.toLowerCase().trim();
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: cleanEmail, mode: "insensitive" }, deletedAt: null },
+    });
+
+    // Always return non-enumerating success message
+    if (!user) {
+      return {
+        message: "If an account exists for this email, a 6-digit reset OTP has been sent.",
+        sent: true,
+      };
+    }
+
+    const otp = generateNumericOtp();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { otp, otpCreatedAt: new Date() },
+    });
+
+    const mailSent = await sendPasswordResetOtp(cleanEmail, user.name, otp).catch(() => false);
+    return {
+      message: "If an account exists for this email, a 6-digit reset OTP has been sent.",
+      sent: true,
+      ...(!mailSent && env.NODE_ENV !== "production" ? { devOtp: otp } : {}),
+    };
+  }
+
+  async resetPassword(email: string, otp: string, newPassword: string): Promise<{ reset: boolean }> {
+    const cleanEmail = email.toLowerCase().trim();
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: cleanEmail, mode: "insensitive" }, deletedAt: null },
+    });
+    if (!user || !user.otp || user.otp !== otp.trim()) {
+      throw new BadRequestError("Invalid or expired password reset OTP.");
+    }
+    if (
+      user.otpCreatedAt &&
+      Date.now() - new Date(user.otpCreatedAt).getTime() > 10 * 60 * 1000
+    ) {
+      throw new BadRequestError("OTP has expired. Please request a new reset code.");
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: hashPassword(newPassword),
+        otp: null,
+        otpCreatedAt: null,
+        verifiedEmail: true,
+        refreshTokenEncrypted: null, // Invalidate old sessions
+        isActive: user.status === "SUSPENDED" ? false : true,
+      },
+    });
+    return { reset: true };
+  }
+
+  async changePassword(
+    userId: number,
+    currentPassword: string | undefined,
+    newPassword: string
+  ): Promise<{ changed: boolean }> {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+    });
+    if (!user) throw new NotFoundError("Account not found.");
+
+    // Users with an existing password must verify it; Google-only (null passwordHash) users can set their first password
+    if (user.passwordHash) {
+      if (!currentPassword || !verifyPassword(currentPassword, user.passwordHash)) {
+        throw new UnauthorizedError("Current password is incorrect.");
+      }
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: hashPassword(newPassword),
+        refreshTokenEncrypted: null,
+      },
+    });
+    return { changed: true };
+  }
+
+  async loginWithGoogle(credential: string): Promise<AuthResponse> {
+    if (!env.GOOGLE_CLIENT_ID) {
+      throw new BadRequestError(
+        "Google Sign-In is not configured yet. Please sign in with email & password, or use Forgot Password to set a password."
+      );
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+      { signal: AbortSignal.timeout(10000) }
+    );
+    if (!verifyRes.ok) {
+      throw new UnauthorizedError("Invalid Google sign-in token.");
+    }
+    const tokenInfo = (await verifyRes.json()) as Record<string, string>;
+    if (
+      tokenInfo.aud !== env.GOOGLE_CLIENT_ID ||
+      tokenInfo.email_verified !== "true" ||
+      !tokenInfo.email ||
+      !tokenInfo.sub
+    ) {
+      throw new UnauthorizedError("Google account verification failed.");
+    }
+
+    const cleanEmail = tokenInfo.email.toLowerCase().trim();
+    const googleId = String(tokenInfo.sub);
+    const displayName = tokenInfo.name || cleanEmail.split("@")[0] || "User";
+    const picture = tokenInfo.picture || null;
+
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: { equals: cleanEmail, mode: "insensitive" } },
+          { provider: { equals: "google", mode: "insensitive" }, providerId: googleId },
+        ],
+        deletedAt: null,
+      },
+    });
+
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          email: cleanEmail,
+          name: displayName,
+          avatar: picture,
+          provider: "google",
+          providerId: googleId,
+          verifiedEmail: true,
+          roles: [PrismaRoleEnum.USER],
+          isActive: true,
+          status: "ACTIVE",
+        },
+      });
+    } else {
+      if (user.status === "SUSPENDED" || user.status === "DEACTIVATED" || !user.isActive) {
+        throw new ForbiddenError("Your account is inactive or suspended. Please contact support.");
+      }
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          verifiedEmail: true,
+          ...(user.providerId ? {} : { provider: user.provider || "google", providerId: googleId }),
+          ...(!user.avatar && picture ? { avatar: picture } : {}),
+        },
+      });
+    }
+
+    await prisma.userSocialLogin
+      .upsert({
+        where: { provider_providerId: { provider: "google", providerId: googleId } },
+        update: { email: cleanEmail },
+        create: { userId: user.id, provider: "google", providerId: googleId, email: cleanEmail },
+      })
+      .catch(() => {});
+
+    let roleData = { directPermissions: [] as string[], effectivePermissions: [] as string[] };
+    try {
+      roleData = await rolesRepository.getUserRolesAndPermissions(user.id);
+    } catch {
+      // fallback
+    }
+
+    const payload = {
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      roles: user.roles,
+      permissions: roleData.effectivePermissions,
+    };
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = generateRefreshToken(payload);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { refreshTokenEncrypted: refreshToken, lastSeenAt: new Date(), lastLoginAt: new Date(), isOnline: true },
     });
 
     return {

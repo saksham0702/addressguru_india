@@ -188,7 +188,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(mapped);
       setRevealCount(0);
-      setLoginModalOpen(false);
       return mapped;
     }
 
@@ -254,7 +253,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(mapped);
       setRevealCount(0);
-      setLoginModalOpen(false);
       return;
     }
     await login(email, "user");
@@ -286,9 +284,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!ENV.USE_MOCK_DATA) {
       apiClient
         .put("/users/me", {
-          name: updates.name,
-          mobileNumber: updates.phone,
-          photoUrl: updates.avatar,
+          ...(updates.name !== undefined ? { name: updates.name } : {}),
+          ...(updates.email !== undefined ? { email: updates.email } : {}),
+          ...(updates.phone !== undefined ? { mobileNumber: updates.phone } : {}),
+          ...((updates as any).countryCode !== undefined ? { countryCode: (updates as any).countryCode } : {}),
+          ...(updates.bio !== undefined ? { bio: updates.bio } : {}),
+          ...(updates.avatar !== undefined ? { photoUrl: updates.avatar } : {}),
         })
         .catch(() => {});
     }

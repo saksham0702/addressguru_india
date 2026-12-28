@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
-import { PostAdsModal } from "./PostAdsModal";
+import { PostAdsModal, PostAdModuleType } from "./PostAdsModal";
 import {
   LayoutDashboard,
   Building2,
@@ -20,6 +20,7 @@ import {
   Globe,
   LogOut,
   ShieldCheck,
+  ShieldAlert,
   Menu,
   X,
   FileText,
@@ -48,6 +49,7 @@ const DASHBOARD_NAV = [
   { label: "My leads", href: "/dashboard/my-leads", icon: Users },
   { label: "My Engagements", href: "/dashboard/my-engagements", icon: MessageSquare },
   { label: "My Reviews", href: "/dashboard/my-reviews", icon: Star },
+  { label: "My Reports", href: "/dashboard/my-reports", icon: ShieldAlert },
   { label: "Payment History", href: "/dashboard/payment-history", icon: CreditCard },
   { label: "My Profile", href: "/dashboard/my-profile", icon: UserCheck },
 ];
@@ -60,13 +62,47 @@ const MOBILE_BOTTOM_NAV = [
   { label: "Properties", href: "/dashboard/properties", icon: Building2 },
 ];
 
+const VALID_MODULES: PostAdModuleType[] = ["business", "property", "marketplace", "job"];
+
+function PostAdQueryListener({
+  onTrigger,
+}: {
+  onTrigger: (mod?: PostAdModuleType) => void;
+}) {
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    const shouldOpen = searchParams.get("postAd") === "true";
+    if (!shouldOpen) return;
+    const rawMod = searchParams.get("postModule")?.toLowerCase() as PostAdModuleType | undefined;
+    const mod = rawMod && VALID_MODULES.includes(rawMod) ? rawMod : undefined;
+    onTrigger(mod);
+
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("postAd");
+    next.delete("postModule");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [searchParams, pathname, router, onTrigger]);
+
+  return null;
+}
+
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, authReady, isAuthenticated, isAdmin, logout, openLoginModal } = useAuth();
   const [postModalOpen, setPostModalOpen] = useState(false);
+  const [postModalModule, setPostModalModule] = useState<PostAdModuleType | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [avatarPopOpen, setAvatarPopOpen] = useState(false);
+
+  const openPostAds = useCallback((mod?: PostAdModuleType) => {
+    setPostModalModule(mod);
+    setPostModalOpen(true);
+  }, []);
 
   if (!authReady) {
     return (
@@ -270,7 +306,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               {/* Post Ads — Desktop */}
               <button
                 type="button"
-                onClick={() => setPostModalOpen(true)}
+                onClick={() => openPostAds()}
                 className="hidden lg:block px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-semibold rounded-md shadow-sm hover:shadow-md hover:scale-105 transition duration-300 cursor-pointer"
               >
                 Post Your Ads +
@@ -381,14 +417,25 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Floating Post-Ad button on mobile/tablet */}
       <button
         type="button"
-        onClick={() => setPostModalOpen(true)}
+        onClick={() => openPostAds()}
         className="lg:hidden fixed bottom-20 right-5 z-40 w-14 h-14 rounded-full bg-orange-500 text-white shadow-lg flex items-center justify-center active:scale-95 transition"
         aria-label="Post your ad"
       >
         <Plus size={26} />
       </button>
 
-      <PostAdsModal isOpen={postModalOpen} onClose={() => setPostModalOpen(false)} />
+      <Suspense fallback={null}>
+        <PostAdQueryListener onTrigger={openPostAds} />
+      </Suspense>
+
+      <PostAdsModal
+        isOpen={postModalOpen}
+        onClose={() => {
+          setPostModalOpen(false);
+          setPostModalModule(undefined);
+        }}
+        initialModule={postModalModule}
+      />
     </div>
   );
 }

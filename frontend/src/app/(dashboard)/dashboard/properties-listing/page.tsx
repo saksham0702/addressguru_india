@@ -64,7 +64,15 @@ const PROPERTY_TIPS = [
 function PropertiesWizardInner() {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit") || searchParams.get("slug");
+  const initialCatParam =
+    searchParams.get("categoryId") ||
+    searchParams.get("id") ||
+    searchParams.get("category");
   const initialCatSlug = searchParams.get("category");
+  const initialSubParam =
+    searchParams.get("subCategoryId") || searchParams.get("subCategory");
+  const initialSubNameParam = searchParams.get("subCategoryName");
+  const initialTypeParam = searchParams.get("type")?.toLowerCase();
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
@@ -73,7 +81,13 @@ function PropertiesWizardInner() {
 
   const availableCities = cities;
   const livePropertyCategories = useMemo(
-    () => categories.filter((c) => String(c.type || "").toLowerCase() === "property" && !(c as any).parentId),
+    () =>
+      categories.filter(
+        (c) =>
+          String(c.type || "").toLowerCase() === "property" &&
+          (c as typeof c & { parentId?: number | string | null }).parentId == null &&
+          !/\btest\b/i.test(c.name || "")
+      ),
     [categories]
   );
 
@@ -91,7 +105,12 @@ function PropertiesWizardInner() {
 
   // Step 1: Property Details (loaded from backend DB — no dummy defaults)
   const [selectedCatId, setSelectedCatId] = useState("");
-  const [purpose, setPurpose] = useState<PropertyListing["listingType"]>("For Rent");
+  const [selectedSubCatId, setSelectedSubCatId] = useState("");
+  const [purpose, setPurpose] = useState<PropertyListing["listingType"]>(() => {
+    if (initialTypeParam === "sale") return "For Sale";
+    if (initialTypeParam === "lease") return "For Lease";
+    return "For Rent";
+  });
   const [propertySubType, setPropertySubType] = useState("");
   const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
   const [soldBy, setSoldBy] = useState(PROPERTY_SOLDBY_OPTIONS[0].value);
@@ -201,15 +220,43 @@ function PropertiesWizardInner() {
   }, [activeLiveCategory?.id, activeLiveCategory?.slug]);
 
   useEffect(() => {
-    if (initialCatSlug && !editId && livePropertyCategories.length > 0) {
-      const match = livePropertyCategories.find(
-        (c) =>
-          c.slug.toLowerCase() === initialCatSlug.toLowerCase() ||
-          String(c.id) === String(initialCatSlug)
-      );
-      if (match) setSelectedCatId(String(match.id));
+    if (editId) return;
+    if (initialTypeParam === "sale") setPurpose("For Sale");
+    else if (initialTypeParam === "rent") setPurpose("For Rent");
+    else if (initialTypeParam === "lease") setPurpose("For Lease");
+  }, [editId, initialTypeParam]);
+
+  useEffect(() => {
+    if ((!initialCatParam && !initialCatSlug) || editId || livePropertyCategories.length === 0) return;
+    const catTarget = initialCatParam || initialCatSlug || "";
+    const match = livePropertyCategories.find(
+      (c) =>
+        String(c.id) === String(catTarget) ||
+        c.slug.toLowerCase() === catTarget.toLowerCase() ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    );
+    if (match) {
+      setSelectedCatId(String(match.id));
+      if (initialSubParam || initialSubNameParam) {
+        const subTarget = initialSubParam || initialSubNameParam || "";
+        const subMatch = match.subCategories?.find(
+          (s) =>
+            String(s.id) === String(subTarget) ||
+            s.slug.toLowerCase() === subTarget.toLowerCase() ||
+            s.name.toLowerCase() === subTarget.toLowerCase() ||
+            (initialSubNameParam &&
+              (s.slug.toLowerCase() === initialSubNameParam.toLowerCase() ||
+                s.name.toLowerCase() === initialSubNameParam.toLowerCase()))
+        );
+        if (subMatch) {
+          setSelectedSubCatId(String(subMatch.id));
+          setPropertySubType(subMatch.name);
+        } else if (initialSubParam && /^\d+$/.test(initialSubParam)) {
+          setSelectedSubCatId(initialSubParam);
+        }
+      }
     }
-  }, [initialCatSlug, editId, livePropertyCategories]);
+  }, [initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, editId, livePropertyCategories]);
 
   useEffect(() => {
     const populateFromExisting = (existing: PropertyListing) => {
@@ -234,6 +281,9 @@ function PropertiesWizardInner() {
           (c) => c.name.toLowerCase() === String(existing.category).toLowerCase()
         );
         if (catMatch) setSelectedCatId(String(catMatch.id));
+      }
+      if (ext.subCategoryId) {
+        setSelectedSubCatId(String(ext.subCategoryId));
       }
       if (ext.subCategory) {
         setPropertySubType(String(ext.subCategory));
@@ -263,7 +313,7 @@ function PropertiesWizardInner() {
         setRentalPeriod(existing.pricePeriod);
       }
       setPrice(existing.price ? String(existing.price) : "");
-      setAreaSize(existing.areaSqFt ? String(existing.areaSqFt) : "1250");
+      setAreaSize(existing.areaSqFt ? String(existing.areaSqFt) : "");
       if (ext.areaUnit) {
         const unitLower = ext.areaUnit.toLowerCase();
         if (unitLower === "sqft" || ext.areaUnit === "Sq. Ft.") setAreaUnit("Sq. Ft.");
@@ -320,9 +370,16 @@ function PropertiesWizardInner() {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      if (d.selectedCatId) setSelectedCatId(d.selectedCatId);
-      if (d.purpose) setPurpose(d.purpose);
-      if (d.propertySubType) setPropertySubType(d.propertySubType);
+      if (!initialCatParam && !initialCatSlug && d.selectedCatId) {
+        setSelectedCatId(String(d.selectedCatId));
+      }
+      if (!initialTypeParam && d.purpose) setPurpose(d.purpose);
+      if (!initialSubParam && !initialSubNameParam && d.propertySubType) {
+        setPropertySubType(d.propertySubType);
+      }
+      if (!initialSubParam && !initialSubNameParam && d.selectedSubCatId) {
+        setSelectedSubCatId(String(d.selectedSubCatId));
+      }
       if (d.soldBy) setSoldBy(d.soldBy);
       if (d.availableFrom) setAvailableFrom(d.availableFrom);
       if (d.areaSize) setAreaSize(d.areaSize);
@@ -481,9 +538,11 @@ function PropertiesWizardInner() {
       );
       const numericCatId = Number(activeLiveCategory?.id);
       const matchedSub = activeLiveCategory?.subCategories?.find(
-        (s) => s.name.toLowerCase() === propertySubType.toLowerCase()
+        (s) =>
+          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+          (propertySubType && s.name.toLowerCase() === propertySubType.toLowerCase())
       );
-      const numericSubCatId = Number(matchedSub?.id);
+      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
       const numericCityId = Number(matchedCity?.id);
       const numericPlanId = Number(selectedPlan?.id);
       const fullDescription = [
@@ -501,7 +560,7 @@ function PropertiesWizardInner() {
         ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
         title: title.trim(),
         listingType: purpose,
-        purpose: purpose.toLowerCase(),
+        purpose: purpose.toLowerCase().replace(/^for\s+/, ""),
         soldBy,
         category: (activeLiveCategory?.name || "") as PropertyListing["category"],
         propertySubType,
@@ -637,7 +696,14 @@ function PropertiesWizardInner() {
                   </label>
                   <select
                     value={propertySubType}
-                    onChange={(e) => setPropertySubType(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPropertySubType(val);
+                      const subMatch = activeLiveCategory?.subCategories?.find(
+                        (s) => s.name === val
+                      );
+                      setSelectedSubCatId(subMatch ? String(subMatch.id) : "");
+                    }}
                     className={inputBase}
                   >
                     <option value="">All / General</option>
@@ -920,8 +986,8 @@ function PropertiesWizardInner() {
         }))}
         onSelectCategory={(cat) => {
           setSelectedCatId(cat.id);
-          const matched = livePropertyCategories.find((x) => String(x.id) === String(cat.id));
-          setPropertySubType(matched?.subCategories?.[0]?.name || "");
+          setSelectedSubCatId("");
+          setPropertySubType("");
           setAdditionalValues({});
         }}
       />

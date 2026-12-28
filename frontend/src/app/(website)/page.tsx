@@ -25,6 +25,31 @@ export default async function HomePage() {
     fetchApprovedMarketplace(10),
   ]);
 
+  const topCategories = categories
+    .filter((c) => !(c as any).parentId && !/test/i.test(c.name || ""))
+    .sort((a, b) => {
+      const aPop = (a as any).isPopular ? 1 : 0;
+      const bPop = (b as any).isPopular ? 1 : 0;
+      if (aPop !== bPop) return bPop - aPop;
+      const aIcon = a.iconSvg || a.image || a.iconPng ? 1 : 0;
+      const bIcon = b.iconSvg || b.image || b.iconPng ? 1 : 0;
+      if (aIcon !== bIcon) return bIcon - aIcon;
+      return (a.name || "").localeCompare(b.name || "");
+    })
+    .map((c, idx) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      type: c.type,
+      image: c.image,
+      iconPng: c.iconPng,
+      // Keep inline SVG only for the visible homepage tiles; "View More" drawer hydrates full SVGs lazily on click.
+      iconSvg: idx < 20 ? c.iconSvg : undefined,
+      icon: c.icon,
+      isPopular: Boolean((c as any).isPopular),
+      subCategories: [],
+    })) as any;
+
   return (
     <div className="h-auto flex flex-col items-center w-full justify-center hide-scroll overflow-x-clip bg-white">
       {/* Banner1 aligned cleanly inside max-w-7xl */}
@@ -37,7 +62,7 @@ export default async function HomePage() {
           <h2 className="text-center max-md:text-left max-md:pl-2 max-md:text-lg w-full lg:my-6 max-md:mt-5 text-[#212121]">
             Popular Categories
           </h2>
-          <PopularCategoriesSection categories={categories} />
+          <PopularCategoriesSection categories={topCategories} />
 
           {/* Mobile Ad Banner matching AE */}
           <div className="w-full max-h-55 md:hidden p-2">

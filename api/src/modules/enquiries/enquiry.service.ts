@@ -44,13 +44,14 @@ export class EnquiryService {
     const { enquiries, total, page, limit, totalPages } = await this.repo.findByOwner(userId, query);
 
     const freeLeadCountsByListing: Record<string, number> = {};
+    const offset = (page - 1) * limit;
 
-    const result = enquiries.map((enq) => {
+    const result = enquiries.map((enq, idx) => {
       const lidKey = `${enq.listingModel}_${enq.listingId}`;
       freeLeadCountsByListing[lidKey] = (freeLeadCountsByListing[lidKey] || 0) + 1;
-      const leadIndex = freeLeadCountsByListing[lidKey] || 1;
+      const leadIndex = offset + idx + 1;
 
-      // Free plan allows first 7 leads unlocked; lead 8+ masked unless admin/editor
+      // Free plan allows first 7 leads unlocked per owner query page offset; lead 8+ masked unless admin/editor
       const isUnlocked = isAdminOrEditor || leadIndex <= 7;
       const cc = enq.countryCode || "+91";
       const rawPhone = enq.mobileNumber || "";

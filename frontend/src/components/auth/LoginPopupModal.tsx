@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, X } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { apiClient } from "@/lib/http/apiClient";
 
 export const LOGIN_BENEFITS = [
   "1000 Free Messages.",
@@ -37,19 +38,27 @@ export function LoginFormPanel({
   const { showToast } = useToast();
 
   const [forgot, setForgot] = useState(false);
+  const [resetStep, setResetStep] = useState<"email" | "otp">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [showPass, setShowPass] = useState(false);
   const [keepLoggedIn, setKeepLoggedIn] = useState(false);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ email?: string; password?: string; otp?: string; newPassword?: string }>({});
   const [loading, setLoading] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errs: { email?: string; password?: string } = {};
+    const errs: { email?: string; password?: string; otp?: string; newPassword?: string } = {};
     if (!email.trim()) errs.email = "Email is required";
     if (!forgot && !password.trim()) errs.password = "Password is required";
+    if (forgot && resetStep === "otp") {
+      if (!/^\d{6}$/.test(resetOtp.trim())) errs.otp = "Enter the 6-digit OTP";
+      if (newPassword.length < 6) errs.newPassword = "Password must be at least 6 characters";
+    }
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
@@ -59,30 +68,90 @@ export function LoginFormPanel({
     setLoading(true);
     try {
       if (forgot) {
-        setResetSent(true);
-        showToast(`Password reset instructions sent to ${email}`);
+        if (resetStep === "email") {
+          const res = await apiClient.post<{ message?: string; devOtp?: string }>(
+            "/auth/forgot-password",
+            { email: email.trim() }
+          );
+          setResetSent(true);
+          setResetStep("otp");
+          setDevOtpHint(res?.devOtp || null);
+          showToast(res?.message || `Reset OTP sent to ${email.trim()}`);
+          return;
+        }
+        await apiClient.post("/auth/reset-password", {
+          email: email.trim(),
+          otp: resetOtp.trim(),
+          newPassword,
+        });
+        showToast("Password updated! Signing you in...");
+        await login(email.trim(), "user", undefined, newPassword);
+        const target = redirectTo || "/dashboard";
+        router.replace(target);
+        onSuccess?.();
         return;
       }
 
       await login(email.trim(), "user", undefined, password);
       showToast("Logged in successfully!");
+      const target = redirectTo || "/dashboard";
+      router.replace(target);
       onSuccess?.();
-      router.push(redirectTo || "/dashboard");
     } catch (err: any) {
-      showToast(err?.message || "Invalid email or password", "error");
+      showToast(err?.message || "Authentication failed", "error");
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleContinue = async () => {
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (!clientId || typeof window === "undefined") {
+      showToast(
+        "Google Sign-In is not configured yet. Use email/password, or click Forgot Password to set a password for your Google account.",
+        "error"
+      );
+      return;
+    }
+    const g = (window as any).google?.accounts?.id;
+    if (!g) {
+      showToast("Google Sign-In script is still loading. Please try again in a moment.", "error");
+      return;
+    }
     setLoading(true);
     try {
-      await login("partner@gmail.com", "user", "Google Business Partner");
-      showToast("Signed in with Google!");
-      onSuccess?.();
-      router.push(redirectTo || "/dashboard");
-    } finally {
+      g.initialize({
+        client_id: clientId,
+        callback: async (resp: { credential?: string }) => {
+          if (!resp?.credential) {
+            setLoading(false);
+            return;
+          }
+          try {
+            const authRes = await apiClient.post<{
+              user: any;
+              tokens: { accessToken: string; refreshToken?: string };
+            }>("/auth/google", { credential: resp.credential });
+            if (authRes?.tokens?.accessToken) {
+              localStorage.setItem("ag_token", authRes.tokens.accessToken);
+              document.cookie = `accessToken=${authRes.tokens.accessToken}; path=/; max-age=86400; SameSite=Lax`;
+              if (authRes.tokens.refreshToken) {
+                localStorage.setItem("ag_refresh_token", authRes.tokens.refreshToken);
+              }
+            }
+            showToast("Signed in with Google!");
+            const target = redirectTo || "/dashboard";
+            onSuccess?.();
+            window.location.href = target;
+          } catch (err: any) {
+            showToast(err?.message || "Google sign-in failed", "error");
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      g.prompt();
+    } catch {
       setLoading(false);
     }
   };
@@ -122,8 +191,13 @@ export function LoginFormPanel({
       </div>
 
       {resetSent && forgot && (
-        <div className="w-[82%] max-w-[320px] text-center text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-3 py-2">
-          Reset link dispatched to <strong>{email}</strong>.
+        <div className="w-[84%] max-w-[320px] text-center text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-3 py-2 space-y-1">
+          <p>6-digit reset OTP sent for <strong>{email}</strong>.</p>
+          {devOtpHint && (
+            <p className="text-[11px] font-bold text-orange-700">
+              Dev Mode OTP: <span className="tracking-widest">{devOtpHint}</span>
+            </p>
+          )}
         </div>
       )}
 
@@ -135,12 +209,40 @@ export function LoginFormPanel({
               type="email"
               placeholder="Email"
               value={email}
+              disabled={forgot && resetStep === "otp"}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full text-xs sm:text-sm outline-none bg-transparent text-gray-800"
+              className="w-full text-xs sm:text-sm outline-none bg-transparent text-gray-800 disabled:opacity-60"
             />
           </div>
           {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email}</p>}
         </div>
+
+        {forgot && resetStep === "otp" && (
+          <>
+            <div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Enter 6-digit OTP"
+                value={resetOtp}
+                onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs sm:text-sm tracking-widest outline-none focus:border-[#FF6E04]"
+              />
+              {errors.otp && <p className="text-red-500 text-xs mt-1">{errors.otp}</p>}
+            </div>
+            <div>
+              <input
+                type="password"
+                placeholder="New password (min 6 chars)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs sm:text-sm outline-none focus:border-[#FF6E04]"
+              />
+              {errors.newPassword && <p className="text-red-500 text-xs mt-1">{errors.newPassword}</p>}
+            </div>
+          </>
+        )}
 
         {!forgot && (
           <div>
@@ -190,7 +292,9 @@ export function LoginFormPanel({
               type="button"
               onClick={() => {
                 setForgot(true);
+                setResetStep("email");
                 setResetSent(false);
+                setDevOtpHint(null);
               }}
               className="text-blue-600 underline cursor-pointer"
             >
@@ -204,7 +308,13 @@ export function LoginFormPanel({
           disabled={loading}
           className="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-70 cursor-pointer text-white font-semibold text-sm py-2 rounded-md flex items-center justify-center gap-2 transition"
         >
-          {loading ? "Processing..." : forgot ? "SEND PASSWORD RESET LINK" : "LOGIN"}
+          {loading
+            ? "Processing..."
+            : forgot
+              ? resetStep === "otp"
+                ? "RESET PASSWORD & LOGIN"
+                : "SEND RESET OTP"
+              : "LOGIN"}
         </button>
       </form>
 

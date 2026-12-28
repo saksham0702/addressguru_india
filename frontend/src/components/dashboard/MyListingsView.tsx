@@ -25,6 +25,7 @@ import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { TrustedBadge } from "@/components/common/Badges";
 import { CircularProgress } from "./CircularProgress";
 import { UpgradePlanModal } from "./UpgradePlanModal";
+import { PostAdsModal } from "./PostAdsModal";
 
 function computePercent(b: BusinessListing): number {
   let score = 30;
@@ -52,6 +53,15 @@ export function MyListingsView({
   const [detailTarget, setDetailTarget] = useState<BusinessListing | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<BusinessListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BusinessListing | null>(null);
+  const [localPostOpen, setLocalPostOpen] = useState(false);
+
+  const handleOpenPostAds = () => {
+    if (onOpenPostAds) {
+      onOpenPostAds();
+    } else {
+      setLocalPostOpen(true);
+    }
+  };
 
   const filtered = listings
     .filter((l) => (statusFilter === "all" ? true : l.status === statusFilter))
@@ -92,13 +102,14 @@ export function MyListingsView({
                 View All ({listings.length})
               </Link>
             )}
-            <Link
-              href="/dashboard/listing-forms"
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all"
+            <button
+              type="button"
+              onClick={handleOpenPostAds}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all cursor-pointer"
             >
               <Plus size={15} />
               Add Listing
-            </Link>
+            </button>
           </div>
         </div>
 
@@ -167,7 +178,7 @@ export function MyListingsView({
               <h3 className="text-base font-semibold text-gray-900">No business listings found</h3>
               <button
                 type="button"
-                onClick={onOpenPostAds}
+                onClick={handleOpenPostAds}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
                 <Plus size={16} /> Create First Listing
@@ -424,6 +435,14 @@ export function MyListingsView({
         confirmText="Delete Permanently"
         danger
       />
+
+      {!onOpenPostAds && (
+        <PostAdsModal
+          isOpen={localPostOpen}
+          onClose={() => setLocalPostOpen(false)}
+          initialModule="business"
+        />
+      )}
     </>
   );
 }

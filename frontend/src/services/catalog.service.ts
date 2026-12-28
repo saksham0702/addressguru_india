@@ -193,6 +193,29 @@ export const catalogService = {
     return [...cityStore];
   },
 
+  async searchCities(search: string, limit = 80): Promise<LocationCity[]> {
+    if (!ENV.USE_MOCK_DATA) {
+      const list = await apiClient.get<any[]>("/locations/cities", {
+        search: search.trim(),
+        limit,
+      });
+      return Array.isArray(list)
+        ? list.map((c) => ({
+            ...c,
+            id: String(c.id),
+            state: c.stateName || c.state || "",
+          }))
+        : [];
+    }
+    const q = search.trim().toLowerCase();
+    return cityStore
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) || c.state.toLowerCase().includes(q)
+      )
+      .slice(0, limit);
+  },
+
   async createCity(input: { name: string; state: string; isPopular?: boolean }): Promise<LocationCity> {
     if (!ENV.USE_MOCK_DATA) {
       const created = await apiClient.post<any>("/locations/cities", {

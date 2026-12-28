@@ -14,13 +14,13 @@ export class MarketplaceService {
     return this.repo.findAll(query);
   }
 
-  async getMarketplaceItem(idOrSlug: string | number) {
+  async getMarketplaceItem(idOrSlug: string | number, trackView = false) {
     const listing = await this.repo.findBySlugOrId(idOrSlug);
     if (!listing) {
       throw new NotFoundError(`Marketplace listing '${idOrSlug}' not found`);
     }
 
-    this.repo.incrementViews(listing.id).catch(() => {});
+    if (trackView) this.repo.incrementViews(listing.id).catch(() => {});
     return listing;
   }
 
