@@ -13,6 +13,8 @@ export interface GetJobsParams {
   workMode?: string;
   salaryPeriod?: string;
   status?: string;
+  viewType?: "all" | "completed" | "incomplete" | "deleted";
+  dateFilter?: "all" | "today";
   isPublished?: boolean;
   page?: number;
   limit?: number;
@@ -29,6 +31,12 @@ function normalizeJobRow(item: any): JobListing {
   return {
     ...item,
     id: String(item.id),
+    title: String(item.title || ""),
+    description: String(item.description || ""),
+    email: item.email || "",
+    countryCode: item.countryCode || "+91",
+    jobType: String(item.jobType || "full-time"),
+    workMode: item.workMode || "On-site",
     city:
       typeof item.city === "object" && item.city !== null
         ? item.city.name || ""
@@ -46,6 +54,15 @@ function normalizeJobRow(item: any): JobListing {
     salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
     salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
     openings: item.openings ?? item.totalPositions ?? 1,
+    skills: Array.isArray(item.skills) ? item.skills : [],
+    requirements: Array.isArray(item.requirements) ? item.requirements : [],
+    responsibilities: Array.isArray(item.responsibilities) ? item.responsibilities : [],
+    benefits: Array.isArray(item.benefits) ? item.benefits : [],
+    language: Array.isArray(item.language)
+      ? item.language
+      : Array.isArray(item.languages)
+        ? item.languages
+        : [],
     locality:
       item.locality ||
       item.area ||
@@ -152,7 +169,8 @@ export const jobService = {
 
   async createJob(data: Partial<JobListing>): Promise<JobListing> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.post<JobListing>("/jobs", data);
+      const created = await apiClient.post<any>("/jobs", data);
+      return normalizeJobRow(created);
     }
     const baseSlug = (data.title || "new-job")
       .toLowerCase()
@@ -188,9 +206,9 @@ export const jobService = {
     return newJob;
   },
 
-  async applyToJob(jobId: string): Promise<boolean> {
+  async applyToJob(jobId: string, payload?: Record<string, unknown>): Promise<boolean> {
     if (!ENV.USE_MOCK_DATA) {
-      await apiClient.post(`/jobs/${jobId}/apply`);
+      await apiClient.post(`/jobs/${jobId}/apply`, payload);
       return true;
     }
     const job = jobStore.find((j) => j.id === jobId);
@@ -221,9 +239,9 @@ export const jobService = {
 
   async getAdminJobs(params: GetJobsParams = {}) {
     if (!ENV.USE_MOCK_DATA) {
-      const raw = await apiClient.get<any>("/jobs", {
+      const raw = await apiClient.get<any>("/jobs/admin", {
         ...params,
-        limit: params.limit ?? 100,
+        limit: params.limit ?? 20,
       } as unknown as Record<string, string | number | boolean>);
       const rawList = Array.isArray(raw?.jobs)
         ? raw.jobs
@@ -234,9 +252,29 @@ export const jobService = {
       return {
         jobs: list,
         total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+        page: Number(raw?.pagination?.page ?? params.page ?? 1),
+        limit: Number(raw?.pagination?.limit ?? params.limit ?? 20),
+        totalPages: Number(raw?.pagination?.totalPages ?? 1),
+        totalAll: Number(raw?.totalAll ?? raw?.pagination?.total ?? list.length),
+        incompleteCount: Number(raw?.incompleteCount ?? 0),
+        deletedCount: Number(raw?.deletedCount ?? 0),
+        todayCount: Number(raw?.todayCount ?? 0),
+        statusCounts: raw?.statusCounts ?? {
+          pending: 0,
+          approved: 0,
+          rejected: 0,
+        },
       };
     }
-    return this.getJobs(params);
+    const res = await this.getJobs(params);
+    return {
+      ...res,
+      totalAll: res.total,
+      incompleteCount: 0,
+      deletedCount: 0,
+      todayCount: 0,
+      statusCounts: { pending: 0, approved: 0, rejected: 0 },
+    };
   },
 
   async updateJob(id: string, updates: Partial<JobListing>): Promise<JobListing | null> {

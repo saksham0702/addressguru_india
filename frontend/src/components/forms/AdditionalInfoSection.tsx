@@ -53,7 +53,11 @@ export default function AdditionalInfoSection({
                   {field.label} {field.required && <span className="text-red-500">*</span>}
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {(field.checkboxItems || []).map((opt) => {
+                  {(field.checkboxItems || []).map((rawOpt: any, idx: number) => {
+                    const opt =
+                      typeof rawOpt === "string"
+                        ? rawOpt
+                        : String(rawOpt?.label ?? rawOpt?.value ?? rawOpt?.name ?? idx);
                     const active = selectedArr.includes(opt);
                     return (
                       <button
@@ -89,11 +93,17 @@ export default function AdditionalInfoSection({
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-orange-400"
                 >
                   <option value="">{field.placeholder || `Select ${field.label}`}</option>
-                  {(field.dropdownItems || []).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
+                  {(field.dropdownItems || []).map((rawOpt: any, idx: number) => {
+                    const opt =
+                      typeof rawOpt === "string"
+                        ? rawOpt
+                        : String(rawOpt?.label ?? rawOpt?.value ?? rawOpt?.name ?? idx);
+                    return (
+                      <option key={`${opt}-${idx}`} value={opt}>
+                        {opt}
+                      </option>
+                    );
+                  })}
                 </select>
                 {err && <p className="text-xs text-red-500">{err}</p>}
               </div>

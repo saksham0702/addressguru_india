@@ -103,7 +103,7 @@ export class BusinessService {
     subCategoryId?: number | null,
     isInsideForm?: boolean,
   ) {
-    const category = await prisma.category.findUnique({ where: { id: categoryId } });
+    const category = await prisma.category.findFirst({ where: { id: categoryId, isDeleted: false } });
     if (!category) {
       throw new NotFoundError(`Category with ID '${categoryId}' not found`);
     }
@@ -116,14 +116,18 @@ export class BusinessService {
     subCategorySlug?: string | null,
     isInsideForm?: boolean,
   ) {
-    const category = await prisma.category.findUnique({ where: { slug: categorySlug } });
+    const category = await prisma.category.findFirst({
+      where: { slug: { equals: categorySlug, mode: "insensitive" }, isDeleted: false },
+    });
     if (!category) {
       throw new NotFoundError(`Category with slug '${categorySlug}' not found`);
     }
 
     let subCategoryId: number | null = null;
     if (subCategorySlug) {
-      const subCategory = await prisma.category.findUnique({ where: { slug: subCategorySlug } });
+      const subCategory = await prisma.category.findFirst({
+        where: { slug: { equals: subCategorySlug, mode: "insensitive" }, isDeleted: false },
+      });
       if (subCategory) subCategoryId = subCategory.id;
     }
 

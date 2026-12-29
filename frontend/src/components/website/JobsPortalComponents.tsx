@@ -8,6 +8,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
+import { resolveMediaUrl } from "@/config/env";
 
 /* ─── Key-Value item styled identically to AE JobCard IconKeyValue ─── */
 function IconKeyValue({
@@ -83,7 +84,7 @@ export function AEJobCard({ data }: { data: JobListing }) {
             )}
             {data.jobType && (
               <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md capitalize">
-                {data.jobType.replace(/-/g, " ")}
+                {String(data.jobType).replace(/-/g, " ")}
               </span>
             )}
           </div>
@@ -107,7 +108,7 @@ export function AEJobCard({ data }: { data: JobListing }) {
           </button>
           <div className="w-11 h-11 rounded-lg border border-gray-200 bg-white overflow-hidden flex items-center justify-center p-1 shrink-0">
             <img
-              src={data.companyLogo || "/assets/Job/adxventure.png"}
+              src={resolveMediaUrl(data.companyLogo, "/assets/Job/adxventure.png")}
               alt={data.companyName}
               className="w-full h-full object-contain"
             />

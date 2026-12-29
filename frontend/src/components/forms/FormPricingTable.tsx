@@ -12,6 +12,7 @@ export interface FormPricingTableProps {
   planType?: "business" | "job" | "property" | "marketplace";
   title?: string;
   subTitle?: string;
+  error?: string;
 }
 
 const BUSINESS_COMPARISON_ROWS: {
@@ -60,6 +61,7 @@ export default function FormPricingTable({
   planType = "business",
   title,
   subTitle,
+  error,
 }: FormPricingTableProps) {
   const isBusiness = planType === "business";
   const visiblePlans = plans.filter(
@@ -90,13 +92,24 @@ export default function FormPricingTable({
     if (!plan.price || plan.price === 0) {
       return <span className="text-2xl font-black text-emerald-600">FREE</span>;
     }
+    const rawPeriod = String(
+      plan.billingPeriod || (plan as any).billingCycle || "yearly"
+    ).toLowerCase();
+    const suffix =
+      rawPeriod === "monthly" || rawPeriod === "month"
+        ? "mo"
+        : rawPeriod === "yearly" || rawPeriod === "year"
+          ? "yr"
+          : rawPeriod === "one_time" || rawPeriod === "one-time"
+            ? "one-time"
+            : rawPeriod;
     return (
       <div className="flex items-baseline justify-center gap-1">
         <span className="text-2xl font-black text-slate-900">
           {formatCurrency(plan.price, "₹")}
         </span>
         <span className="text-xs font-medium text-slate-500">
-          /{plan.billingPeriod === "monthly" ? "mo" : plan.billingPeriod}
+          /{suffix}
         </span>
       </div>
     );
@@ -111,6 +124,9 @@ export default function FormPricingTable({
         <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-xl mx-auto">
           {displaySubTitle}
         </p>
+        {error && (
+          <p className="text-xs font-semibold text-red-600 mt-2">{error}</p>
+        )}
       </div>
 
       {visiblePlans.length === 0 ? (
@@ -132,7 +148,7 @@ export default function FormPricingTable({
                   Features Comparison
                 </th>
                 {visiblePlans.map((plan) => {
-                  const isSelected = selectedPlanId === plan.id;
+                  const isSelected = Boolean(selectedPlanId) && String(selectedPlanId) === String(plan.id);
                   return (
                     <th
                       key={plan.id}
@@ -200,7 +216,7 @@ export default function FormPricingTable({
                       <td
                         key={`${row.key}-${plan.id}`}
                         className={`px-4 py-3.5 text-center border-r last:border-r-0 border-slate-200 ${
-                          selectedPlanId === plan.id ? "bg-orange-50/20" : ""
+                          Boolean(selectedPlanId) && String(selectedPlanId) === String(plan.id) ? "bg-orange-50/20" : ""
                         }`}
                       >
                         {enabled ? (
@@ -225,7 +241,7 @@ export default function FormPricingTable({
         } grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 max-w-6xl mx-auto`}
       >
         {visiblePlans.map((plan) => {
-          const isSelected = selectedPlanId === plan.id;
+          const isSelected = Boolean(selectedPlanId) && String(selectedPlanId) === String(plan.id);
           return (
             <div
               key={plan.id}
@@ -256,7 +272,7 @@ export default function FormPricingTable({
                     <Sparkles size={12} className="text-[#FF6E04]" /> Includes:
                   </p>
                   <ul className="space-y-2 text-left">
-                    {plan.features.map((feat, idx) => (
+                    {(Array.isArray(plan.features) ? plan.features : []).map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-2 text-xs text-slate-700">
                         <Check size={14} className="text-green-600 shrink-0 mt-0.5" strokeWidth={2.75} />
                         <span>{feat}</span>

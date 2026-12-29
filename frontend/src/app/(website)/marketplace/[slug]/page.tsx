@@ -197,7 +197,13 @@ export default function MarketplaceDetailPage() {
   }
 
   const displayAddress = buildDisplayAddress(item.address, item.locality, item.city);
-  const priceText = formatCurrency(item.price, "₹");
+  const mktPriceType = String((item as any).priceType || "").toLowerCase();
+  const priceText =
+    (item as any).isFree || mktPriceType === "free"
+      ? "Free"
+      : mktPriceType === "contact" || mktPriceType === "contact_for_price"
+        ? "Contact for Price"
+        : formatCurrency(item.price, "₹");
   const digits = (item.phone || "").replace(/\D/g, "");
   const maskedPhone = `${item.countryCode || "+91"} ******${digits.slice(-4) || "0000"}`;
   const fullPhone = `${item.countryCode || "+91"} ${item.phone}`;
@@ -327,9 +333,35 @@ export default function MarketplaceDetailPage() {
                     key={k}
                     icon={<CheckCircle2 className="w-4 h-4" />}
                     label={k}
-                    value={v}
+                    value={
+                      typeof v === "string" || typeof v === "number"
+                        ? String(v)
+                        : v && typeof v === "object"
+                        ? JSON.stringify(v)
+                        : ""
+                    }
                   />
                 ))}
+              {(!item.specs || Object.keys(item.specs).length === 0) &&
+                (item as any).additionalFields &&
+                typeof (item as any).additionalFields === "object" &&
+                !Array.isArray((item as any).additionalFields) &&
+                Object.entries((item as any).additionalFields).map(([k, v]) => {
+                  const strVal = Array.isArray(v)
+                    ? v.join(", ")
+                    : typeof v === "string" || typeof v === "number"
+                      ? String(v)
+                      : "";
+                  if (!strVal) return null;
+                  return (
+                    <InfoRow
+                      key={k}
+                      icon={<CheckCircle2 className="w-4 h-4" />}
+                      label={k}
+                      value={strVal}
+                    />
+                  );
+                })}
             </div>
 
             {/* Description */}

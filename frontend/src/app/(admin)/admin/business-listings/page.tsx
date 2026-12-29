@@ -19,6 +19,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { BusinessListing, LeadStatus, Plan } from "@/types";
+import { useAuth } from "@/providers/AuthProvider";
 import { useListings } from "@/providers/ListingsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { businessService } from "@/services/business.service";
@@ -86,6 +87,7 @@ function daysAgo(iso: string) {
 }
 
 export default function AdminBusinessListingsPage() {
+  const { authReady } = useAuth();
   const {
     listings,
     approveListing,
@@ -97,7 +99,8 @@ export default function AdminBusinessListingsPage() {
   } = useListings();
   const { showToast } = useToast();
 
-  const [completionFilter, setCompletionFilter] = useState<"completed" | "incomplete" | "deleted">("completed");
+  const [completionFilter, setCompletionFilter] = useState<"all" | "completed" | "incomplete" | "deleted">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today">("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [planFilter, setPlanFilter] = useState<"all" | "paid" | "admin_assigned" | "expired" | "free">("all");
@@ -119,6 +122,12 @@ export default function AdminBusinessListingsPage() {
     rejected: number;
   }>({ pending: 0, approved: 0, rejected: 0 });
   const [serverTotalAll, setServerTotalAll] = useState<number>(0);
+  const [serverCompletedCount, setServerCompletedCount] = useState<number>(0);
+  const [serverIncompleteCount, setServerIncompleteCount] = useState<number>(0);
+  const [serverDeletedCount, setServerDeletedCount] = useState<number>(0);
+  const [serverTodayCount, setServerTodayCount] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(() => {
     businessService
@@ -131,16 +140,23 @@ export default function AdminBusinessListingsPage() {
       .then((res) => {
         if (res?.analytics) setAnalyticsData(res.analytics);
         if (typeof res?.totalAll === "number") setServerTotalAll(res.totalAll);
+        if (typeof res?.completedCount === "number") setServerCompletedCount(res.completedCount);
+        if (typeof res?.incompleteCount === "number") setServerIncompleteCount(res.incompleteCount);
+        if (typeof res?.deletedCount === "number") setServerDeletedCount(res.deletedCount);
+        if (typeof res?.todayCount === "number") setServerTodayCount(res.todayCount);
       })
       .catch(() => {});
   }, []);
 
   const fetchAdminListings = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
     businessService
       .getAdminCompletedListings({
         page,
         limit: entriesPerPage,
         viewType: completionFilter,
+        dateFilter: dateFilter === "today" ? "today" : undefined,
         status: statusFilter !== "all" ? statusFilter : undefined,
         role: roleFilter !== "all" ? roleFilter : undefined,
         planFilter: planFilter !== "all" ? planFilter : undefined,
@@ -154,21 +170,34 @@ export default function AdminBusinessListingsPage() {
           setServerTotalPages(Math.max(1, Number(res.pagination?.totalPages ?? 1)));
           if (res.statusCounts) setServerStatusCounts(res.statusCounts);
           if (typeof res.totalAll === "number") setServerTotalAll(res.totalAll);
+          if (typeof res.completedCount === "number") setServerCompletedCount(res.completedCount);
+          if (typeof res.incompleteCount === "number") setServerIncompleteCount(res.incompleteCount);
+          if (typeof res.deletedCount === "number") setServerDeletedCount(res.deletedCount);
+          if (typeof res.todayCount === "number") setServerTodayCount(res.todayCount);
         }
       })
-      .catch(() => {});
-  }, [page, entriesPerPage, completionFilter, statusFilter, roleFilter, planFilter, leadFilter, search]);
+      .catch((err: any) => {
+        const msg = err?.message || "Failed to load business listings";
+        setLoadError(msg);
+        showToast(msg, "error");
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [page, entriesPerPage, completionFilter, dateFilter, statusFilter, roleFilter, planFilter, leadFilter, search, showToast]);
 
   useEffect(() => {
+    if (!authReady) return;
     fetchAnalytics();
-  }, [fetchAnalytics]);
+  }, [authReady, fetchAnalytics]);
 
   useEffect(() => {
+    if (!authReady) return;
     const t = setTimeout(() => {
       fetchAdminListings();
     }, 250);
     return () => clearTimeout(t);
-  }, [fetchAdminListings]);
+  }, [authReady, fetchAdminListings]);
 
   const [followUpTarget, setFollowUpTarget] = useState<BusinessListing | null>(null);
   const [rejectReasonTarget, setRejectReasonTarget] = useState<BusinessListing | null>(null);
@@ -188,9 +217,11 @@ export default function AdminBusinessListingsPage() {
         serverStatusCounts.approved +
         serverStatusCounts.rejected;
       return {
-        completed: serverTotalAll || allCount,
-        incomplete: 0,
-        deleted: 0,
+        allTotal: serverTotalAll || allCount,
+        completed: serverCompletedCount || serverTotalAll || allCount,
+        incomplete: serverIncompleteCount,
+        deleted: serverDeletedCount,
+        today: serverTodayCount,
         all: allCount,
         pending: serverStatusCounts.pending,
         approved: serverStatusCounts.approved,
@@ -207,17 +238,31 @@ export default function AdminBusinessListingsPage() {
         ? incomplete
         : completionFilter === "deleted"
         ? deleted
+        : completionFilter === "all"
+        ? listings.filter((l) => !l.isDeleted)
         : active;
     return {
+      allTotal: listings.filter((l) => !l.isDeleted).length,
       completed: active.length,
       incomplete: incomplete.length,
       deleted: deleted.length,
+      today: 0,
       all: base.length,
       pending: base.filter((l) => l.status === "pending").length,
       approved: base.filter((l) => l.status === "approved").length,
       rejected: base.filter((l) => l.status === "rejected").length,
     };
-  }, [listings, completionFilter, serverListings, serverStatusCounts, serverTotalAll]);
+  }, [
+    listings,
+    completionFilter,
+    serverListings,
+    serverStatusCounts,
+    serverTotalAll,
+    serverCompletedCount,
+    serverIncompleteCount,
+    serverDeletedCount,
+    serverTodayCount,
+  ]);
 
   const filtered = useMemo(() => {
     const sourceList = serverListings !== null ? serverListings : listings;
@@ -315,6 +360,8 @@ export default function AdminBusinessListingsPage() {
     }
     showToast(`Approved ${selectedIds.length} business listing(s)`);
     setSelectedIds([]);
+    fetchAdminListings();
+    fetchAnalytics();
   };
 
   const handleWaConfirm = async (payload: WhatsappMessageConfirmPayload) => {
@@ -324,9 +371,13 @@ export default function AdminBusinessListingsPage() {
     if (actionType === "approved") {
       await approveListing(listing.id);
       await updateListing(listing.id, { approvedByName: "Saksham Jain (Admin)" });
+      fetchAdminListings();
+      fetchAnalytics();
     } else if (actionType === "rejected") {
       await rejectListing(listing.id, pendingReason || "Policy verification required");
       await updateListing(listing.id, { rejectedByName: "Saksham Jain (Admin)" });
+      fetchAdminListings();
+      fetchAnalytics();
     }
 
     const channels = [
@@ -353,6 +404,8 @@ export default function AdminBusinessListingsPage() {
     });
     showToast(`Upgraded ${planTarget.businessName} to ${plan.name}`);
     setPlanTarget(null);
+    fetchAdminListings();
+    fetchAnalytics();
   };
 
   const handleQuickFilter = (key: string) => {
@@ -418,6 +471,7 @@ export default function AdminBusinessListingsPage() {
             <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
               {(
                 [
+                  { key: "all", label: `All (${tabCounts.allTotal})` },
                   { key: "completed", label: `Completed (${tabCounts.completed})` },
                   { key: "incomplete", label: `Incomplete (${tabCounts.incomplete})` },
                   { key: "deleted", label: `Deleted (${tabCounts.deleted})` },
@@ -443,6 +497,21 @@ export default function AdminBusinessListingsPage() {
 
             <button
               type="button"
+              onClick={() => {
+                setDateFilter((prev) => (prev === "today" ? "all" : "today"));
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                dateFilter === "today"
+                  ? "bg-orange-500 border-orange-500 text-white shadow-xs"
+                  : "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
+              }`}
+            >
+              Today ({tabCounts.today})
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowCharts((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
                 showCharts
@@ -457,6 +526,8 @@ export default function AdminBusinessListingsPage() {
             <button
               type="button"
               onClick={() => {
+                setCompletionFilter("all");
+                setDateFilter("all");
                 setStatusFilter("all");
                 setRoleFilter("all");
                 setPlanFilter("all");
@@ -698,7 +769,19 @@ export default function AdminBusinessListingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-slate-400">
+                      Loading business listings...
+                    </TD>
+                  </tr>
+                ) : loadError ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-red-500">
+                      {loadError}
+                    </TD>
+                  </tr>
+                ) : paginated.length === 0 ? (
                   <tr>
                     <TD colSpan={8} className="py-12 text-center text-slate-400">
                       No business listings match the active filters.
@@ -1008,6 +1091,8 @@ export default function AdminBusinessListingsPage() {
                                 onClick={async () => {
                                   await updateStatus(item.id, "pending");
                                   showToast(`${item.businessName} moved back to Pending`, "info");
+                                  fetchAdminListings();
+                                  fetchAnalytics();
                                 }}
                                 className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
                               >
@@ -1145,6 +1230,8 @@ export default function AdminBusinessListingsPage() {
           if (!deleteTarget) return;
           await deleteListing(deleteTarget.id);
           setDeleteTarget(null);
+          fetchAdminListings();
+          fetchAnalytics();
         }}
       />
     </div>

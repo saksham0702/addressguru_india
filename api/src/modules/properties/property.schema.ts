@@ -1,42 +1,66 @@
 import { z } from "zod";
 
+const emptyToNull = (v: unknown) =>
+  v === "" || v === "null" || v === "undefined" ? null : v;
+
+const safeNullableInt = z.preprocess(
+  emptyToNull,
+  z.coerce.number().int().positive().nullable().optional()
+);
+
+const safeNullableNum = z.preprocess(
+  emptyToNull,
+  z.coerce.number().finite().nullable().optional()
+);
+
+const safeOptionalBool = z.preprocess(
+  (v) => (v === "true" ? true : v === "false" ? false : v === "" || v === "null" ? undefined : v),
+  z.boolean().optional().nullable()
+);
+
 export const createPropertyListingSchema = z.object({
-  categoryId: z.number().or(z.string().transform(Number)),
-  subCategoryId: z.number().or(z.string().transform(Number)).optional().nullable(),
-  soldBy: z.string().optional(),
+  categoryId: z.preprocess(emptyToNull, z.coerce.number().int().positive()),
+  subCategoryId: safeNullableInt,
+  soldBy: z.string().optional().nullable(),
   caeNumber: z.string().optional().nullable(),
   title: z.string().min(2, "Title must be at least 2 characters"),
   description: z.string().min(5, "Description must be at least 5 characters"),
-  purpose: z.string().optional(),
-  priceAmount: z.number().or(z.string().transform(Number)).optional().nullable(),
-  priceCurrency: z.string().optional(),
-  priceNegotiable: z.boolean().optional(),
-  pricePeriod: z.string().optional(),
+  purpose: z.string().optional().nullable(),
+  priceAmount: safeNullableNum,
+  priceCurrency: z.string().optional().nullable(),
+  priceNegotiable: safeOptionalBool,
+  pricePeriod: z.string().optional().nullable(),
   priceType: z.string().optional().nullable(),
-  areaSize: z.number().or(z.string().transform(Number)).optional().nullable(),
-  areaUnit: z.string().optional(),
+  areaSize: safeNullableNum,
+  areaUnit: z.string().optional().nullable(),
   floorNumber: z.string().optional().nullable(),
-  paymentModes: z.array(z.number()).optional(),
+  paymentModes: z.array(z.coerce.number().int()).optional(),
   additionalFields: z.any().optional(),
   images: z.array(z.string()).optional(),
   contactPersonName: z.string().optional().nullable(),
   email: z.string().optional().nullable(),
-  cityId: z.number().or(z.string().transform(Number)).optional().nullable(),
+  cityId: safeNullableInt,
   countryCode: z.string().optional().nullable(),
   mobileNumber: z.string().optional().nullable(),
   altCountryCode: z.string().optional().nullable(),
   alternateMobileNumber: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
   locality: z.string().optional().nullable(),
-  hasWebsite: z.boolean().optional().nullable(),
+  hasWebsite: safeOptionalBool,
   websiteLink: z.string().optional().nullable(),
   videoLink: z.string().optional().nullable(),
   socialLinks: z.any().optional(),
-  planId: z.number().or(z.string().transform(Number)).optional().nullable(),
-  stepCompleted: z.number().optional(),
+  planId: safeNullableInt,
+  stepCompleted: z.preprocess(emptyToNull, z.coerce.number().int().min(1).max(6).optional()),
   slug: z.string().optional(),
   seo: z.any().optional(),
 }).passthrough();
+
+export const updatePropertyListingSchema = createPropertyListingSchema.partial().extend({
+  isPublished: safeOptionalBool,
+  isVerified: safeOptionalBool,
+  isSold: safeOptionalBool,
+});
 
 export const updatePropertyStepParamsSchema = z.object({
   slug: z.string().min(1, "Slug is required"),
@@ -44,7 +68,7 @@ export const updatePropertyStepParamsSchema = z.object({
 });
 
 export const updatePropertyStatusSchema = z.object({
-  status: z.enum(["approved", "rejected", "unapproved", "pending", "APPROVED", "REJECTED", "PENDING"]),
+  status: z.enum(["approved", "rejected", "unapproved", "pending", "APPROVED", "REJECTED", "PENDING", "UNAPPROVED"]),
   rejectionReason: z.string().optional(),
   adminNote: z.string().optional(),
 });

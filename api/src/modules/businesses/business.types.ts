@@ -89,6 +89,7 @@ export interface CreateBusinessListingInput {
   isActive?: boolean;              // Legacy: is_active
   postStatus?: string | null;      // Legacy: post_status
   stepCompleted?: number;
+  seo?: any;
   seoTitle?: string | null;
   seoDescription?: string | null;
 }
@@ -147,6 +148,7 @@ export interface AdminCompletedListingsQuery {
   sortBy?: string | undefined;
   order?: "asc" | "desc" | undefined;
   viewType?: "completed" | "incomplete" | "deleted" | "all" | undefined;
+  dateFilter?: "all" | "today" | undefined;
   leadStatus?: "HOT" | "WARM" | "COLD" | "NEW" | undefined;
   role?: number | string | undefined;
   planFilter?: "all" | "paid" | "admin_assigned" | "expired" | "free" | undefined;

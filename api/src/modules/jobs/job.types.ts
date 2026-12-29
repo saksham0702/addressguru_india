@@ -53,6 +53,7 @@ export interface CreateJobListingInput {
   availableStatus?: string;
   isFeatured?: boolean;
   isUrgent?: boolean;
+  planId?: number | null;
   createdById?: number | null;
   seo?: any;
   stepCompleted?: number;

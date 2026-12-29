@@ -33,21 +33,34 @@ export function resolveMediaUrl(src?: string | null, fallback = "/assets/bannerI
   const trimmed = src.trim().replace(/\\/g, "/");
   if (!trimmed) return fallback;
 
-  if (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("data:image/") ||
-    trimmed.startsWith("blob:")
-  ) {
+  if (trimmed.startsWith("data:image/") || trimmed.startsWith("blob:")) {
     return trimmed;
   }
 
-  // Local frontend `/assets/...` static paths stay untouched
-  if (trimmed.startsWith("/assets/") || trimmed.startsWith("assets/")) {
-    return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const base = ENV.MEDIA_URL.replace(/\/+$/, "");
+
+  // Rewrite absolute URLs that point at our media endpoint (e.g. legacy server IP or localhost:4000)
+  // so uploaded images always resolve against the active ENV.MEDIA_URL.
+  const mediaMatch = trimmed.match(/^https?:\/\/[^/]+(\/api\/v1\/media\/public\/.+)$/i);
+  if (mediaMatch) {
+    return `${base}${mediaMatch[1]}`;
+  }
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
   }
 
   const cleanPath = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+
+  // Migrated bank seed paths (`assets/img/bank/...`) are absent locally and 404 on live origin.
+  if (/^assets\/img\/bank\//i.test(cleanPath)) {
+    return fallback;
+  }
+
+  // Local frontend `/assets/...` static paths stay untouched
+  if (cleanPath.startsWith("assets/")) {
+    return `/${cleanPath}`;
+  }
 
   // Legacy subdirectory paths (e.g. "business/uttarakhand/2023/05/foo.jpeg",
   // "marketplace/...", "job_images/...", "property/...") live under Laravel's public /storage/ disk.
@@ -66,6 +79,5 @@ export function resolveMediaUrl(src?: string | null, fallback = "/assets/bannerI
     return `${legacyBase}/${cleanPath}`;
   }
 
-  const base = ENV.MEDIA_URL.replace(/\/+$/, "");
   return `${base}/${cleanPath}`;
 }

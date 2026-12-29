@@ -4,6 +4,7 @@ import {
   getListingStats,
   getCategoryListingCounts,
   getAdminModuleTracking,
+  getAdminOverviewCounts,
 } from "./stat.controller.js";
 import { validateRequest } from "../../middleware/validate-request.js";
 import { requireAuth, requireRoles } from "../../middleware/auth.js";
@@ -12,7 +13,14 @@ import { asyncHandler } from "../../middleware/async-handler.js";
 
 export const statRouter = Router();
 
-// ─── Admin Category & Module Tracking Analytics ─────────────────────────────
+// ─── Admin Overview & Module Tracking Analytics ─────────────────────────────
+statRouter.get(
+  "/admin/overview",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
+  asyncHandler(getAdminOverviewCounts)
+);
+
 statRouter.get(
   "/category-counts",
   requireAuth,

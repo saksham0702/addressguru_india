@@ -5,6 +5,7 @@ import { MapPin, Globe, Video, ChevronDown, Search } from "lucide-react";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { LocationCity } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { catalogService } from "@/services/catalog.service";
 import { resolveHasWebsite } from "@/utils/validation";
 
 export interface ContactAndSocialState {
@@ -29,11 +30,13 @@ export interface ContactAndSocialState {
 export interface ContactAndSocialSectionProps {
   value: ContactAndSocialState;
   onChange: <K extends keyof ContactAndSocialState>(key: K, val: ContactAndSocialState[K]) => void;
+  onCitySelect?: (city: LocationCity) => void;
   cities?: LocationCity[];
   errors?: Record<string, string>;
   showAddress?: boolean;
   showAlternatePhone?: boolean;
   showSocialAndWebsite?: boolean;
+  showVideoAndSocial?: boolean;
   heading?: string;
 }
 
@@ -44,11 +47,13 @@ export interface ContactAndSocialSectionProps {
 export default function ContactAndSocialSection({
   value,
   onChange,
+  onCitySelect,
   cities,
   errors = {},
   showAddress = true,
   showAlternatePhone = true,
   showSocialAndWebsite = true,
+  showVideoAndSocial = true,
   heading = "Contact & Location Details",
 }: ContactAndSocialSectionProps) {
   const { cities: liveCities } = useClassifieds();
@@ -56,9 +61,39 @@ export default function ContactAndSocialSection({
     cities && cities.length > 0 ? cities : liveCities;
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
   const [citySearch, setCitySearch] = useState("");
+  const [remoteCities, setRemoteCities] = useState<LocationCity[] | null>(null);
+  const [searchingCities, setSearchingCities] = useState(false);
   const [localityDropdownOpen, setLocalityDropdownOpen] = useState(false);
   const [localitySearch, setLocalitySearch] = useState("");
   const cityContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const q = citySearch.trim();
+    if (q.length < 2) {
+      setRemoteCities(null);
+      setSearchingCities(false);
+      return;
+    }
+    let active = true;
+    setSearchingCities(true);
+    const timer = setTimeout(() => {
+      catalogService
+        .searchCities(q, 50)
+        .then((res) => {
+          if (active) setRemoteCities(Array.isArray(res) ? res : []);
+        })
+        .catch(() => {
+          if (active) setRemoteCities(null);
+        })
+        .finally(() => {
+          if (active) setSearchingCities(false);
+        });
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [citySearch]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -74,18 +109,20 @@ export default function ContactAndSocialSection({
 
   const selectedCityObj = useMemo(
     () =>
-      cityOptions.find((c) => c.name.toLowerCase() === value.city.toLowerCase()) ||
-      cityOptions[0],
+      value.city
+        ? cityOptions.find((c) => c.name.toLowerCase() === value.city.toLowerCase())
+        : undefined,
     [cityOptions, value.city]
   );
 
   const filteredCities = useMemo(() => {
     const q = citySearch.toLowerCase().trim();
     if (!q) return cityOptions;
+    if (q.length >= 2 && remoteCities) return remoteCities;
     return cityOptions.filter(
       (c) => c.name.toLowerCase().includes(q) || (c.state || "").toLowerCase().includes(q)
     );
-  }, [cityOptions, citySearch]);
+  }, [cityOptions, citySearch, remoteCities]);
 
   const localityOptions = useMemo(() => {
     const base = selectedCityObj?.localities || [];
@@ -203,30 +240,37 @@ export default function ContactAndSocialSection({
                 />
               </div>
               <div className="max-h-52 overflow-y-auto divide-y divide-gray-50">
-                {filteredCities.map((cityItem) => (
-                  <button
-                    key={cityItem.id}
-                    type="button"
-                    onClick={() => {
-                      const isChangingCity =
-                        cityItem.name.toLowerCase() !== value.city.toLowerCase();
-                      onChange("city", cityItem.name);
-                      if (isChangingCity) {
-                        onChange("locality", "");
-                      }
-                      setCityDropdownOpen(false);
-                      setCitySearch("");
-                    }}
-                    className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-orange-50 transition cursor-pointer ${
-                      cityItem.name.toLowerCase() === value.city.toLowerCase()
-                        ? "bg-orange-50 text-[#FF6E04] font-semibold"
-                        : "text-gray-700"
-                    }`}
-                  >
-                    <span>{cityItem.name}</span>
-                    <span className="text-[11px] text-gray-400">{cityItem.state}</span>
-                  </button>
-                ))}
+                {searchingCities ? (
+                  <p className="px-3.5 py-3 text-xs text-gray-400 text-center">Searching cities...</p>
+                ) : filteredCities.length === 0 ? (
+                  <p className="px-3.5 py-3 text-xs text-gray-400 text-center">No matching cities found</p>
+                ) : (
+                  filteredCities.map((cityItem) => (
+                    <button
+                      key={cityItem.id}
+                      type="button"
+                      onClick={() => {
+                        const isChangingCity =
+                          cityItem.name.toLowerCase() !== value.city.toLowerCase();
+                        onChange("city", cityItem.name);
+                        onCitySelect?.(cityItem);
+                        if (isChangingCity) {
+                          onChange("locality", "");
+                        }
+                        setCityDropdownOpen(false);
+                        setCitySearch("");
+                      }}
+                      className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-orange-50 transition cursor-pointer ${
+                        cityItem.name.toLowerCase() === value.city.toLowerCase()
+                          ? "bg-orange-50 text-[#FF6E04] font-semibold"
+                          : "text-gray-700"
+                      }`}
+                    >
+                      <span>{cityItem.name}</span>
+                      <span className="text-[11px] text-gray-400">{cityItem.state}</span>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -339,7 +383,7 @@ export default function ContactAndSocialSection({
             </div>
 
             {hasWebsite && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={`grid grid-cols-1 ${showVideoAndSocial ? "md:grid-cols-2" : ""} gap-4`}>
                 <div>
                   <label className="text-xs font-semibold text-gray-600 flex items-center gap-1.5 mb-1">
                     <Globe size={13} className="text-[#FF6E04]" /> Website URL
@@ -356,22 +400,24 @@ export default function ContactAndSocialSection({
                   )}
                 </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-gray-600 flex items-center gap-1.5 mb-1">
-                    <Video size={13} className="text-[#FF6E04]" /> Promo / Walkthrough Video URL
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://youtube.com/watch?v=..."
-                    value={value.videoLink}
-                    onChange={(e) => onChange("videoLink", e.target.value)}
-                    className={inputBase}
-                  />
-                </div>
+                {showVideoAndSocial && (
+                  <div>
+                    <label className="text-xs font-semibold text-gray-600 flex items-center gap-1.5 mb-1">
+                      <Video size={13} className="text-[#FF6E04]" /> Promo / Walkthrough Video URL
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://youtube.com/watch?v=..."
+                      value={value.videoLink}
+                      onChange={(e) => onChange("videoLink", e.target.value)}
+                      className={inputBase}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
-            {!hasWebsite && (
+            {!hasWebsite && showVideoAndSocial && (
               <div>
                 <label className="text-xs font-semibold text-gray-600 flex items-center gap-1.5 mb-1">
                   <Video size={13} className="text-[#FF6E04]" /> Promo / Walkthrough Video URL (Optional)
@@ -388,6 +434,7 @@ export default function ContactAndSocialSection({
           </div>
 
           {/* Social Links Grid */}
+          {showVideoAndSocial && (
           <div>
             <h3 className="text-sm font-semibold text-gray-700 mb-3">
               Social Media Profiles <span className="text-xs font-normal text-gray-400">(Optional)</span>
@@ -446,6 +493,7 @@ export default function ContactAndSocialSection({
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
     </div>

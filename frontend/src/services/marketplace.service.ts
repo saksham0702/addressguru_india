@@ -11,6 +11,8 @@ export interface GetMarketplaceParams {
   category?: string;
   condition?: string;
   status?: string;
+  viewType?: "all" | "completed" | "incomplete" | "deleted";
+  dateFilter?: "all" | "today";
   page?: number;
   limit?: number;
 }
@@ -46,6 +48,11 @@ function normalizeMarketplaceRow(item: any): MarketplaceListing {
     phone: item.phone || item.mobileNumber || "",
     locality: item.locality || "",
     address: item.address || "",
+    title: String(item.title || ""),
+    description: String(item.description || ""),
+    email: item.email || "",
+    countryCode: item.countryCode || "+91",
+    views: Number(item.views ?? 0) || 0,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };
@@ -196,9 +203,9 @@ export const marketplaceService = {
 
   async getAdminItems(params: GetMarketplaceParams = {}) {
     if (!ENV.USE_MOCK_DATA) {
-      const raw = await apiClient.get<any>("/marketplace", {
+      const raw = await apiClient.get<any>("/marketplace/admin", {
         ...params,
-        limit: params.limit ?? 100,
+        limit: params.limit ?? 20,
       } as Record<string, string | number>);
       const rawList = Array.isArray(raw?.items)
         ? raw.items
@@ -209,9 +216,29 @@ export const marketplaceService = {
       return {
         items: list,
         total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+        page: Number(raw?.pagination?.page ?? params.page ?? 1),
+        limit: Number(raw?.pagination?.limit ?? params.limit ?? 20),
+        totalPages: Number(raw?.pagination?.totalPages ?? 1),
+        totalAll: Number(raw?.totalAll ?? raw?.pagination?.total ?? list.length),
+        incompleteCount: Number(raw?.incompleteCount ?? 0),
+        deletedCount: Number(raw?.deletedCount ?? 0),
+        todayCount: Number(raw?.todayCount ?? 0),
+        statusCounts: raw?.statusCounts ?? {
+          pending: 0,
+          approved: 0,
+          rejected: 0,
+        },
       };
     }
-    return this.getItems(params);
+    const res = await this.getItems(params);
+    return {
+      ...res,
+      totalAll: res.total,
+      incompleteCount: 0,
+      deletedCount: 0,
+      todayCount: 0,
+      statusCounts: { pending: 0, approved: 0, rejected: 0 },
+    };
   },
 
   async updateItem(id: string, updates: Partial<MarketplaceListing>): Promise<MarketplaceListing | null> {

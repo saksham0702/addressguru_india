@@ -297,7 +297,18 @@ export const catalogService = {
       const promise = apiClient
         .get<Plan[]>(`/plans${query}`)
         .then((res) => {
-          const list = Array.isArray(res) ? res : [];
+          const list = (Array.isArray(res) ? res : []).map((p: any) => {
+            const rawCycle = String(p.billingPeriod || p.billingCycle || "").toLowerCase();
+            const billingPeriod =
+              rawCycle === "year" || rawCycle === "yearly" || rawCycle === "annual"
+                ? "yearly"
+                : rawCycle === "month" || rawCycle === "monthly"
+                  ? "monthly"
+                  : rawCycle === "one_time" || rawCycle === "one-time" || rawCycle === "onetime"
+                    ? "one-time"
+                    : rawCycle || "yearly";
+            return { ...p, billingPeriod };
+          });
           plansCache.set(key, { data: list, ts: Date.now() });
           return list;
         })

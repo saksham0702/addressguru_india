@@ -96,6 +96,7 @@ export default function ImageUploadSections({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [urlInput, setUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
@@ -127,19 +128,35 @@ export default function ImageUploadSections({
   const handleGalleryFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const remainingSlots = Math.max(0, maxImages - images.length);
+    if (remainingSlots <= 0) {
+      setUploadError(`Maximum ${maxImages} images allowed. Remove a photo to add more.`);
+      return;
+    }
     const chosen = Array.from(files).slice(0, remainingSlots);
-    if (chosen.length === 0) return;
+    if (files.length > remainingSlots) {
+      setUploadError(`Only ${remainingSlots} more image(s) allowed (limit ${maxImages}).`);
+    } else {
+      setUploadError(null);
+    }
 
     if (!ENV.USE_MOCK_DATA) {
       setUploading(true);
+      setUploadError(null);
       try {
         const uploadedUrls = await uploadMultipleMedia(chosen);
+        if (uploadedUrls.length === 0) {
+          setUploadError("Image upload returned no URLs. Please try PNG, JPG, or WebP files.");
+          return;
+        }
         const next = [...images, ...uploadedUrls];
         onImagesChange(next);
         if (images.length === 0 && next.length > 0) setSelectedIndex(0);
         return;
-      } catch {
-        // Fallback to data URL only if upload fails
+      } catch (err: any) {
+        setUploadError(
+          err?.message || "Failed to upload image(s). Please use PNG, JPG, or WebP under 5 MB."
+        );
+        return;
       } finally {
         setUploading(false);
       }
@@ -154,10 +171,25 @@ export default function ImageUploadSections({
   const handleAddImageUrl = () => {
     const clean = urlInput.trim();
     if (!clean || images.length >= maxImages) return;
+    const isValid = /^https?:\/\/.+/i.test(clean) || /^\/api\/v1\/media\//i.test(clean);
+    if (!isValid) {
+      setUploadError("Please enter a valid http:// or https:// image URL.");
+      return;
+    }
+    setUploadError(null);
     const next = [...images, clean];
     onImagesChange(next);
     setSelectedIndex(next.length - 1);
     setUrlInput("");
+  };
+
+  const handleSetAsCover = (idx: number) => {
+    if (idx <= 0 || idx >= images.length) return;
+    const next = [...images];
+    const [picked] = next.splice(idx, 1);
+    next.unshift(picked);
+    onImagesChange(next);
+    setSelectedIndex(0);
   };
 
   const handleRemoveImage = (idx: number) => {
@@ -191,6 +223,7 @@ export default function ImageUploadSections({
       ctx.drawImage(img, dx, dy, drawW, drawH);
       try {
         let finalUrl = "";
+        setUploadError(null);
         if (!ENV.USE_MOCK_DATA) {
           const blob = await new Promise<Blob | null>((resolve) =>
             canvas.toBlob(resolve, "image/jpeg", 0.9)
@@ -199,13 +232,24 @@ export default function ImageUploadSections({
             setUploading(true);
             try {
               finalUrl = await uploadSingleMedia(blob, `${cropTarget.mode}-${Date.now()}.jpg`);
+            } catch (err: any) {
+              setUploadError(
+                err?.message || "Failed to upload cropped image. Please try again."
+              );
+              setCropTarget(null);
+              return;
             } finally {
               setUploading(false);
             }
           }
         }
-        if (!finalUrl) {
+        if (!finalUrl && ENV.USE_MOCK_DATA) {
           finalUrl = canvas.toDataURL("image/jpeg", 0.9);
+        }
+        if (!finalUrl) {
+          setUploadError("Could not process cropped image. Please try another file.");
+          setCropTarget(null);
+          return;
         }
         if (cropTarget.mode === "logo") {
           onLogoChange?.(finalUrl);
@@ -215,13 +259,16 @@ export default function ImageUploadSections({
           onImagesChange(updated);
         }
       } catch {
-        // External URL without CORS falls back cleanly to unmodified image
-        if (cropTarget.mode === "logo") onLogoChange?.(cropTarget.src);
+        setUploadError("Could not crop this image (it may be from an external domain).");
       }
       setCropTarget(null);
     };
     img.onerror = () => {
-      if (cropTarget.mode === "logo") onLogoChange?.(cropTarget.src);
+      if (ENV.USE_MOCK_DATA && cropTarget.mode === "logo") {
+        onLogoChange?.(cropTarget.src);
+      } else {
+        setUploadError("Unable to load this image for cropping (check format or cross-origin policy).");
+      }
       setCropTarget(null);
     };
     img.src = cropTarget.src;
@@ -229,6 +276,23 @@ export default function ImageUploadSections({
 
   return (
     <div className="space-y-8">
+      {uploading && (
+        <div className="rounded-lg bg-orange-50 border border-orange-200 px-3.5 py-2 text-xs font-semibold text-[#FF6E04]">
+          Uploading image to server...
+        </div>
+      )}
+      {uploadError && (
+        <div className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="text-red-500 hover:text-red-800 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {/* Logo / Feature Avatar Section */}
       {showLogo && (
         <div className="border-b border-gray-100 pb-6">
@@ -271,8 +335,9 @@ export default function ImageUploadSections({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={uploading}
                   onClick={() => logoInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF6E04] hover:bg-[#e56303] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#FF6E04] hover:bg-[#e56303] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer shadow-xs"
                 >
                   <UploadCloud size={15} />
                   <span>{logo ? "Replace Logo" : "Upload Logo"}</span>
@@ -281,14 +346,15 @@ export default function ImageUploadSections({
                 {logo && (
                   <button
                     type="button"
+                    disabled={uploading}
                     onClick={() => {
-                      setCropTarget({ src: logo, mode: "logo" });
+                      setCropTarget({ src: resolveMediaUrl(logo, "/assets/bannerImg.png"), mode: "logo" });
                       setPreset(ASPECT_PRESETS[2]);
                       setZoom(1);
                       setOffsetX(0);
                       setOffsetY(0);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-xs font-semibold text-gray-700 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50 text-xs font-semibold text-gray-700 transition cursor-pointer"
                   >
                     <Crop size={14} />
                     <span>Crop Logo</span>
@@ -390,16 +456,26 @@ export default function ImageUploadSections({
                 <span className="px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold">
                   {activeIndex === 0 ? "Cover Photo" : `Photo ${activeIndex + 1} of ${images.length}`}
                 </span>
+                {activeIndex > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetAsCover(activeIndex)}
+                    className="bg-white/95 hover:bg-white text-gray-800 px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shadow-sm cursor-pointer"
+                  >
+                    Set as Cover
+                  </button>
+                )}
                 <button
                   type="button"
+                  disabled={uploading}
                   onClick={() => {
-                    setCropTarget({ src: images[activeIndex], mode: "gallery", index: activeIndex });
+                    setCropTarget({ src: resolveMediaUrl(images[activeIndex], "/assets/bannerImg.png"), mode: "gallery", index: activeIndex });
                     setPreset(ASPECT_PRESETS[0]);
                     setZoom(1);
                     setOffsetX(0);
                     setOffsetY(0);
                   }}
-                  className="bg-white/95 hover:bg-white text-gray-800 px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shadow-sm cursor-pointer"
+                  className="bg-white/95 hover:bg-white disabled:opacity-50 text-gray-800 px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 shadow-sm cursor-pointer"
                 >
                   <Crop size={13} /> Crop
                 </button>

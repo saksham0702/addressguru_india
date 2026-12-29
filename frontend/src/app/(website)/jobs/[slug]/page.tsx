@@ -21,6 +21,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { jobService } from "@/services/job.service";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
+import { resolveMediaUrl } from "@/config/env";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { validatePhoneDigits } from "@/utils/phone";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
@@ -124,11 +125,23 @@ export default function JobDetailPage({
     );
   }
 
+  const periodRaw = String((job as any).salaryPeriod || "monthly").toLowerCase();
+  const periodSuffix =
+    periodRaw === "yearly" || periodRaw === "annual"
+      ? "yr"
+      : periodRaw === "weekly"
+      ? "wk"
+      : periodRaw === "hourly"
+      ? "hr"
+      : periodRaw === "daily"
+      ? "day"
+      : "mo";
+
   const salaryDisplay =
     job.salaryMin && job.salaryMax
-      ? `${formatCurrency(job.salaryMin)} - ${formatCurrency(job.salaryMax)} / mo`
+      ? `${formatCurrency(job.salaryMin)} - ${formatCurrency(job.salaryMax)} / ${periodSuffix}`
       : job.salaryMin
-      ? `${formatCurrency(job.salaryMin)} / mo`
+      ? `${formatCurrency(job.salaryMin)} / ${periodSuffix}`
       : "Competitive Package";
 
   const handleInlineApply = async (e: React.FormEvent) => {
@@ -144,7 +157,12 @@ export default function JobDetailPage({
     }
     setSubmitting(true);
     try {
-      await jobService.applyToJob(job.id);
+      await jobService.applyToJob(job.id, {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: `${countryCode} ${phone}`,
+        coverLetter: `Experience: ${experience || "Not specified"} — ${coverNote || "Interested in this position."}`,
+      });
       await submitEnquiry({
         listingId: job.id,
         listingTitle: job.title,
@@ -187,7 +205,7 @@ export default function JobDetailPage({
                 <div className="flex items-start gap-4">
                   <div className="w-16 h-16 rounded-xl border border-gray-200 bg-white p-1.5 shrink-0 flex items-center justify-center">
                     <img
-                      src={job.companyLogo || "/assets/Job/adxventure.png"}
+                      src={resolveMediaUrl(job.companyLogo, "/assets/Job/adxventure.png")}
                       alt={job.companyName}
                       className="w-full h-full object-contain"
                     />

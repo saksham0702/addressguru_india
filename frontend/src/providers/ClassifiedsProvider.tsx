@@ -154,7 +154,6 @@ export function ClassifiedsProvider({
         return;
       }
       try {
-        mineLoadedUserRef.current = user.id;
         const [propRes, mktRes, jobRes, enqRes, clmRes] = await Promise.all([
           propertyService.getMyProperties(1, 50, user.id).catch(() => null),
           marketplaceService.getMyItems(1, 50, user.id).catch(() => null),
@@ -162,17 +161,23 @@ export function ClassifiedsProvider({
           catalogService.getEnquiries().catch(() => []),
           catalogService.getClaims().catch(() => []),
         ]);
-        setMyProperties(Array.isArray(propRes?.properties) ? propRes.properties : []);
-        setMyMarketplaceItems(Array.isArray(mktRes?.items) ? mktRes.items : []);
-        setMyJobs(Array.isArray(jobRes?.jobs) ? jobRes.jobs : []);
+        if (propRes) setMyProperties(Array.isArray(propRes.properties) ? propRes.properties : []);
+        if (mktRes) setMyMarketplaceItems(Array.isArray(mktRes.items) ? mktRes.items : []);
+        if (jobRes) setMyJobs(Array.isArray(jobRes.jobs) ? jobRes.jobs : []);
+        if (propRes && mktRes && jobRes) {
+          mineLoadedUserRef.current = user.id;
+        }
         setEnquiries(Array.isArray(enqRes) ? enqRes : []);
         setClaims(Array.isArray(clmRes) ? clmRes : []);
       } catch {
-        // ignore
+        // leave mineLoadedUserRef unset so retry can succeed
       }
     }
     hydrateMine();
   }, [user?.id, isDashboardRoute]);
+
+  const matchesRef = (item: { id: string; slug?: string }, ref: string) =>
+    String(item.id) === String(ref) || item.slug === ref;
 
   const createProperty = async (data: Partial<PropertyListing>) => {
     const created = await propertyService.createProperty({ createdById: user?.id, ...data });
@@ -185,8 +190,8 @@ export function ClassifiedsProvider({
   const updateProperty = async (id: string, updates: Partial<PropertyListing>) => {
     const updated = await propertyService.updateProperty(id, updates);
     if (updated) {
-      setProperties((prev) => prev.map((p) => (p.id === id ? updated : p)));
-      setMyProperties((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      setProperties((prev) => prev.map((p) => (matchesRef(p, id) ? updated : p)));
+      setMyProperties((prev) => prev.map((p) => (matchesRef(p, id) ? updated : p)));
       showToast("Property updated successfully!");
     }
     return updated;
@@ -199,18 +204,18 @@ export function ClassifiedsProvider({
   ) => {
     await propertyService.updatePropertyStatus(id, status, rejectionReason);
     setProperties((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status, rejectionReason } : p))
+      prev.map((p) => (matchesRef(p, id) ? { ...p, status, rejectionReason } : p))
     );
     setMyProperties((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status, rejectionReason } : p))
+      prev.map((p) => (matchesRef(p, id) ? { ...p, status, rejectionReason } : p))
     );
     showToast(`Property ${status}`);
   };
 
   const deleteProperty = async (id: string) => {
     await propertyService.deleteProperty(id);
-    setProperties((prev) => prev.filter((p) => p.id !== id));
-    setMyProperties((prev) => prev.filter((p) => p.id !== id));
+    setProperties((prev) => prev.filter((p) => !matchesRef(p, id)));
+    setMyProperties((prev) => prev.filter((p) => !matchesRef(p, id)));
     showToast("Property removed");
   };
 
@@ -225,8 +230,8 @@ export function ClassifiedsProvider({
   const updateMarketplaceItem = async (id: string, updates: Partial<MarketplaceListing>) => {
     const updated = await marketplaceService.updateItem(id, updates);
     if (updated) {
-      setMarketplaceItems((prev) => prev.map((m) => (m.id === id ? updated : m)));
-      setMyMarketplaceItems((prev) => prev.map((m) => (m.id === id ? updated : m)));
+      setMarketplaceItems((prev) => prev.map((m) => (matchesRef(m, id) ? updated : m)));
+      setMyMarketplaceItems((prev) => prev.map((m) => (matchesRef(m, id) ? updated : m)));
       showToast("Marketplace item updated!");
     }
     return updated;
@@ -239,18 +244,18 @@ export function ClassifiedsProvider({
   ) => {
     await marketplaceService.updateItemStatus(id, status, rejectionReason);
     setMarketplaceItems((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, status, rejectionReason } : m))
+      prev.map((m) => (matchesRef(m, id) ? { ...m, status, rejectionReason } : m))
     );
     setMyMarketplaceItems((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, status, rejectionReason } : m))
+      prev.map((m) => (matchesRef(m, id) ? { ...m, status, rejectionReason } : m))
     );
     showToast(`Product ${status}`);
   };
 
   const deleteMarketplaceItem = async (id: string) => {
     await marketplaceService.deleteItem(id);
-    setMarketplaceItems((prev) => prev.filter((m) => m.id !== id));
-    setMyMarketplaceItems((prev) => prev.filter((m) => m.id !== id));
+    setMarketplaceItems((prev) => prev.filter((m) => !matchesRef(m, id)));
+    setMyMarketplaceItems((prev) => prev.filter((m) => !matchesRef(m, id)));
     showToast("Marketplace item removed");
   };
 
@@ -265,8 +270,8 @@ export function ClassifiedsProvider({
   const updateJob = async (id: string, updates: Partial<JobListing>) => {
     const updated = await jobService.updateJob(id, updates);
     if (updated) {
-      setJobs((prev) => prev.map((j) => (j.id === id ? updated : j)));
-      setMyJobs((prev) => prev.map((j) => (j.id === id ? updated : j)));
+      setJobs((prev) => prev.map((j) => (matchesRef(j, id) ? updated : j)));
+      setMyJobs((prev) => prev.map((j) => (matchesRef(j, id) ? updated : j)));
       showToast("Job updated successfully!");
     }
     return updated;
@@ -279,18 +284,18 @@ export function ClassifiedsProvider({
   ) => {
     await jobService.updateJobStatus(id, status, rejectionReason);
     setJobs((prev) =>
-      prev.map((j) => (j.id === id ? { ...j, status, rejectionReason } : j))
+      prev.map((j) => (matchesRef(j, id) ? { ...j, status, rejectionReason } : j))
     );
     setMyJobs((prev) =>
-      prev.map((j) => (j.id === id ? { ...j, status, rejectionReason } : j))
+      prev.map((j) => (matchesRef(j, id) ? { ...j, status, rejectionReason } : j))
     );
     showToast(`Job ${status}`);
   };
 
   const deleteJob = async (id: string) => {
     await jobService.deleteJob(id);
-    setJobs((prev) => prev.filter((j) => j.id !== id));
-    setMyJobs((prev) => prev.filter((j) => j.id !== id));
+    setJobs((prev) => prev.filter((j) => !matchesRef(j, id)));
+    setMyJobs((prev) => prev.filter((j) => !matchesRef(j, id)));
     showToast("Job listing removed");
   };
 

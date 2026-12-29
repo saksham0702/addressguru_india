@@ -155,7 +155,18 @@ export default function PropertyDetailPage() {
     property.locality,
     property.city
   );
-  const priceText = formatCurrency(property.price, "₹");
+  const propPriceType = String((property as any).priceType || "").toLowerCase();
+  const priceText =
+    propPriceType === "free"
+      ? "Free"
+      : propPriceType === "contact" || propPriceType === "contact_for_price"
+        ? "Contact for Price"
+        : formatCurrency(property.price, "₹");
+  const displayAreaUnit = (property as any).areaUnit || "Sq. Ft.";
+  const showPeriod =
+    Boolean(property.pricePeriod) &&
+    !["total", "one-time"].includes(String(property.pricePeriod).toLowerCase()) &&
+    !["free", "contact", "contact_for_price"].includes(propPriceType);
   const isRent =
     property.listingType === "For Rent" || property.listingType === "For Lease";
   const hasWideCollage = (property.images?.length || 0) >= 5;
@@ -278,7 +289,7 @@ export default function PropertyDetailPage() {
                   <span className="text-2xl font-extrabold text-[#323232]">
                     {priceText}
                   </span>
-                  {property.pricePeriod && (
+                  {showPeriod && (
                     <span className="text-xs font-medium text-gray-500">
                       / {property.pricePeriod}
                     </span>
@@ -287,7 +298,7 @@ export default function PropertyDetailPage() {
 
                 <div className="flex items-center gap-3 text-xs font-semibold text-[#4E5157]">
                   {property.areaSqFt ? (
-                    <span>{property.areaSqFt.toLocaleString("en-IN")} Sq. Ft.</span>
+                    <span>{property.areaSqFt.toLocaleString("en-IN")} {displayAreaUnit}</span>
                   ) : null}
                   {property.bedrooms ? <span>• {property.bedrooms} BHK</span> : null}
                 </div>
@@ -310,7 +321,7 @@ export default function PropertyDetailPage() {
               <DetailTile
                 icon={<Maximize2 className="w-4 h-4" />}
                 label="Built-up Area"
-                value={property.areaSqFt ? `${property.areaSqFt.toLocaleString("en-IN")} Sq. Ft.` : undefined}
+                value={property.areaSqFt ? `${property.areaSqFt.toLocaleString("en-IN")} ${displayAreaUnit}` : undefined}
               />
               <DetailTile
                 icon={<BedDouble className="w-4 h-4" />}

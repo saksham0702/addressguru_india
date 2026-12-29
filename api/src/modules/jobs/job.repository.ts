@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { getStartOfTodayIst } from "../../common/utils/date.js";
 import type {
   CreateJobListingInput,
   UpdateJobListingInput,
@@ -9,10 +10,25 @@ import type {
 export class JobRepository {
   async findAll(query: JobFilterQuery) {
     const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
-    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
+    const maxLimit = (query as any).isAdminQuery ? 100 : 50;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(maxLimit, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
-    const where: any = { isDeleted: false };
+    const isAdminQuery = Boolean((query as any).isAdminQuery);
+    const viewType = String((query as any).viewType ?? "all").toLowerCase();
+    const dateFilter = String((query as any).dateFilter ?? "").toLowerCase();
+    const where: any = isAdminQuery && viewType === "deleted"
+      ? { isDeleted: true }
+      : { isDeleted: false };
+
+    if (isAdminQuery && viewType === "incomplete") {
+      where.stepCompleted = { lt: 4 };
+    } else if (isAdminQuery && viewType === "completed") {
+      where.stepCompleted = { gte: 4 };
+    }
+    if (isAdminQuery && dateFilter === "today") {
+      where.createdAt = { gte: getStartOfTodayIst() };
+    }
 
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.subCategoryId) where.subCategoryId = query.subCategoryId;
@@ -36,7 +52,16 @@ export class JobRepository {
     if (query.sector) where.sector = { equals: query.sector, mode: "insensitive" };
     if (query.jobType) {
       const jt = query.jobType.trim().toLowerCase().replace(/\s+/g, "-");
-      where.jobType = { equals: jt, mode: "insensitive" };
+      const jtSpace = jt.replace(/-/g, " ");
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        {
+          OR: [
+            { jobType: { equals: jt, mode: "insensitive" } },
+            { jobType: { equals: jtSpace, mode: "insensitive" } },
+          ],
+        },
+      ];
     }
     if (query.workMode) where.workMode = { equals: query.workMode, mode: "insensitive" };
     if (query.salaryPeriod) where.salaryPeriod = { equals: query.salaryPeriod, mode: "insensitive" };
@@ -57,34 +82,59 @@ export class JobRepository {
     }
 
     if (query.search) {
-      where.OR = [
-        { title: { contains: query.search, mode: "insensitive" } },
-        { description: { contains: query.search, mode: "insensitive" } },
-        { companyName: { contains: query.search, mode: "insensitive" } },
-        { area: { contains: query.search, mode: "insensitive" } },
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        {
+          OR: [
+            { title: { contains: query.search, mode: "insensitive" } },
+            { description: { contains: query.search, mode: "insensitive" } },
+            { companyName: { contains: query.search, mode: "insensitive" } },
+            { area: { contains: query.search, mode: "insensitive" } },
+          ],
+        },
       ];
     }
 
     const needCounts = Boolean((query as any).includeStatusCounts);
-    const [listings, total, totalAll, totalPending, totalApproved, totalRejected] =
-      await Promise.all([
-        prisma.jobListing.findMany({
-          where,
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            city: { select: { id: true, name: true, slug: true } },
-            plan: { select: { id: true, name: true, slug: true } },
-          },
-          orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
-          skip,
-          take: limit,
-        }),
-        prisma.jobListing.count({ where }),
-        needCounts ? prisma.jobListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
-        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
-        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
-        needCounts ? prisma.jobListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
-      ]);
+    const todayStart = getStartOfTodayIst();
+    const countBaseWhere = { ...where };
+    delete countBaseWhere.status;
+    const orderBy: any = isAdminQuery
+      ? [{ createdAt: "desc" }, { id: "desc" }]
+      : [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }];
+
+    const [
+      listings,
+      total,
+      totalAll,
+      totalPending,
+      totalApproved,
+      totalRejected,
+      incompleteCount,
+      deletedCount,
+      todayCount,
+    ] = await Promise.all([
+      prisma.jobListing.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          city: { select: { id: true, name: true, slug: true } },
+          plan: { select: { id: true, name: true, slug: true } },
+          createdBy: { select: { id: true, name: true, email: true, roles: true } },
+        },
+        orderBy,
+        skip,
+        take: limit,
+      }),
+      prisma.jobListing.count({ where }),
+      needCounts ? prisma.jobListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
+    ]);
 
     return {
       listings,
@@ -97,6 +147,9 @@ export class JobRepository {
       ...(needCounts
         ? {
             totalAll,
+            incompleteCount,
+            deletedCount,
+            todayCount,
             statusCounts: {
               pending: totalPending,
               approved: totalApproved,
@@ -133,9 +186,8 @@ export class JobRepository {
 
   async findBySlugOrId(identifier: string | number) {
     const str = String(identifier).trim();
-    const isNum = !Number.isNaN(Number(str)) && !str.includes("-");
-    if (isNum) {
-      const byId = await this.findById(Number(str));
+    if (/^\d+$/.test(str)) {
+      const byId = await this.findById(Number.parseInt(str, 10));
       if (byId) return byId;
     }
     return this.findBySlug(str);
@@ -206,6 +258,9 @@ export class JobRepository {
         responsibilities: data.responsibilities || [],
         benefits: data.benefits || [],
         skills: data.skills || [],
+        language: data.language || [],
+        images: data.images || [],
+        planId: data.planId ?? null,
         sector: data.sector,
         jobType: data.jobType,
         workMode: data.workMode || "on-site",
@@ -242,11 +297,14 @@ export class JobRepository {
         applicationDeadline: data.applicationDeadline ? new Date(data.applicationDeadline) : null,
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
+        isActive: true,
         stepCompleted: data.stepCompleted ?? 4,
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
         city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
       },
     });
   }
@@ -263,6 +321,8 @@ export class JobRepository {
       include: {
         category: { select: { id: true, name: true, slug: true } },
         city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
       },
     });
   }
@@ -279,14 +339,19 @@ export class JobRepository {
       data.rejectedById = null;
       data.rejectionReason = null;
       data.isPublished = true;
+      data.isActive = true;
     } else if (status === "REJECTED") {
       data.rejectedById = adminId ?? null;
       data.rejectionReason = rejectionReason ?? null;
       data.approvedById = null;
+      data.isPublished = false;
+      data.isActive = false;
     } else {
       data.approvedById = null;
       data.rejectedById = null;
       data.rejectionReason = null;
+      data.isPublished = false;
+      data.isActive = false;
     }
 
     return prisma.jobListing.update({

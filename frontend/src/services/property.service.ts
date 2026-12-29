@@ -12,6 +12,8 @@ export interface GetPropertiesParams {
   category?: string;
   subType?: string;
   status?: string;
+  viewType?: "all" | "completed" | "incomplete" | "deleted";
+  dateFilter?: "all" | "today";
   page?: number;
   limit?: number;
 }
@@ -41,10 +43,16 @@ function normalizePropertyRow(item: any): PropertyListing {
         : item.subCategory || "",
     price: Number(item.price ?? item.priceAmount ?? 0) || 0,
     areaSqFt: Number(item.areaSqFt ?? item.areaSize ?? 0) || 0,
+    areaUnit: item.areaUnit || "Sq. Ft.",
     contactName: item.contactName || item.contactPersonName || "",
     phone: item.phone || item.mobileNumber || "",
     locality: item.locality || "",
     address: item.address || "",
+    title: String(item.title || ""),
+    description: String(item.description || ""),
+    email: item.email || "",
+    countryCode: item.countryCode || "+91",
+    views: Number(item.views ?? 0) || 0,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };
@@ -204,9 +212,9 @@ export const propertyService = {
 
   async getAdminProperties(params: GetPropertiesParams = {}) {
     if (!ENV.USE_MOCK_DATA) {
-      const raw = await apiClient.get<any>("/properties", {
+      const raw = await apiClient.get<any>("/properties/admin", {
         ...params,
-        limit: params.limit ?? 100,
+        limit: params.limit ?? 20,
       } as Record<string, string | number>);
       const rawList = Array.isArray(raw?.properties)
         ? raw.properties
@@ -217,9 +225,29 @@ export const propertyService = {
       return {
         properties: list,
         total: Number(raw?.total ?? raw?.pagination?.total ?? list.length),
+        page: Number(raw?.pagination?.page ?? params.page ?? 1),
+        limit: Number(raw?.pagination?.limit ?? params.limit ?? 20),
+        totalPages: Number(raw?.pagination?.totalPages ?? 1),
+        totalAll: Number(raw?.totalAll ?? raw?.pagination?.total ?? list.length),
+        incompleteCount: Number(raw?.incompleteCount ?? 0),
+        deletedCount: Number(raw?.deletedCount ?? 0),
+        todayCount: Number(raw?.todayCount ?? 0),
+        statusCounts: raw?.statusCounts ?? {
+          pending: 0,
+          approved: 0,
+          rejected: 0,
+        },
       };
     }
-    return this.getProperties(params);
+    const res = await this.getProperties(params);
+    return {
+      ...res,
+      totalAll: res.total,
+      incompleteCount: 0,
+      deletedCount: 0,
+      todayCount: 0,
+      statusCounts: { pending: 0, approved: 0, rejected: 0 },
+    };
   },
 
   async updateProperty(id: string, updates: Partial<PropertyListing>): Promise<PropertyListing | null> {

@@ -14,12 +14,14 @@ import {
   MessageCircle,
   Trash2,
   RotateCcw,
+  RotateCw,
   Pencil,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { propertyService } from "@/services/property.service";
+import { resolveMediaUrl } from "@/config/env";
 import { FollowUpEntry, PropertyListing } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -38,37 +40,78 @@ import {
 
 export default function AdminPropertyListingsPage() {
   const { authReady } = useAuth();
-  const { properties: contextProperties, updatePropertyStatus, deleteProperty } = useClassifieds();
+  const { updatePropertyStatus, deleteProperty } = useClassifieds();
   const { showToast } = useToast();
-  const [serverProperties, setServerProperties] = useState<PropertyListing[] | null>(null);
+  const [serverProperties, setServerProperties] = useState<PropertyListing[]>([]);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const [serverCounts, setServerCounts] = useState({
+    all: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    incomplete: 0,
+    deleted: 0,
+    today: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const fetchAdminProperties = useCallback(async () => {
-    try {
-      const res = await propertyService.getAdminProperties({ limit: 100 });
-      if (Array.isArray(res?.properties)) {
-        setServerProperties(res.properties);
-      }
-    } catch {
-      // Fallback to contextProperties
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!authReady) return;
-    fetchAdminProperties();
-  }, [authReady, fetchAdminProperties]);
-
-  const properties = serverProperties ?? contextProperties;
-
+  const [viewType, setViewType] = useState<"all" | "incomplete" | "deleted">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today">("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [perPage, setPerPage] = useState(25);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [localMeta, setLocalMeta] = useState<
     Record<string, { isSold?: boolean; rejectionReason?: string; followUps?: FollowUpEntry[] }>
   >({});
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchAdminProperties = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await propertyService.getAdminProperties({
+        page,
+        limit: perPage,
+        viewType,
+        dateFilter: dateFilter === "today" ? "today" : undefined,
+        status: statusFilter === "all" ? "ALL" : statusFilter.toUpperCase(),
+        search: debouncedSearch || undefined,
+      });
+      setServerProperties(Array.isArray(res?.properties) ? res.properties : []);
+      setServerTotal(Number(res?.total ?? 0));
+      setServerTotalPages(Math.max(1, Number(res?.totalPages ?? 1)));
+      setServerCounts({
+        all: Number(res?.totalAll ?? res?.total ?? 0),
+        pending: Number(res?.statusCounts?.pending ?? 0),
+        approved: Number(res?.statusCounts?.approved ?? 0),
+        rejected: Number(res?.statusCounts?.rejected ?? 0),
+        incomplete: Number(res?.incompleteCount ?? 0),
+        deleted: Number(res?.deletedCount ?? 0),
+        today: Number(res?.todayCount ?? 0),
+      });
+    } catch (err: any) {
+      const msg = err?.message || "Failed to load admin property listings";
+      setLoadError(msg);
+      showToast(msg, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, perPage, viewType, dateFilter, statusFilter, debouncedSearch, showToast]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    fetchAdminProperties();
+  }, [authReady, fetchAdminProperties]);
 
   const [followUpTarget, setFollowUpTarget] = useState<PropertyListing | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PropertyListing | null>(null);
@@ -79,48 +122,35 @@ export default function AdminPropertyListingsPage() {
     pendingReason?: string;
   } | null>(null);
 
-  const counts = useMemo(
-    () => ({
-      all: properties.length,
-      pending: properties.filter((p) => p.status === "pending").length,
-      approved: properties.filter((p) => p.status === "approved").length,
-      rejected: properties.filter((p) => p.status === "rejected").length,
-    }),
-    [properties]
-  );
+  const counts = serverCounts;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return properties.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
-      if (roleFilter !== "all" && (p.createdBy?.role || "agent") !== roleFilter) return false;
-      if (q) {
-        return (
-          p.title.toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q) ||
-          p.locality.toLowerCase().includes(q) ||
-          p.contactName.toLowerCase().includes(q)
-        );
-      }
-      return true;
+    if (roleFilter === "all") return serverProperties;
+    return serverProperties.filter((p) => {
+      const rawRoles = Array.isArray((p.createdBy as any)?.roles)
+        ? (p.createdBy as any).roles.map((r: string) => String(r).toLowerCase())
+        : [(p.createdBy?.role || "user").toLowerCase()];
+      return rawRoles.includes(roleFilter);
     });
-  }, [properties, statusFilter, roleFilter, search]);
+  }, [serverProperties, roleFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const totalPages = serverTotalPages;
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const paginated = filtered;
 
   const handleWaConfirm = async (payload: WhatsappMessageConfirmPayload) => {
     if (!waState) return;
     const { prop, actionType, pendingReason } = waState;
     if (actionType === "approved") {
       await updatePropertyStatus(prop.id, "approved");
+      await fetchAdminProperties();
     } else if (actionType === "rejected") {
       await updatePropertyStatus(prop.id, "rejected", pendingReason);
       setLocalMeta((prev) => ({
         ...prev,
         [prop.id]: { ...prev[prop.id], rejectionReason: pendingReason },
       }));
+      await fetchAdminProperties();
     }
     const ch = [payload.sendWhatsapp ? "WhatsApp" : null, payload.sendEmail ? "Email" : null]
       .filter(Boolean)
@@ -162,11 +192,62 @@ export default function AdminPropertyListingsPage() {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 lg:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-lg font-extrabold text-slate-900">Property Listings</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200 text-xs font-bold">
-              {filtered.length} Properties
+              {serverTotal} Properties
             </span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+              {(
+                [
+                  { key: "all", label: `All (${counts.all})` },
+                  { key: "incomplete", label: `Incomplete (${counts.incomplete})` },
+                  { key: "deleted", label: `Deleted (${counts.deleted})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setViewType(tab.key);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    viewType === tab.key
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter((prev) => (prev === "today" ? "all" : "today"));
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                dateFilter === "today"
+                  ? "bg-orange-500 border-orange-500 text-white shadow-xs"
+                  : "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
+              }`}
+            >
+              Today ({counts.today})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                fetchAdminProperties();
+                showToast("Properties queue refreshed");
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer w-fit"
+            >
+              <RotateCw className="w-3.5 h-3.5" /> Refresh
+            </button>
           </div>
         </div>
 
@@ -202,7 +283,10 @@ export default function AdminPropertyListingsPage() {
                 <button
                   key={st.key}
                   type="button"
-                  onClick={() => setStatusFilter(st.key)}
+                  onClick={() => {
+                    setStatusFilter(st.key);
+                    setPage(1);
+                  }}
                   className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${
                     statusFilter === st.key
                       ? st.cls
@@ -217,7 +301,10 @@ export default function AdminPropertyListingsPage() {
             <div className="flex items-center gap-2.5 flex-wrap">
               <select
                 value={perPage}
-                onChange={(e) => setPerPage(Number(e.target.value))}
+                onChange={(e) => {
+                  setPerPage(Number(e.target.value));
+                  setPage(1);
+                }}
                 className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold"
               >
                 {[10, 25, 50].map((n) => (
@@ -227,7 +314,10 @@ export default function AdminPropertyListingsPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search title, locality, city..."
                 className="w-60 px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-orange-500"
               />
@@ -260,7 +350,19 @@ export default function AdminPropertyListingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-slate-400">
+                      Loading property listings...
+                    </TD>
+                  </tr>
+                ) : loadError ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-red-500">
+                      {loadError}
+                    </TD>
+                  </tr>
+                ) : paginated.length === 0 ? (
                   <tr>
                     <TD colSpan={8} className="py-12 text-center text-slate-400">
                       No properties found.
@@ -291,7 +393,7 @@ export default function AdminPropertyListingsPage() {
                         <TD vAlign="top">
                           <div className="w-20 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 relative">
                             <img
-                              src={prop.images?.[0] || "/assets/navLogo.png"}
+                              src={resolveMediaUrl(prop.images?.[0], "/assets/navLogo.png")}
                               alt={prop.title}
                               className="w-full h-full object-cover"
                             />
@@ -306,7 +408,7 @@ export default function AdminPropertyListingsPage() {
                         <TD vAlign="top">
                           <div className="space-y-1">
                             <span className="text-[10px] font-mono text-slate-400 mr-1">
-                              ({String(idx + 1).padStart(2, "0")})
+                              ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                             </span>
                             <Link
                               href={
@@ -322,19 +424,29 @@ export default function AdminPropertyListingsPage() {
                             </Link>
                             <div className="flex items-center gap-2 pt-0.5 flex-wrap">
                               <span className="text-sm font-black text-emerald-700">
-                                {formatCurrency(prop.price)}
-                                {prop.pricePeriod && prop.pricePeriod !== "total"
-                                  ? ` / ${prop.pricePeriod}`
-                                  : ""}
+                                {(prop as any).priceType === "free"
+                                  ? "Free"
+                                  : (prop as any).priceType === "contact" || (prop as any).priceType === "contact_for_price"
+                                    ? "Contact for Price"
+                                    : `${formatCurrency(prop.price)}${
+                                        prop.pricePeriod &&
+                                        !["total", "one-time"].includes(String(prop.pricePeriod).toLowerCase())
+                                          ? ` / ${prop.pricePeriod}`
+                                          : ""
+                                      }`}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setLocalMeta((prev) => ({
-                                    ...prev,
-                                    [prop.id]: { ...prev[prop.id], isSold: !isSold },
-                                  }));
-                                  showToast(isSold ? "Marked Available" : "Marked Sold / Leased");
+                                onClick={async () => {
+                                  try {
+                                    await propertyService.updateProperty(prop.slug || prop.id, {
+                                      isSold: !isSold,
+                                    });
+                                    showToast(isSold ? "Marked Available" : "Marked Sold / Leased");
+                                    await fetchAdminProperties();
+                                  } catch (err: any) {
+                                    showToast(err?.message || "Failed to update sold status", "error");
+                                  }
                                 }}
                                 className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 text-[10px] font-bold cursor-pointer"
                               >
@@ -356,7 +468,7 @@ export default function AdminPropertyListingsPage() {
                           </span>
                           <p className="text-[11px] text-slate-700 mt-1.5 font-medium">
                             {prop.bedrooms ? `${prop.bedrooms} BHK · ` : ""}
-                            {prop.areaSqFt} sq.ft
+                            {prop.areaSqFt} {(prop as any).areaUnit || "Sq. Ft."}
                             {prop.furnishing ? ` · ${prop.furnishing}` : ""}
                           </p>
                         </TD>
@@ -443,6 +555,7 @@ export default function AdminPropertyListingsPage() {
                                 type="button"
                                 onClick={async () => {
                                   await updatePropertyStatus(prop.id, "pending");
+                                  await fetchAdminProperties();
                                   showToast("Moved back to Pending", "info");
                                 }}
                                 className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
@@ -496,7 +609,7 @@ export default function AdminPropertyListingsPage() {
         <AdminPaginationBar
           page={safePage}
           totalPages={totalPages}
-          totalItems={filtered.length}
+          totalItems={serverTotal}
           entriesPerPage={perPage}
           onPageChange={setPage}
         />
@@ -578,6 +691,7 @@ export default function AdminPropertyListingsPage() {
         onConfirm={async () => {
           if (!deleteTarget) return;
           await deleteProperty(deleteTarget.id);
+          await fetchAdminProperties();
           setDeleteTarget(null);
         }}
       />

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   listMarketplace,
+  listAdminMarketplace,
   getApprovedMarketplace,
   getMyMarketplace,
   getMarketplaceBySlug,
@@ -16,12 +17,13 @@ import {
 import { validateRequest } from "../../middleware/validate-request.js";
 import {
   createMarketplaceListingSchema,
+  updateMarketplaceListingSchema,
   updateMarketplaceStepParamsSchema,
   updateMarketplaceStatusSchema,
   marketplaceSlugParamsSchema,
 } from "./marketplace.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
-import { requireAuth, optionalAuth } from "../../middleware/auth.js";
+import { requireAuth, optionalAuth, requireRoles } from "../../middleware/auth.js";
 import { sendSuccess } from "../../common/utils/response.js";
 import { prisma } from "../../lib/prisma.js";
 import { getCached, setCached } from "../../lib/memory-cache.js";
@@ -44,7 +46,7 @@ marketplaceRouter.get(
         orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
       }),
       prisma.category.findMany({
-        where: { type: "MARKETPLACE", isActive: true, deletedAt: null },
+        where: { type: "MARKETPLACE", isActive: true, isDeleted: false },
         select: { id: true, name: true, slug: true, parentId: true, icon: true, color: true, sortOrder: true },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
@@ -61,6 +63,7 @@ marketplaceRouter.get(
   })
 );
 marketplaceRouter.get("/", optionalAuth, asyncHandler(listMarketplace));
+marketplaceRouter.get("/admin", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(listAdminMarketplace));
 marketplaceRouter.get("/public/approved", asyncHandler(getApprovedMarketplace));
 marketplaceRouter.get("/user/me", requireAuth, asyncHandler(getMyMarketplace));
 
@@ -75,20 +78,22 @@ marketplaceRouter.post(
 marketplaceRouter.put(
   "/:slug",
   requireAuth,
-  validateRequest({ params: marketplaceSlugParamsSchema }),
+  validateRequest({ params: marketplaceSlugParamsSchema, body: updateMarketplaceListingSchema }),
   asyncHandler(updateMarketplaceListing)
 );
 
 marketplaceRouter.put(
   "/:slug/step/:step",
   requireAuth,
-  validateRequest({ params: updateMarketplaceStepParamsSchema }),
+  validateRequest({ params: updateMarketplaceStepParamsSchema, body: updateMarketplaceListingSchema }),
   asyncHandler(updateMarketplaceStep)
 );
 
 // ─── Status & Lifecycle ──────────────────────────────────────────────────────
 marketplaceRouter.patch(
   "/:id/status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updateMarketplaceStatusSchema }),
   asyncHandler(updateMarketplaceStatus)
 );

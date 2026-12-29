@@ -1,11 +1,18 @@
 import type { Request, Response } from "express";
 import { businessService } from "./business.service.js";
 import { sendSuccess } from "../../common/utils/response.js";
-import { BadRequestError } from "../../common/errors/app-error.js";
+import { BadRequestError, ForbiddenError } from "../../common/errors/app-error.js";
 import {
   applyBusinessPlanGating,
   assertPublicOrAuthorizedListing,
 } from "../../common/utils/plan-access.js";
+import {
+  assertOwnerOrAdmin,
+  getRequiredUserId,
+  hasAdminRole,
+  pickField,
+  stripAdminOnlyListingFields,
+} from "../../common/utils/listing-auth.js";
 import type {
   CreateBusinessListingInput,
   UpdateBusinessListingInput,
@@ -17,9 +24,12 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
   const result: Record<string, any> = {};
 
   const categoryId = body["categoryId"] ?? body["category_id"];
-  if (categoryId !== undefined) result["categoryId"] = Number(categoryId);
+  if (categoryId !== undefined && categoryId !== null && categoryId !== "" && categoryId !== "null") {
+    const parsedCat = Number(categoryId);
+    if (Number.isInteger(parsedCat) && parsedCat > 0) result["categoryId"] = parsedCat;
+  }
 
-  const subCategoryId = body["subCategoryId"] ?? body["sub_category_id"] ?? body["subcategory_id"];
+  const subCategoryId = pickField(body, "subCategoryId", "sub_category_id", "subcategory_id");
   if (subCategoryId !== undefined) {
     result["subCategoryId"] =
       subCategoryId !== null && subCategoryId !== "null" && subCategoryId !== ""
@@ -28,17 +38,26 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
   }
 
   const businessName = body["businessName"] ?? body["business_name"];
-  if (businessName !== undefined) result["businessName"] = String(businessName).trim();
+  if (businessName !== undefined && businessName !== null) {
+    result["businessName"] = String(businessName).trim();
+  }
 
   const businessAddress = body["businessAddress"] ?? body["business_address"];
-  if (businessAddress !== undefined) result["businessAddress"] = String(businessAddress).trim();
+  if (businessAddress !== undefined && businessAddress !== null) {
+    result["businessAddress"] = String(businessAddress).trim();
+  }
 
   const description = body["description"] ?? body["ad_description"];
-  if (description !== undefined) result["description"] = String(description).trim();
+  if (description !== undefined && description !== null) {
+    result["description"] = String(description).trim();
+  }
 
-  const establishedYear = body["establishedYear"] ?? body["establishment_year"];
+  const establishedYear = pickField(body, "establishedYear", "establishment_year", "est_year");
   if (establishedYear !== undefined) {
-    result["establishedYear"] = establishedYear ? Number(establishedYear) : null;
+    const parsedYear = establishedYear !== null && establishedYear !== "" && establishedYear !== "null"
+      ? Number(establishedYear)
+      : null;
+    result["establishedYear"] = parsedYear !== null && Number.isFinite(parsedYear) ? parsedYear : null;
   }
 
   const taxNumber =
@@ -47,24 +66,37 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
     body["gstNo"] ??
     body["gst_no"] ??
     body["uen_number"];
-  if (taxNumber !== undefined) result["taxNumber"] = taxNumber ? String(taxNumber).trim() : null;
+  if (taxNumber !== undefined) {
+    const cleanTax = taxNumber && String(taxNumber).trim() ? String(taxNumber).trim() : null;
+    result["taxNumber"] = cleanTax;
+    result["gstNo"] = cleanTax;
+  }
 
   const slug = body["slug"];
-  if (slug !== undefined) result["slug"] = String(slug).trim();
+  if (slug !== undefined && slug !== null && String(slug).trim()) {
+    result["slug"] = String(slug).trim();
+  }
 
   const toPositiveIntArray = (arr: unknown): number[] =>
-    Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+    Array.isArray(arr)
+      ? arr
+          .map((item) => {
+            if (item && typeof item === "object" && "id" in item) return Number((item as any).id);
+            return Number(item);
+          })
+          .filter((n) => Number.isInteger(n) && n > 0)
+      : [];
 
-  const facilities = body["facilities"];
+  const facilities = body["facilities"] ?? body["facility"];
   if (facilities !== undefined) result["facilities"] = toPositiveIntArray(facilities);
 
-  const services = body["services"];
+  const services = body["services"] ?? body["service"];
   if (services !== undefined) result["services"] = toPositiveIntArray(services);
 
-  const courses = body["courses"];
+  const courses = body["courses"] ?? body["course"];
   if (courses !== undefined) result["courses"] = toPositiveIntArray(courses);
 
-  const paymentModes = body["paymentModes"] ?? body["payments"];
+  const paymentModes = body["paymentModes"] ?? body["payments"] ?? body["payment"];
   if (paymentModes !== undefined) result["paymentModes"] = toPositiveIntArray(paymentModes);
 
   const workingHours = body["workingHours"] ?? body["hours"];
@@ -74,61 +106,93 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
   if (additionalFields !== undefined) result["additionalFields"] = additionalFields;
 
   const hasWebsite = body["hasWebsite"] ?? body["has_website"];
-  if (hasWebsite !== undefined) {
-    result["hasWebsite"] = Boolean(hasWebsite);
-    if (result["hasWebsite"] === false) {
+  if (hasWebsite !== undefined && hasWebsite !== null) {
+    const boolVal = hasWebsite === true || hasWebsite === "true" || hasWebsite === 1 || hasWebsite === "1";
+    result["hasWebsite"] = boolVal;
+    if (!boolVal) {
       result["websiteLink"] = null;
     }
   }
 
-  const websiteLink = body["websiteLink"] ?? body["website_link"];
+  const websiteLink = pickField(body, "websiteLink", "website_link", "web_link");
   if (websiteLink !== undefined && result["hasWebsite"] !== false) {
-    result["websiteLink"] = websiteLink;
+    const cleanUrl = websiteLink && String(websiteLink).trim() ? String(websiteLink).trim() : null;
+    result["websiteLink"] = cleanUrl;
   }
 
-  const videoLink = body["videoLink"] ?? body["video_link"];
-  if (videoLink !== undefined) result["videoLink"] = videoLink;
+  const videoLink = pickField(body, "videoLink", "video_link", "video");
+  if (videoLink !== undefined) {
+    result["videoLink"] = videoLink && String(videoLink).trim() ? String(videoLink).trim() : null;
+  }
 
-  const socialLinks = body["socialLinks"] ?? body["social_links"];
+  const socialLinks = pickField(body, "socialLinks", "social_links");
   if (socialLinks !== undefined) result["socialLinks"] = socialLinks;
 
-  const contactPersonName = body["contactPersonName"] ?? body["contact_person_name"];
+  const contactPersonName = pickField(body, "contactPersonName", "contact_person_name");
   if (contactPersonName !== undefined) result["contactPersonName"] = contactPersonName;
 
   const email = body["email"];
   if (email !== undefined) result["email"] = email;
 
-  const cityId = body["cityId"] ?? body["city_id"];
+  const cityId = pickField(body, "cityId", "city_id");
   if (cityId !== undefined) {
-    result["cityId"] = cityId ? Number(cityId) : null;
+    const parsedCity = cityId !== null && cityId !== "" && cityId !== "null" ? Number(cityId) : null;
+    result["cityId"] = parsedCity !== null && Number.isInteger(parsedCity) && parsedCity > 0 ? parsedCity : null;
   }
 
-  const countryCode = body["countryCode"] ?? body["country_code"];
+  const stateId = pickField(body, "stateId", "state_id");
+  if (stateId !== undefined) {
+    const parsedState = stateId !== null && stateId !== "" && stateId !== "null" ? Number(stateId) : null;
+    result["stateId"] = parsedState !== null && Number.isInteger(parsedState) && parsedState > 0 ? parsedState : null;
+  }
+
+  const countryCode = pickField(body, "countryCode", "country_code");
   if (countryCode !== undefined) result["countryCode"] = countryCode;
 
-  const mobileNumber = body["mobileNumber"] ?? body["mobile_number"];
+  const mobileNumber = pickField(body, "mobileNumber", "mobile_number");
   if (mobileNumber !== undefined) result["mobileNumber"] = mobileNumber;
 
-  const altCountryCode = body["altCountryCode"] ?? body["alt_country_code"];
+  const altCountryCode = pickField(body, "altCountryCode", "alt_country_code");
   if (altCountryCode !== undefined) result["altCountryCode"] = altCountryCode;
 
-  const alternateMobileNumber = body["alternateMobileNumber"] ?? body["alternate_mobile_number"];
+  const alternateMobileNumber = pickField(body, "alternateMobileNumber", "alternate_mobile_number");
   if (alternateMobileNumber !== undefined) result["alternateMobileNumber"] = alternateMobileNumber;
 
   const locality = body["locality"];
   if (locality !== undefined) result["locality"] = locality;
 
   const seo = body["seo"];
-  if (seo !== undefined) result["seo"] = seo;
+  if (seo !== undefined) {
+    result["seo"] = seo;
+  } else if (body["seoTitle"] !== undefined || body["seoDescription"] !== undefined) {
+    result["seo"] = {
+      ...(body["seoTitle"] !== undefined ? { title: body["seoTitle"] ?? "" } : {}),
+      ...(body["seoDescription"] !== undefined ? { description: body["seoDescription"] ?? "" } : {}),
+    };
+  }
 
   const logo = body["logo"];
-  if (logo !== undefined) result["logo"] = logo;
+  if (logo !== undefined) {
+    const cleanLogo = logo && String(logo).trim() ? String(logo).trim() : null;
+    result["logo"] = cleanLogo;
+    if (cleanLogo === null && body["photo"] === undefined) {
+      result["photo"] = null;
+    }
+  }
+
+  const photo = body["photo"] ?? body["path"];
+  if (photo !== undefined) {
+    result["photo"] = photo && String(photo).trim() ? String(photo).trim() : null;
+  }
 
   const images = body["images"];
   if (images !== undefined) result["images"] = Array.isArray(images) ? images : [];
 
-  const planId = body["planId"] ?? body["plan_id"];
-  if (planId !== undefined) result["planId"] = planId ? Number(planId) : null;
+  const planId = pickField(body, "planId", "plan_id");
+  if (planId !== undefined) {
+    const parsedPlan = planId !== null && planId !== "" && planId !== "null" ? Number(planId) : null;
+    result["planId"] = parsedPlan !== null && Number.isInteger(parsedPlan) && parsedPlan > 0 ? parsedPlan : null;
+  }
 
   const paymentStatus = body["paymentStatus"] ?? body["payment_status"];
   if (paymentStatus !== undefined) result["paymentStatus"] = paymentStatus;
@@ -153,17 +217,19 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
 
 function parseArrayQueryParam(val: any): number[] | undefined {
   if (!val) return undefined;
-  if (Array.isArray(val)) return val.map(Number);
+  if (Array.isArray(val)) {
+    const nums = val.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    return nums.length > 0 ? nums : undefined;
+  }
   if (typeof val === "string") {
-    return val.split(",").map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n));
+    const nums = val.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
+    return nums.length > 0 ? nums : undefined;
   }
   return undefined;
 }
 
 function canBypassPlanGate(listing: any, req: Request): boolean {
-  const roles = req.user?.roles || [];
-  const isAdminOrMod = roles.includes("ADMIN") || roles.includes("MODERATOR");
-  if (isAdminOrMod) return true;
+  if (hasAdminRole(req)) return true;
   const ownerId = listing?.createdById ?? listing?.createdBy?.id;
   return Boolean(
     req.user?.id && ownerId !== null && ownerId !== undefined && Number(ownerId) === Number(req.user.id)
@@ -172,10 +238,11 @@ function canBypassPlanGate(listing: any, req: Request): boolean {
 
 // ─── GET /api/v1/businesses ──────────────────────────────────────────────────
 export async function listBusinesses(req: Request, res: Response): Promise<void> {
-  const isAdminOrMod = (req.user?.roles || []).some((r) => r === "ADMIN" || r === "MODERATOR");
-  const requestedStatus = req.query["status"]
-    ? (String(req.query["status"]).toUpperCase() as any)
+  const isAdminOrMod = hasAdminRole(req);
+  const rawStatus = req.query["status"]
+    ? String(req.query["status"]).toUpperCase()
     : undefined;
+  const requestedStatus = rawStatus && rawStatus !== "ALL" ? (rawStatus as any) : undefined;
   const query: BusinessListingFilterQuery = {
     page: Number.isFinite(Number(req.query["page"])) ? Math.max(1, Number(req.query["page"])) : 1,
     limit: Number.isFinite(Number(req.query["limit"])) ? Math.min(100, Math.max(1, Number(req.query["limit"]))) : 20,
@@ -248,6 +315,10 @@ export async function getAdminCompletedListings(req: Request, res: Response): Pr
     sortBy: req.query["sortBy"] as string | undefined,
     order: (req.query["order"] as any) || "desc",
     viewType: (req.query["viewType"] as any) || "completed",
+    dateFilter:
+      String(req.query["dateFilter"] ?? req.query["date"] ?? "").toLowerCase() === "today"
+        ? "today"
+        : undefined,
     leadStatus: req.query["leadStatus"] ? (String(req.query["leadStatus"]).toUpperCase() as any) : undefined,
     role: req.query["role"] as string | undefined,
     planFilter: req.query["planFilter"] as any,
@@ -313,7 +384,7 @@ export async function getFeaturesAndAdditionalFieldsByCategorySlug(req: Request,
 
 // ─── GET /api/v1/businesses/user/me ──────────────────────────────────────────
 export async function getMyListings(req: Request, res: Response): Promise<void> {
-  const userId = (req as any).user?.id || 1;
+  const userId = getRequiredUserId(req);
   const page = req.query["page"] ? Number(req.query["page"]) : 1;
   const limit = req.query["limit"] ? Number(req.query["limit"]) : 20;
 
@@ -339,8 +410,8 @@ export async function getBusinessByIdOrSlug(req: Request, res: Response): Promis
 
 // ─── POST /api/v1/businesses ─────────────────────────────────────────────────
 export async function createBusinessListing(req: Request, res: Response): Promise<void> {
-  const userId = (req as any).user?.id || 1;
-  const payload = normalizeBusinessPayload(req.body);
+  const userId = getRequiredUserId(req);
+  const payload = stripAdminOnlyListingFields(normalizeBusinessPayload(req.body), req);
 
   if (!payload["categoryId"] || !payload["businessName"] || !payload["businessAddress"]) {
     throw new BadRequestError("categoryId, businessName, and businessAddress are required");
@@ -358,28 +429,35 @@ export async function createBusinessListing(req: Request, res: Response): Promis
 export async function updateListingStep(req: Request, res: Response): Promise<void> {
   const identifier = req.params["identifier"] as string;
   const step = Number(req.params["step"]);
-  const payload = normalizeBusinessPayload(req.body);
+  const resolved = await businessService.getListing(identifier);
+  assertOwnerOrAdmin(resolved, req, "edit this listing");
+  const payload = stripAdminOnlyListingFields(normalizeBusinessPayload(req.body), req);
 
-  const listing = await businessService.updateListingStep(identifier, step, payload as UpdateBusinessListingInput);
+  const listing = await businessService.updateListingStep(resolved.id, step, payload as UpdateBusinessListingInput);
   sendSuccess(res, listing, `Step ${step} updated successfully`);
 }
 
 // ─── PUT /api/v1/businesses/:identifier/additional-fields ────────────────────
 export async function upsertAdditionalFields(req: Request, res: Response): Promise<void> {
   const identifier = req.params["identifier"] as string;
-  const additionalFields = req.body["additionalFields"] ?? req.body["additional_fields"] ?? [];
+  const resolved = await businessService.getListing(identifier);
+  assertOwnerOrAdmin(resolved, req, "edit this listing");
+  const additionalFields = req.body["additionalFields"] ?? req.body["additional_fields"] ?? {};
 
-  const listing = await businessService.upsertAdditionalFields(identifier, additionalFields);
+  const listing = await businessService.upsertAdditionalFields(resolved.id, additionalFields);
   sendSuccess(res, listing, "Additional fields updated successfully");
 }
 
 // ─── PUT /api/v1/businesses/:id ──────────────────────────────────────────────
 export async function updateBusinessListing(req: Request, res: Response): Promise<void> {
-  const rawId = req.params["id"] as string;
-  const numId = Number(rawId);
-  const identifier = !Number.isNaN(numId) && String(numId) === rawId.trim() ? numId : rawId;
+  const rawId = String(req.params["id"] || "").trim();
+  const identifier = /^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : rawId;
   const resolved = await businessService.getListing(identifier);
-  const payload = normalizeBusinessPayload(req.body);
+  assertOwnerOrAdmin(resolved, req, "edit this listing");
+  const payload = stripAdminOnlyListingFields(normalizeBusinessPayload(req.body), req);
+  if (payload["seo"] && typeof payload["seo"] === "object" && resolved.seo && typeof resolved.seo === "object" && !Array.isArray(resolved.seo)) {
+    payload["seo"] = { ...(resolved.seo as Record<string, any>), ...payload["seo"] };
+  }
 
   const listing = await businessService.updateListing(resolved.id, payload as UpdateBusinessListingInput);
   sendSuccess(res, listing, "Business listing updated successfully");
@@ -387,42 +465,53 @@ export async function updateBusinessListing(req: Request, res: Response): Promis
 
 // ─── PATCH /api/v1/businesses/:id/status ─────────────────────────────────────
 export async function updateBusinessStatus(req: Request, res: Response): Promise<void> {
-  const id = Number(req.params["id"]);
-  const adminId = (req as any).user?.id || 1;
+  const rawId = String(req.params["id"] || "").trim();
+  const resolved = await businessService.getListing(/^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : rawId);
+  const adminId = req.user?.id;
   const status = String(req.body.status).toUpperCase() as "APPROVED" | "REJECTED" | "PENDING";
   const { rejectionReason, adminNote } = req.body;
 
-  const listing = await businessService.updateListingStatus(id, status, adminId, rejectionReason, adminNote);
+  const listing = await businessService.updateListingStatus(resolved.id, status, adminId, rejectionReason, adminNote);
   sendSuccess(res, listing, `Business listing ${status.toLowerCase()} successfully`);
 }
 
 // ─── PATCH /api/v1/businesses/:id/lead-status ────────────────────────────────
 export async function updateLeadStatus(req: Request, res: Response): Promise<void> {
-  const id = Number(req.params["id"]);
+  const rawId = String(req.params["id"] || "").trim();
+  const resolved = await businessService.getListing(/^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : rawId);
   const leadStatus = String(req.body.leadStatus ?? req.body.lead_status).toUpperCase() as "HOT" | "WARM" | "COLD" | "NEW";
 
-  const listing = await businessService.updateLeadStatus(id, leadStatus);
+  const listing = await businessService.updateLeadStatus(resolved.id, leadStatus);
   sendSuccess(res, listing, `Lead status updated to ${leadStatus}`);
 }
 
 // ─── PATCH /api/v1/businesses/:id/publish ────────────────────────────────────
 export async function publishListing(req: Request, res: Response): Promise<void> {
   const idOrSlug = req.params["id"] as string;
-  const listing = await businessService.publishListing(idOrSlug);
+  const resolved = await businessService.getListing(idOrSlug);
+  assertOwnerOrAdmin(resolved, req, "publish this listing");
+  if (!hasAdminRole(req) && resolved.status !== "APPROVED") {
+    throw new ForbiddenError("Only approved listings can be published.");
+  }
+  const listing = await businessService.publishListing(resolved.id);
   sendSuccess(res, listing, "Business listing published successfully");
 }
 
 // ─── PATCH /api/v1/businesses/:id/unpublish ──────────────────────────────────
 export async function unpublishListing(req: Request, res: Response): Promise<void> {
   const idOrSlug = req.params["id"] as string;
-  const listing = await businessService.unpublishListing(idOrSlug);
+  const resolved = await businessService.getListing(idOrSlug);
+  assertOwnerOrAdmin(resolved, req, "unpublish this listing");
+  const listing = await businessService.unpublishListing(resolved.id);
   sendSuccess(res, listing, "Business listing unpublished successfully");
 }
 
 // ─── DELETE /api/v1/businesses/:id ───────────────────────────────────────────
 export async function deleteBusinessListing(req: Request, res: Response): Promise<void> {
-  const id = Number(req.params["id"]);
-  await businessService.deleteListing(id);
+  const rawId = String(req.params["id"] || "").trim();
+  const resolved = await businessService.getListing(/^\d+$/.test(rawId) ? Number.parseInt(rawId, 10) : rawId);
+  assertOwnerOrAdmin(resolved, req, "delete this listing");
+  await businessService.deleteListing(resolved.id);
   sendSuccess(res, { deleted: true }, "Business listing deleted successfully");
 }
 

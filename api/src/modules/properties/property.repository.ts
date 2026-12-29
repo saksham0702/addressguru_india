@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
+import { getStartOfTodayIst } from "../../common/utils/date.js";
 import type {
   CreatePropertyListingInput,
   UpdatePropertyListingInput,
@@ -9,10 +10,25 @@ import type {
 export class PropertyRepository {
   async findAll(query: PropertyListingFilterQuery) {
     const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
-    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
+    const maxLimit = (query as any).isAdminQuery ? 100 : 50;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(maxLimit, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
-    const where: any = { isDeleted: false };
+    const isAdminQuery = Boolean((query as any).isAdminQuery);
+    const viewType = String((query as any).viewType ?? "all").toLowerCase();
+    const dateFilter = String((query as any).dateFilter ?? "").toLowerCase();
+    const where: any = isAdminQuery && viewType === "deleted"
+      ? { isDeleted: true }
+      : { isDeleted: false };
+
+    if (isAdminQuery && viewType === "incomplete") {
+      where.stepCompleted = { lt: 4 };
+    } else if (isAdminQuery && viewType === "completed") {
+      where.stepCompleted = { gte: 4 };
+    }
+    if (isAdminQuery && dateFilter === "today") {
+      where.createdAt = { gte: getStartOfTodayIst() };
+    }
 
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.subCategoryId) where.subCategoryId = query.subCategoryId;
@@ -91,19 +107,24 @@ export class PropertyRepository {
           locality: true,
           soldBy: true,
           contactPersonName: true,
+          email: true,
           mobileNumber: true,
           countryCode: true,
           status: true,
+          rejectionReason: true,
           isVerified: true,
           isPublished: true,
           isSold: true,
           paid: true,
           isFeatured: true,
+          stepCompleted: true,
           views: true,
           createdAt: true,
+          updatedAt: true,
           category: { select: { id: true, name: true, slug: true } },
           city: { select: { id: true, name: true, slug: true } },
           plan: { select: { id: true, name: true, slug: true } },
+          createdBy: { select: { id: true, name: true, email: true, roles: true } },
         }
       : {
           id: true,
@@ -113,6 +134,7 @@ export class PropertyRepository {
           priceAmount: true,
           pricePeriod: true,
           areaSize: true,
+          areaUnit: true,
           images: true,
           address: true,
           locality: true,
@@ -125,21 +147,40 @@ export class PropertyRepository {
           city: { select: { name: true } },
         };
 
-    const [rawListings, total, totalAll, totalPending, totalApproved, totalRejected] =
-      await Promise.all([
-        prisma.propertyListing.findMany({
-          where,
-          select: selectClause,
-          orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
-          skip,
-          take: limit,
-        }),
-        prisma.propertyListing.count({ where }),
-        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
-        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
-        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
-        needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
-      ]);
+    const todayStart = getStartOfTodayIst();
+    const countBaseWhere = { ...where };
+    delete countBaseWhere.status;
+    const orderBy: any = isAdminQuery
+      ? [{ createdAt: "desc" }, { id: "desc" }]
+      : [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }];
+
+    const [
+      rawListings,
+      total,
+      totalAll,
+      totalPending,
+      totalApproved,
+      totalRejected,
+      incompleteCount,
+      deletedCount,
+      todayCount,
+    ] = await Promise.all([
+      prisma.propertyListing.findMany({
+        where,
+        select: selectClause,
+        orderBy,
+        skip,
+        take: limit,
+      }),
+      prisma.propertyListing.count({ where }),
+      needCounts ? prisma.propertyListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
+    ]);
 
     const listings = needCounts
       ? rawListings
@@ -159,6 +200,9 @@ export class PropertyRepository {
       ...(needCounts
         ? {
             totalAll,
+            incompleteCount,
+            deletedCount,
+            todayCount,
             statusCounts: {
               pending: totalPending,
               approved: totalApproved,
@@ -195,9 +239,8 @@ export class PropertyRepository {
 
   async findBySlugOrId(identifier: string | number) {
     const str = String(identifier).trim();
-    const isNum = !Number.isNaN(Number(str)) && !str.includes("-");
-    if (isNum) {
-      const byId = await this.findById(Number(str));
+    if (/^\d+$/.test(str)) {
+      const byId = await this.findById(Number.parseInt(str, 10));
       if (byId) return byId;
     }
     return this.findBySlug(str);
@@ -344,11 +387,14 @@ export class PropertyRepository {
         areaUnit: data.areaUnit || "sqft",
         floorNumber: data.floorNumber ?? null,
         paymentModes: data.paymentModes || [],
-        additionalFields: data.additionalFields || [],
+        additionalFields: data.additionalFields || {},
         images: Array.isArray(data.images) ? data.images : [],
         contactPersonName: data.contactPersonName ?? null,
         email: data.email ?? null,
         cityId: data.cityId ?? null,
+        cityNameLower: data.cityId
+          ? ((await prisma.location.findUnique({ where: { id: data.cityId }, select: { name: true } }))?.name?.toLowerCase() ?? "")
+          : "",
         countryCode: data.countryCode ?? "+91",
         mobileNumber: data.mobileNumber ?? null,
         altCountryCode: data.altCountryCode ?? null,
@@ -377,6 +423,11 @@ export class PropertyRepository {
     const cleanData: any = {};
     for (const [key, value] of Object.entries(data)) {
       if (value !== undefined) cleanData[key] = value;
+    }
+    if ("cityId" in cleanData) {
+      cleanData.cityNameLower = cleanData.cityId
+        ? ((await prisma.location.findUnique({ where: { id: cleanData.cityId }, select: { name: true } }))?.name?.toLowerCase() ?? "")
+        : "";
     }
 
     return prisma.propertyListing.update({
@@ -428,10 +479,12 @@ export class PropertyRepository {
       data.rejectedById = adminId ?? null;
       data.rejectionReason = rejectionReason ?? null;
       data.approvedById = null;
+      data.isPublished = false;
     } else {
       data.approvedById = null;
       data.rejectedById = null;
       data.rejectionReason = null;
+      data.isPublished = false;
     }
     if (adminNote !== undefined) data.adminNote = adminNote;
 

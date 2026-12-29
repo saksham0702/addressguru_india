@@ -39,6 +39,6 @@ export const SENSITIVE_FIELDS = [
 ] as const;
 
 export const BODY_LIMITS = {
-  json: "1mb",
-  urlencoded: "1mb",
+  json: "5mb",
+  urlencoded: "5mb",
 };

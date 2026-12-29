@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   listProperties,
+  listAdminProperties,
   getApprovedProperties,
   getAdminCompletedProperties,
   getMyProperties,
@@ -19,20 +20,22 @@ import {
 import { validateRequest } from "../../middleware/validate-request.js";
 import {
   createPropertyListingSchema,
+  updatePropertyListingSchema,
   updatePropertyStepParamsSchema,
   updatePropertyStatusSchema,
   updatePropertyLeadStatusSchema,
   propertySlugParamsSchema,
 } from "./property.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
-import { requireAuth, optionalAuth } from "../../middleware/auth.js";
+import { requireAuth, optionalAuth, requireRoles } from "../../middleware/auth.js";
 
 export const propertyRouter = Router();
 
 // ─── Static / Dashboard / Public Routes ──────────────────────────────────────
 propertyRouter.get("/", optionalAuth, asyncHandler(listProperties));
+propertyRouter.get("/admin", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(listAdminProperties));
 propertyRouter.get("/public/approved", asyncHandler(getApprovedProperties));
-propertyRouter.get("/admin/completed", asyncHandler(getAdminCompletedProperties));
+propertyRouter.get("/admin/completed", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(getAdminCompletedProperties));
 propertyRouter.get("/user/me", requireAuth, asyncHandler(getMyProperties));
 
 // ─── Creation & Updation ─────────────────────────────────────────────────────
@@ -46,14 +49,14 @@ propertyRouter.post(
 propertyRouter.put(
   "/:slug",
   requireAuth,
-  validateRequest({ params: propertySlugParamsSchema }),
+  validateRequest({ params: propertySlugParamsSchema, body: updatePropertyListingSchema }),
   asyncHandler(updatePropertyListing)
 );
 
 propertyRouter.put(
   "/:slug/step/:step",
   requireAuth,
-  validateRequest({ params: updatePropertyStepParamsSchema }),
+  validateRequest({ params: updatePropertyStepParamsSchema, body: updatePropertyListingSchema }),
   asyncHandler(updatePropertyStep)
 );
 
@@ -66,12 +69,16 @@ propertyRouter.put(
 // ─── Status & Lifecycle ──────────────────────────────────────────────────────
 propertyRouter.patch(
   "/:id/status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updatePropertyStatusSchema }),
   asyncHandler(updatePropertyStatus)
 );
 
 propertyRouter.patch(
   "/:id/lead-status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updatePropertyLeadStatusSchema }),
   asyncHandler(updateLeadStatus)
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
@@ -127,9 +127,21 @@ function JobsWizardInner() {
     youtube: "",
   });
 
-  // Step 3: Pricing Plan (loaded from backend API — no dummy plans)
+  const [selectedCityId, setSelectedCityId] = useState<string>("");
+  // Step 3: Pricing Plan (loaded from backend API — NO default selection)
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [pendingCatId, setPendingCatId] = useState<string>("");
+  const [pendingSubCatId, setPendingSubCatId] = useState<string>("");
+  const [pendingPlanId, setPendingPlanId] = useState<string>("");
+  const rawSeoRef = useRef<Record<string, any>>({});
+  const priorCompanySnapshotRef = useRef<{
+    companyName: string;
+    companyLogo: string;
+    companyDescription: string;
+    selectedCityId: string;
+    contact: ContactAndSocialState;
+  } | null>(null);
 
   useEffect(() => {
     jobService
@@ -147,7 +159,9 @@ function JobsWizardInner() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
-          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+          setSelectedPlan((prev) =>
+            prev ? list.find((p) => String(p.id) === String(prev.id)) || prev : null
+          );
         }
       })
       .catch(() => {});
@@ -170,10 +184,28 @@ function JobsWizardInner() {
   );
 
   useEffect(() => {
-    if (!jobCategory && liveJobCategories.length > 0) {
+    if (!pendingPlanId || plans.length === 0) return;
+    const hit = plans.find((p) => String(p.id) === String(pendingPlanId));
+    if (hit) setSelectedPlan(hit);
+  }, [pendingPlanId, plans]);
+
+  useEffect(() => {
+    if (!pendingCatId || liveJobCategories.length === 0) return;
+    const catMatch = liveJobCategories.find((c) => String(c.id) === String(pendingCatId));
+    if (catMatch) {
+      setJobCategory(catMatch.name);
+      if (pendingSubCatId) {
+        const subMatch = catMatch.subCategories?.find((s) => String(s.id) === String(pendingSubCatId));
+        if (subMatch) setJobSubCategory(subMatch.name);
+      }
+    }
+  }, [pendingCatId, pendingSubCatId, liveJobCategories]);
+
+  useEffect(() => {
+    if (!editId && !pendingCatId && !jobCategory && liveJobCategories.length > 0) {
       setJobCategory(liveJobCategories[0].name);
     }
-  }, [jobCategory, liveJobCategories]);
+  }, [editId, pendingCatId, jobCategory, liveJobCategories]);
 
   // Restore saved draft on mount (ONLY when creating a new job, never overwrite edit mode!)
   useEffect(() => {
@@ -210,25 +242,77 @@ function JobsWizardInner() {
 
   const handleTogglePreviousCompany = (checked: boolean) => {
     setUsePreviousCompany(checked);
-    if (!checked) return;
+    if (!checked) {
+      const snap = priorCompanySnapshotRef.current;
+      priorCompanySnapshotRef.current = null;
+      if (snap) {
+        setCompanyName(snap.companyName);
+        setCompanyLogo(snap.companyLogo);
+        setCompanyDescription(snap.companyDescription);
+        setSelectedCityId(snap.selectedCityId);
+        setContact(snap.contact);
+      } else {
+        setCompanyName("");
+        setCompanyLogo("");
+        setCompanyDescription("");
+        setSelectedCityId("");
+        setContact((prev) => ({
+          name: "",
+          email: "",
+          countryCode: DEFAULT_COUNTRY_CODE,
+          mobile: "",
+          altCountryCode: DEFAULT_COUNTRY_CODE,
+          altMobile: "",
+          address: prev.address,
+          city: "",
+          locality: "",
+          hasWebsite: false,
+          websiteLink: "",
+          videoLink: "",
+          facebook: "",
+          instagram: "",
+          linkedin: "",
+          youtube: "",
+        }));
+      }
+      return;
+    }
     const prevJob = myJobs[0];
-    const parsedPrev = parseStoredPhone(prevJob?.phone || user?.phone);
-    setCompanyName(prevJob?.companyName || `${user?.name || "Enterprise"} Pvt. Ltd.`);
-    setCompanyLogo(prevJob?.companyLogo || "/assets/Job/adxventure.png");
-    setCompanyDescription(
-      prevJob?.companyDescription ||
-        "Fast-growing Indian employer hiring across product, operations & sales."
-    );
+    if (!prevJob) {
+      setUsePreviousCompany(false);
+      showToast("No previous job posting found to copy company details from.", "info");
+      return;
+    }
+    priorCompanySnapshotRef.current = {
+      companyName,
+      companyLogo,
+      companyDescription,
+      selectedCityId,
+      contact: { ...contact },
+    };
+    const storedCC = prevJob.countryCode || "";
+    const parsedPrev = storedCC
+      ? { countryCode: storedCC, number: cleanAndFormatPhone(prevJob.phone || "", storedCC) }
+      : parseStoredPhone(prevJob.phone || user?.phone);
+    setCompanyName(prevJob.companyName || "");
+    setCompanyLogo(prevJob.companyLogo || "");
+    setCompanyDescription(prevJob.companyDescription || "");
+    if ((prevJob as any)?.cityId) {
+      setSelectedCityId(String((prevJob as any).cityId));
+    }
+    const prevSite = (prevJob as any)?.companyWebsite || (prevJob as any)?.website || "";
     setContact((prev) => ({
       ...prev,
-      name: user?.name || prev.name,
-      email: prevJob?.email || user?.email || prev.email,
-      countryCode: prevJob?.countryCode || parsedPrev.countryCode,
-      mobile: prevJob?.phone || parsedPrev.number || prev.mobile,
-      city: prevJob?.city || user?.city || prev.city,
-      locality: prevJob?.locality || prev.locality,
+      name: (prevJob as any)?.contactPersonName || user?.name || prev.name,
+      email: prevJob.email || user?.email || prev.email,
+      countryCode: parsedPrev.countryCode || DEFAULT_COUNTRY_CODE,
+      mobile: parsedPrev.number || "",
+      city: prevJob.city || prev.city,
+      locality: prevJob.locality || prev.locality,
+      hasWebsite: resolveHasWebsite((prevJob as any)?.hasWebsite, prevSite),
+      websiteLink: prevSite,
     }));
-    showToast("Auto-filled company details from your employer profile!");
+    showToast("Auto-filled company details from your previous job post!");
   };
 
   useEffect(() => {
@@ -293,6 +377,7 @@ function JobsWizardInner() {
       setEditingRecordId(String(existing.id));
       setTitle(existing.title || "");
       if (ext.categoryId) {
+        setPendingCatId(String(ext.categoryId));
         const catMatch = liveJobCategories.find((c) => String(c.id) === String(ext.categoryId));
         if (catMatch) setJobCategory(catMatch.name);
       } else if (ext.category) {
@@ -300,6 +385,7 @@ function JobsWizardInner() {
       }
       if (ext.subCategoryId) {
         setSelectedSubCatId(String(ext.subCategoryId));
+        setPendingSubCatId(String(ext.subCategoryId));
       }
       if (ext.subCategory) {
         setJobSubCategory(String(ext.subCategory));
@@ -331,10 +417,17 @@ function JobsWizardInner() {
       setResponsibilities(existing.responsibilities || []);
       setRequirements(existing.requirements || []);
       if (Array.isArray((existing as any).benefits)) setBenefits((existing as any).benefits);
-      setJobType(existing.jobType || "full-time");
-      if (ext.salaryPeriod) setSalaryPeriod(String(ext.salaryPeriod).toLowerCase());
-      if (existing.workMode) setWorkMode(existing.workMode);
+      if (Array.isArray((existing as any).language)) setLanguages((existing as any).language);
+      else if (Array.isArray((existing as any).languages)) setLanguages((existing as any).languages);
+      const normJobType = String(existing.jobType || "full-time").trim().toLowerCase().replace(/\s+/g, "-");
+      setJobType(normJobType || "full-time");
+      if (ext.salaryPeriod) setSalaryPeriod(String(ext.salaryPeriod).trim().toLowerCase());
+      if (existing.workMode) {
+        const wm = String(existing.workMode).toLowerCase().trim();
+        setWorkMode(wm === "remote" ? "Remote" : wm === "hybrid" ? "Hybrid" : "On-site");
+      }
       if (existing.experience) setExperience(existing.experience);
+      if ((ext as any).cityId) setSelectedCityId(String((ext as any).cityId));
       if (existing.salaryMin != null) setSalaryMin(String(existing.salaryMin));
       if (existing.salaryMax != null) setSalaryMax(String(existing.salaryMax));
       if (existing.salaryMin != null || existing.salaryMax != null) {
@@ -349,17 +442,27 @@ function JobsWizardInner() {
       if (pos != null) setOpenings(String(pos));
       if (ext.plan) {
         setSelectedPlan(ext.plan);
+        setPendingPlanId("");
       } else if (ext.planId) {
+        setPendingPlanId(String(ext.planId));
         setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
       }
+      if ((existing as any).seo && typeof (existing as any).seo === "object" && !Array.isArray((existing as any).seo)) {
+        rawSeoRef.current = { ...(existing as any).seo };
+      } else {
+        rawSeoRef.current = {};
+      }
       const resolvedSite = ext.companyWebsite || ext.website || "";
-      const parsedMob = parseStoredPhone(existing.phone || "");
+      const storedCC = existing.countryCode || "";
+      const parsedMob = storedCC
+        ? { countryCode: storedCC, number: cleanAndFormatPhone(existing.phone || "", storedCC) }
+        : parseStoredPhone(existing.phone || "");
       setContact((p) => ({
         ...p,
-        name: ext.contactPersonName || user?.name || p.name,
-        email: existing.email || user?.email || "",
-        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
-        mobile: parsedMob.number || existing.phone || "",
+        name: ext.contactPersonName || (editId ? "" : user?.name || p.name),
+        email: existing.email || "",
+        countryCode: parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || "",
         city: existing.city || p.city,
         locality: existing.locality || ext.area || ext.localities?.[0] || "",
         address: ext.address || "",
@@ -372,13 +475,15 @@ function JobsWizardInner() {
       .getJobBySlug(editId, true)
       .then((res) => {
         if (active && res) populateFromExisting(res);
+        else if (active) showToast("Could not load job posting for editing.", "error");
       })
-      .catch(() => {
+      .catch((err: any) => {
         if (!active) return;
         const fallback =
           myJobs.find((j) => String(j.id) === String(editId) || j.slug === editId) ||
           jobs.find((j) => String(j.id) === String(editId) || j.slug === editId);
         if (fallback) populateFromExisting(fallback);
+        else showToast(err?.message || "Failed to load job posting for editing.", "error");
       });
     return () => {
       active = false;
@@ -393,10 +498,12 @@ function JobsWizardInner() {
           title,
           jobCategory,
           jobSubCategory,
+          selectedSubCatId,
           sector,
           jobType: jobType as JobListing["jobType"],
           workMode,
           experience,
+          salaryPeriod,
           salaryMin,
           salaryMax,
           openings,
@@ -405,8 +512,12 @@ function JobsWizardInner() {
           skills,
           responsibilities,
           requirements,
+          benefits,
+          languages,
           companyName,
+          companyLogo,
           companyDescription,
+          selectedCityId,
           contact,
         })
       );
@@ -420,9 +531,17 @@ function JobsWizardInner() {
     if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
     setTitle("");
     setDescription("");
+    setSalaryMin("");
+    setSalaryMax("");
     setSkills([]);
     setResponsibilities([]);
     setRequirements([]);
+    setBenefits([]);
+    setLanguages([]);
+    setCompanyName("");
+    setCompanyLogo("");
+    setCompanyDescription("");
+    setSelectedCityId("");
     setDraftRestored(false);
     showToast("Job draft discarded.");
   };
@@ -470,6 +589,12 @@ function JobsWizardInner() {
       }
     }
 
+    if (targetStep === 3) {
+      if (plans.length > 0 && !selectedPlan) {
+        nextErrs.plan = "Please select a job plan before submitting";
+      }
+    }
+
     setErrors(nextErrs);
     if (Object.keys(nextErrs).length > 0) {
       showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
@@ -494,6 +619,10 @@ function JobsWizardInner() {
       setStep(2);
       return;
     }
+    if (!validateStep(3) || (plans.length > 0 && !selectedPlan)) {
+      setStep(3);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -507,14 +636,7 @@ function JobsWizardInner() {
           (jobSubCategory && s.name.toLowerCase() === jobSubCategory.toLowerCase())
       );
       const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(matchedCity?.id);
-      const fullDescription = [
-        description.trim(),
-        benefits.length ? `Benefits: ${benefits.join(", ")}.` : "",
-        languages.length ? `Languages: ${languages.join(", ")}.` : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      const numericCityId = Number(selectedCityId || matchedCity?.id);
 
       const ageMatch = ageLimit.match(/(\d+)\s*[-–]\s*(\d+)/);
       const ageSingle = !ageMatch ? ageLimit.match(/(\d+)/) : null;
@@ -538,7 +660,7 @@ function JobsWizardInner() {
         area: contact.locality.trim(),
         localities: contact.locality.trim() ? [contact.locality.trim()] : [],
         address: contact.address.trim() || contact.city,
-        isRemote: workMode === "Remote",
+        isRemote: workMode.toLowerCase() === "remote",
         jobType: jobType as JobListing["jobType"],
         workMode,
         sector,
@@ -558,28 +680,35 @@ function JobsWizardInner() {
         education,
         openings: Number(openings) || 1,
         totalPositions: Number(openings) || 1,
-        description: fullDescription,
+        description: description.trim(),
         skills,
         responsibilities,
         requirements,
         benefits,
+        language: languages,
         contactPersonName: contact.name.trim(),
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         whatsapp: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         email: contact.email.trim(),
         plan: selectedPlan || undefined,
-        seo: {
-          title: `${title.trim()} at ${companyName.trim()}`,
-          description: description.trim().slice(0, 160),
-        },
+        seo: editId
+          ? {
+              ...rawSeoRef.current,
+              title: rawSeoRef.current.title || `${title.trim()} at ${companyName.trim()}`,
+              description: rawSeoRef.current.description || description.trim().slice(0, 160),
+            }
+          : {
+              title: `${title.trim()} at ${companyName.trim()}`,
+              description: description.trim().slice(0, 160),
+            },
       };
 
       const targetEditId = editingRecordId || editId;
       const saved = targetEditId
         ? await updateJob(targetEditId, jobPayload)
         : await createJob(jobPayload);
-      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
 
       setSuccessModal({
         open: true,
@@ -620,7 +749,7 @@ function JobsWizardInner() {
       onClearDraft={handleClearDraft}
       onSuccessClose={() => setSuccessModal((p) => ({ ...p, open: false }))}
       submitting={submitting}
-      submitLabel="Publish Job Opening"
+      submitLabel={editId ? "Save Changes" : "Publish Job Opening"}
       successModal={successModal}
     >
       {/* STEP 1: JOB INFORMATION */}
@@ -996,7 +1125,7 @@ function JobsWizardInner() {
                   Perks &amp; Employee Benefits
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {JOB_BENEFIT_OPTIONS.map((b) => {
+                  {Array.from(new Set([...JOB_BENEFIT_OPTIONS, ...benefits])).map((b) => {
                     const active = benefits.includes(b);
                     return (
                       <button
@@ -1026,7 +1155,7 @@ function JobsWizardInner() {
                   Languages Spoken
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {JOB_LANGUAGE_OPTIONS.map((lang) => {
+                  {Array.from(new Set([...JOB_LANGUAGE_OPTIONS, ...languages])).map((lang) => {
                     const active = languages.includes(lang);
                     return (
                       <button
@@ -1143,11 +1272,13 @@ function JobsWizardInner() {
               setContact((p) => ({ ...p, [key]: val }));
               if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
             }}
+            onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
             cities={availableCities}
             errors={errors}
             showAddress={false}
             showAlternatePhone={false}
             showSocialAndWebsite
+            showVideoAndSocial={false}
             heading="HR Recruiter Contact & Interview City"
           />
         </div>
@@ -1158,8 +1289,12 @@ function JobsWizardInner() {
         <FormPricingTable
           plans={plans}
           selectedPlanId={selectedPlan?.id || ""}
-          onSelectPlan={setSelectedPlan}
+          onSelectPlan={(plan) => {
+            setSelectedPlan(plan);
+            if (errors.plan) setErrors((p) => ({ ...p, plan: "" }));
+          }}
           planType="job"
+          error={errors.plan}
         />
       )}
     </WizardShell>

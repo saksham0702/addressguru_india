@@ -86,13 +86,13 @@ export default function ChangeCategoryModal({
         {/* Grid */}
         <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 custom-scrollbar">
           {filteredCategories.map((cat) => {
-            const isSelected = currentCategoryId === cat.id;
+            const isSelected = String(currentCategoryId) === String(cat.id);
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => {
-                  onSelectCategory(cat);
+                  if (!isSelected) onSelectCategory(cat);
                   onClose();
                 }}
                 className={`p-3.5 rounded-xl border text-left flex items-center gap-3 transition cursor-pointer ${

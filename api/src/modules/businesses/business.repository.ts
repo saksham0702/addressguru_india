@@ -1,4 +1,5 @@
 import { prisma, pgPool } from "../../lib/prisma.js";
+import { getStartOfTodayIst } from "../../common/utils/date.js";
 import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
 import type {
   CreateBusinessListingInput,
@@ -361,9 +362,8 @@ export class BusinessRepository {
 
   async findByIdOrSlug(identifier: string | number) {
     const str = String(identifier).trim();
-    const isNum = !Number.isNaN(Number(str)) && !str.includes("-");
-    if (isNum) {
-      const byId = await this.findById(Number(str));
+    if (/^\d+$/.test(str)) {
+      const byId = await this.findById(Number.parseInt(str, 10));
       if (byId) return byId;
     }
     return this.findBySlug(str);
@@ -497,7 +497,6 @@ export class BusinessRepository {
       where.isDeleted = true;
     } else if (query.viewType === "incomplete") {
       where.isDeleted = false;
-      where.isPublished = false;
       where.stepCompleted = { lt: 4 };
     } else if (query.viewType === "completed" || !query.viewType) {
       where.isDeleted = false;
@@ -506,6 +505,10 @@ export class BusinessRepository {
       });
     } else {
       where.isDeleted = false;
+    }
+
+    if (query.dateFilter === "today") {
+      where.createdAt = { gte: getStartOfTodayIst() };
     }
 
     if (query.status) where.status = query.status;
@@ -583,7 +586,8 @@ export class BusinessRepository {
     const ALLOWED_SORTS = new Set(["createdAt", "updatedAt", "views", "businessName", "status", "leadStatus", "paid"]);
     const sortField = ALLOWED_SORTS.has(String(query.sortBy || "")) ? String(query.sortBy) : "createdAt";
     const sortOrder = query.order === "asc" ? "asc" : "desc";
-    const orderBy = { [sortField]: sortOrder };
+    const orderBy: any = [{ [sortField]: sortOrder }, { id: "desc" }];
+    const todayStart = getStartOfTodayIst();
 
     // Fast SQL-side analytics aggregation (avoids loading 39k+ rows into Node RAM!)
     const analyticsPromise = query.includeAnalytics
@@ -644,29 +648,50 @@ export class BusinessRepository {
         ])
       : Promise.resolve(null);
 
-    const [listings, total, pendingCount, approvedCount, rejectedCount, totalAll, analyticsResult] =
-      await Promise.all([
-        prisma.businessListing.findMany({
-          where,
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            city: { select: { id: true, name: true, slug: true } },
-            plan: { select: { id: true, name: true, price: true } },
-            createdBy: {
-              select: { id: true, name: true, email: true, phone: true, roles: true },
-            },
+    const [
+      listings,
+      total,
+      pendingCount,
+      approvedCount,
+      rejectedCount,
+      totalAll,
+      completedCount,
+      incompleteCount,
+      deletedCount,
+      todayCount,
+      analyticsResult,
+    ] = await Promise.all([
+      prisma.businessListing.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          city: { select: { id: true, name: true, slug: true } },
+          plan: { select: { id: true, name: true, price: true } },
+          createdBy: {
+            select: { id: true, name: true, email: true, phone: true, roles: true },
           },
-          orderBy,
-          skip,
-          take: limit,
-        }),
-        prisma.businessListing.count({ where }),
-        prisma.businessListing.count({ where: { ...baseWhere, status: "PENDING" } }),
-        prisma.businessListing.count({ where: { ...baseWhere, status: "APPROVED" } }),
-        prisma.businessListing.count({ where: { ...baseWhere, status: "REJECTED" } }),
-        prisma.businessListing.count({ where: { isDeleted: false } }),
-        analyticsPromise,
-      ]);
+        },
+        orderBy,
+        skip,
+        take: limit,
+      }),
+      prisma.businessListing.count({ where }),
+      prisma.businessListing.count({ where: { ...baseWhere, status: "PENDING" } }),
+      prisma.businessListing.count({ where: { ...baseWhere, status: "APPROVED" } }),
+      prisma.businessListing.count({ where: { ...baseWhere, status: "REJECTED" } }),
+      prisma.businessListing.count({ where: { isDeleted: false } }),
+      prisma.businessListing.count({
+        where: { isDeleted: false, OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }] },
+      }),
+      prisma.businessListing.count({
+        where: { isDeleted: false, stepCompleted: { lt: 4 } },
+      }),
+      prisma.businessListing.count({ where: { isDeleted: true } }),
+      prisma.businessListing.count({
+        where: { isDeleted: false, createdAt: { gte: todayStart } },
+      }),
+      analyticsPromise,
+    ]);
 
     let analytics: any = undefined;
     if (analyticsResult) {
@@ -737,6 +762,10 @@ export class BusinessRepository {
         rejected: rejectedCount,
       },
       totalAll,
+      completedCount,
+      incompleteCount,
+      deletedCount,
+      todayCount,
       ...(analytics ? { analytics } : {}),
     };
   }
@@ -755,12 +784,14 @@ export class BusinessRepository {
       slug = `${baseSlug}-${suffix++}`;
     }
 
+    const inputSeo = data.seo && typeof data.seo === "object" ? data.seo : {};
     const seo = {
-      title: data.seoTitle || data.businessName,
-      description: data.seoDescription || (data.description || "").slice(0, 160),
+      ...inputSeo,
+      title: inputSeo.title || data.seoTitle || data.businessName,
+      description: inputSeo.description || data.seoDescription || (data.description || "").slice(0, 160),
     };
 
-    return prisma.businessListing.create({
+    const created = await prisma.businessListing.create({
       data: {
         categoryId: data.categoryId,
         subCategoryId: data.subCategoryId ?? null,
@@ -797,7 +828,7 @@ export class BusinessRepository {
         courses: data.courses || [],
         paymentModes: data.paymentModes || [],
         workingHours: data.workingHours || null,
-        additionalFields: data.additionalFields || [],
+        additionalFields: data.additionalFields || {},
         rType: data.rType ?? null,
         hStar: data.hStar ?? null,
         floor: data.floor ?? null,
@@ -815,6 +846,7 @@ export class BusinessRepository {
         priceRoom: data.priceRoom ?? null,
         businessRooms: data.businessRooms ?? null,
         package: data.package ?? null,
+        planId: data.planId ?? null,
         paid: data.paid ?? false,
         isActive: data.isActive ?? true,
         postStatus: data.postStatus ?? "published",
@@ -823,7 +855,16 @@ export class BusinessRepository {
         createdById: data.createdById,
         stepCompleted: data.stepCompleted ?? 4,
       },
+      include: {
+        category: true,
+        city: true,
+        plan: true,
+        bankDetail: { include: { bankCategory: true, bankType: true } },
+        createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+      },
     });
+    const [hydrated] = await this.hydrateFeatures([created]);
+    return hydrated ?? created;
   }
 
   async update(id: number, data: UpdateBusinessListingInput) {
@@ -833,11 +874,23 @@ export class BusinessRepository {
         cleanData[key] = value;
       }
     }
+    if ("taxNumber" in cleanData && !("gstNo" in cleanData)) {
+      cleanData.gstNo = cleanData.taxNumber;
+    }
 
-    return prisma.businessListing.update({
+    const updated = await prisma.businessListing.update({
       where: { id },
       data: cleanData,
+      include: {
+        category: true,
+        city: true,
+        plan: true,
+        bankDetail: { include: { bankCategory: true, bankType: true } },
+        createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+      },
     });
+    const [hydrated] = await this.hydrateFeatures([updated]);
+    return hydrated ?? updated;
   }
 
   async updateStep(id: number, step: number, data: UpdateBusinessListingInput) {
@@ -853,14 +906,26 @@ export class BusinessRepository {
         cleanData[key] = value;
       }
     }
+    if ("taxNumber" in cleanData && !("gstNo" in cleanData)) {
+      cleanData.gstNo = cleanData.taxNumber;
+    }
 
-    return prisma.businessListing.update({
+    const updated = await prisma.businessListing.update({
       where: { id },
       data: {
         ...cleanData,
         stepCompleted: newStep,
       },
+      include: {
+        category: true,
+        city: true,
+        plan: true,
+        bankDetail: { include: { bankCategory: true, bankType: true } },
+        createdBy: { select: { id: true, name: true, email: true, phone: true, avatar: true } },
+      },
     });
+    const [hydrated] = await this.hydrateFeatures([updated]);
+    return hydrated ?? updated;
   }
 
   async updateAdditionalFields(id: number, additionalFields: any) {
@@ -887,10 +952,12 @@ export class BusinessRepository {
       data.rejectedById = adminId ?? null;
       data.rejectionReason = rejectionReason ?? null;
       data.approvedById = null;
+      data.isPublished = false;
     } else {
       data.approvedById = null;
       data.rejectedById = null;
       data.rejectionReason = null;
+      data.isPublished = false;
     }
     if (adminNote !== undefined) {
       data.adminNote = adminNote;
@@ -974,17 +1041,27 @@ export class BusinessRepository {
           isDeleted: false,
           isActive: true,
           fieldLabel: { notIn: ["Business Name", "Property Sub-Type"] },
-          ...(subCategoryId !== undefined ? { subCategoryId } : {}),
+          ...(subCategoryId
+            ? { OR: [{ subCategoryId }, { subCategoryId: null }] }
+            : {}),
           ...(isInsideForm !== undefined ? { isInsideForm } : {}),
         },
         orderBy: { displayOrder: "asc" },
       }),
     ]);
 
-    const facilities = featureDocs.filter((f) => f.type === "FACILITY");
-    const services = featureDocs.filter((f) => f.type === "SERVICE");
-    const courses = featureDocs.filter((f) => f.type === "COURSE");
-    const paymentModes = featureDocs.filter((f) => f.type === "PAYMENT_MODE");
+    const featureMap = new Map(featureDocs.map((f) => [f.id, f]));
+    const pickBucket = (ids: number[] | undefined, fallbackType: string) => {
+      if (categoryFeature && Array.isArray(ids)) {
+        return ids.map((id) => featureMap.get(id)).filter((f): f is NonNullable<typeof f> => Boolean(f));
+      }
+      return featureDocs.filter((f) => f.type === fallbackType);
+    };
+
+    const facilities = pickBucket(categoryFeature?.facilities, "FACILITY");
+    const services = pickBucket(categoryFeature?.services, "SERVICE");
+    const courses = pickBucket(categoryFeature?.courses, "COURSE");
+    const paymentModes = pickBucket(categoryFeature?.paymentModes, "PAYMENT_MODE");
 
     return {
       facilities,

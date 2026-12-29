@@ -290,6 +290,7 @@ export const businessService = {
     status?: string;
     search?: string;
     viewType?: "completed" | "incomplete" | "deleted" | "all";
+    dateFilter?: "all" | "today";
     leadStatus?: string;
     role?: string;
     planFilter?: "all" | "paid" | "admin_assigned" | "expired" | "free";
@@ -300,6 +301,7 @@ export const businessService = {
         page: params.page || 1,
         limit: params.limit || 25,
         viewType: params.viewType || "completed",
+        ...(params.dateFilter === "today" ? { dateFilter: "today" } : {}),
         ...(params.status && params.status !== "all" ? { status: params.status } : {}),
         ...(params.search ? { search: params.search } : {}),
         ...(params.leadStatus && params.leadStatus !== "all"
@@ -322,6 +324,10 @@ export const businessService = {
         },
         statusCounts: raw?.statusCounts || { pending: 0, approved: 0, rejected: 0 },
         totalAll: Number(raw?.totalAll ?? raw?.pagination?.total ?? rawList.length),
+        completedCount: Number(raw?.completedCount ?? raw?.totalAll ?? 0),
+        incompleteCount: Number(raw?.incompleteCount ?? 0),
+        deletedCount: Number(raw?.deletedCount ?? 0),
+        todayCount: Number(raw?.todayCount ?? 0),
         analytics: raw?.analytics || null,
       };
     }
@@ -343,6 +349,10 @@ export const businessService = {
       },
       statusCounts: res.statusCounts,
       totalAll: res.total,
+      completedCount: res.total,
+      incompleteCount: 0,
+      deletedCount: 0,
+      todayCount: 0,
       analytics: null,
     };
   },
@@ -406,7 +416,8 @@ export const businessService = {
 
   async createListing(data: Partial<BusinessListing>): Promise<BusinessListing> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.post<BusinessListing>("/businesses", data);
+      const created = await apiClient.post<any>("/businesses", data);
+      return normalizeBusinessRow(created);
     }
     const baseName = data.businessName || "New Business";
     const baseSlug = baseName
@@ -458,7 +469,8 @@ export const businessService = {
 
   async updateListing(id: string, updates: Partial<BusinessListing>): Promise<BusinessListing | null> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.put<BusinessListing>(`/businesses/${id}`, updates);
+      const updated = await apiClient.put<any>(`/businesses/${id}`, updates);
+      return updated ? normalizeBusinessRow(updated) : null;
     }
     const idx = businessStore.findIndex((b) => b.id === id);
     if (idx === -1) return null;

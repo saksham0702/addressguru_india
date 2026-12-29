@@ -34,7 +34,7 @@ import {
   sendBusinessDigestMailSchema,
 } from "./business.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
-import { requireAuth, optionalAuth } from "../../middleware/auth.js";
+import { requireAuth, optionalAuth, requireRoles } from "../../middleware/auth.js";
 
 export const businessRouter = Router();
 
@@ -43,7 +43,12 @@ businessRouter.get("/", optionalAuth, asyncHandler(listBusinesses));
 businessRouter.get("/user/me", requireAuth, asyncHandler(getMyListings));
 businessRouter.get("/public/recent", optionalAuth, asyncHandler(getRecentListings));
 businessRouter.get("/public/approved", optionalAuth, asyncHandler(getApprovedListings));
-businessRouter.get("/admin/completed", asyncHandler(getAdminCompletedListings));
+businessRouter.get(
+  "/admin/completed",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
+  asyncHandler(getAdminCompletedListings)
+);
 
 // ─── Category & City Discovery Routes ────────────────────────────────────────
 businessRouter.get(
@@ -96,12 +101,16 @@ businessRouter.put(
 // ─── Lifecycle & Status Routes ───────────────────────────────────────────────
 businessRouter.patch(
   "/:id/status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updateBusinessStatusSchema }),
   asyncHandler(updateBusinessStatus),
 );
 
 businessRouter.patch(
   "/:id/lead-status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updateLeadStatusSchema }),
   asyncHandler(updateLeadStatus),
 );

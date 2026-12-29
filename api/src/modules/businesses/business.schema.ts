@@ -22,16 +22,49 @@ export const categoryIdParamsSchema = z.object({
   categoryId: z.coerce.number().int().positive("Category ID must be positive"),
 });
 
+const emptyToNull = (v: unknown) =>
+  v === "" || v === "null" || v === "undefined" ? null : v;
+
+const safeNullableInt = z.preprocess(
+  emptyToNull,
+  z.coerce.number().int().positive().nullable().optional()
+);
+
+const safeOptionalYear = z.preprocess(
+  emptyToNull,
+  z.coerce.number().int().min(1800).max(2100).nullable().optional()
+);
+
+const safeNullableUrl = z.preprocess(
+  (v) => {
+    if (v === "" || v === "null" || v === "undefined" || v === null || v === undefined) return null;
+    const s = String(v).trim();
+    if (!s) return null;
+    if (/^www\./i.test(s)) return `https://${s}`;
+    return s;
+  },
+  z.string().max(500).nullable().optional()
+);
+
+const safeFeatureIdArray = z
+  .array(
+    z.preprocess((v) => {
+      if (v && typeof v === "object" && "id" in v) return (v as any).id;
+      return v;
+    }, z.coerce.number().int())
+  )
+  .optional();
+
 export const createBusinessListingSchema = z.object({
   // Identity & Taxonomy
-  categoryId: z.coerce.number().int().positive().optional(),
-  category_id: z.coerce.number().int().positive().optional(),
-  subCategoryId: z.coerce.number().int().positive().nullable().optional(),
-  sub_category_id: z.coerce.number().int().positive().nullable().optional(),
-  stateId: z.coerce.number().int().positive().nullable().optional(),
-  state_id: z.coerce.number().int().positive().nullable().optional(),
-  cityId: z.coerce.number().int().positive().nullable().optional(),
-  city_id: z.coerce.number().int().positive().nullable().optional(),
+  categoryId: safeNullableInt.refine((v) => v === undefined || v === null || v > 0, "Category ID must be positive"),
+  category_id: safeNullableInt,
+  subCategoryId: safeNullableInt,
+  sub_category_id: safeNullableInt,
+  stateId: safeNullableInt,
+  state_id: safeNullableInt,
+  cityId: safeNullableInt,
+  city_id: safeNullableInt,
   locality: z.string().max(150).nullable().optional(),
 
   // Core details
@@ -44,8 +77,9 @@ export const createBusinessListingSchema = z.object({
   ad_description: z.string().min(500).optional(),
 
   // Financial & Tax Details
-  establishedYear: z.coerce.number().int().min(1800).max(2100).nullable().optional(),
-  est_year: z.coerce.number().int().min(1800).max(2100).nullable().optional(),
+  establishedYear: safeOptionalYear,
+  establishment_year: safeOptionalYear,
+  est_year: safeOptionalYear,
   taxNumber: z.string().max(50).nullable().optional(),
   gstNumber: z.string().max(50).nullable().optional(),
   gstNo: z.string().max(50).nullable().optional(),
@@ -55,15 +89,15 @@ export const createBusinessListingSchema = z.object({
   // Geospatial & Coordinates
   mapUrl: z.string().nullable().optional(),
   map: z.string().nullable().optional(),
-  lat: z.coerce.number().nullable().optional(),
-  lng: z.coerce.number().nullable().optional(),
+  lat: z.preprocess(emptyToNull, z.coerce.number().finite().nullable().optional()),
+  lng: z.preprocess(emptyToNull, z.coerce.number().finite().nullable().optional()),
 
   // Web & Media
-  hasWebsite: z.boolean().nullable().optional(),
-  has_website: z.boolean().nullable().optional(),
-  websiteLink: z.string().url("Enter a valid website URL (e.g. https://example.com)").nullable().optional().or(z.literal("")),
-  web_link: z.string().url("Enter a valid website URL (e.g. https://example.com)").nullable().optional().or(z.literal("")),
-  website_link: z.string().url("Enter a valid website URL (e.g. https://example.com)").nullable().optional().or(z.literal("")),
+  hasWebsite: z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean().nullable().optional()),
+  has_website: z.preprocess((v) => (v === "true" ? true : v === "false" ? false : v), z.boolean().nullable().optional()),
+  websiteLink: safeNullableUrl,
+  web_link: safeNullableUrl,
+  website_link: safeNullableUrl,
   videoLink: z.string().nullable().optional(),
   video: z.string().nullable().optional(),
   video_link: z.string().nullable().optional(),
@@ -77,19 +111,20 @@ export const createBusinessListingSchema = z.object({
   contactPersonName: z.string().max(100).nullable().optional(),
   email: z.string().nullable().optional(),
   countryCode: z.string().max(10).optional(),
-  mobileNumber: z.string().max(20).nullable().optional(),
+  mobileNumber: z.string().max(25).nullable().optional(),
   altCountryCode: z.string().max(10).nullable().optional(),
-  alternateMobileNumber: z.string().max(20).nullable().optional(),
+  alternateMobileNumber: z.string().max(25).nullable().optional(),
 
   // Features (Facility, Service, Course, Payment)
-  facilities: z.array(z.coerce.number().int()).optional(),
-  facility: z.array(z.coerce.number().int()).optional(),
-  services: z.array(z.coerce.number().int()).optional(),
-  service: z.array(z.coerce.number().int()).optional(),
-  courses: z.array(z.coerce.number().int()).optional(),
-  course: z.array(z.coerce.number().int()).optional(),
-  paymentModes: z.array(z.coerce.number().int()).optional(),
-  payment: z.array(z.coerce.number().int()).optional(),
+  facilities: safeFeatureIdArray,
+  facility: safeFeatureIdArray,
+  services: safeFeatureIdArray,
+  service: safeFeatureIdArray,
+  courses: safeFeatureIdArray,
+  course: safeFeatureIdArray,
+  paymentModes: safeFeatureIdArray,
+  payments: safeFeatureIdArray,
+  payment: safeFeatureIdArray,
   workingHours: z.any().optional(),
   additionalFields: z.any().optional(),
 
@@ -124,23 +159,36 @@ export const createBusinessListingSchema = z.object({
   business_rooms: z.any().optional(),
 
   // Subscription, Paid & Plan
-  planId: z.coerce.number().int().positive().nullable().optional(),
+  planId: safeNullableInt,
   package: z.string().nullable().optional(),
   paid: z.boolean().optional(),
 
   // Lifecycle, Status & Workflow
-  stepCompleted: z.coerce.number().int().min(1).max(6).optional(),
+  stepCompleted: z.preprocess(emptyToNull, z.coerce.number().int().min(1).max(6).optional()),
   isActive: z.boolean().optional(),
   is_active: z.boolean().optional(),
   postStatus: z.string().optional(),
   post_status: z.string().optional(),
   status: z.enum(["PENDING", "APPROVED", "REJECTED", "pending", "approved", "rejected"]).optional(),
   leadStatus: z.enum(["HOT", "WARM", "COLD", "NEW", "hot", "warm", "cold", "new"]).optional(),
+  seo: z
+    .object({
+      title: z.string().nullable().optional(),
+      description: z.string().nullable().optional(),
+      keywords: z.any().optional(),
+    })
+    .passthrough()
+    .nullable()
+    .optional(),
   seoTitle: z.string().optional().nullable(),
   seoDescription: z.string().optional().nullable(),
 });
 
 export const updateBusinessListingSchema = createBusinessListingSchema.partial().extend({
+  description: z.string().optional().nullable(),
+  ad_description: z.string().optional().nullable(),
+  businessAddress: z.string().optional().nullable(),
+  business_address: z.string().optional().nullable(),
   isPublished: z.boolean().optional(),
   isVerified: z.boolean().optional(),
   adminNote: z.string().max(500).optional(),

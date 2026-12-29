@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
+import { getStartOfTodayIst } from "../../common/utils/date.js";
 import type {
   CreateMarketplaceListingInput,
   UpdateMarketplaceListingInput,
@@ -9,10 +10,25 @@ import type {
 export class MarketplaceRepository {
   async findAll(query: MarketplaceListingFilterQuery) {
     const page = Number.isFinite(Number(query.page)) ? Math.max(1, Number(query.page)) : 1;
-    const limit = Number.isFinite(Number(query.limit)) ? Math.min(50, Math.max(1, Number(query.limit))) : 12;
+    const maxLimit = (query as any).isAdminQuery ? 100 : 50;
+    const limit = Number.isFinite(Number(query.limit)) ? Math.min(maxLimit, Math.max(1, Number(query.limit))) : 12;
     const skip = (page - 1) * limit;
 
-    const where: any = { isDeleted: false };
+    const isAdminQuery = Boolean((query as any).isAdminQuery);
+    const viewType = String((query as any).viewType ?? "all").toLowerCase();
+    const dateFilter = String((query as any).dateFilter ?? "").toLowerCase();
+    const where: any = isAdminQuery && viewType === "deleted"
+      ? { isDeleted: true }
+      : { isDeleted: false };
+
+    if (isAdminQuery && viewType === "incomplete") {
+      where.stepCompleted = { lt: 4 };
+    } else if (isAdminQuery && viewType === "completed") {
+      where.stepCompleted = { gte: 4 };
+    }
+    if (isAdminQuery && dateFilter === "today") {
+      where.createdAt = { gte: getStartOfTodayIst() };
+    }
 
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.subCategoryId) where.subCategoryId = query.subCategoryId;
@@ -33,7 +49,7 @@ export class MarketplaceRepository {
         },
       };
     }
-    if (query.condition) where.condition = query.condition;
+    if (query.condition) where.condition = { equals: String(query.condition).trim(), mode: "insensitive" };
     if (query.isPublished !== undefined) where.isPublished = query.isPublished;
     if (query.isVerified !== undefined) where.isVerified = query.isVerified;
     if (query.isSold !== undefined) where.isSold = query.isSold;
@@ -63,51 +79,75 @@ export class MarketplaceRepository {
     }
 
     const needCounts = Boolean((query as any).includeStatusCounts);
-    const [listings, total, totalAll, totalPending, totalApproved, totalRejected] =
-      await Promise.all([
-        prisma.marketplaceListing.findMany({
-          where,
-          select: {
-            id: true,
-            categoryId: true,
-            subCategoryId: true,
-            title: true,
-            slug: true,
-            condition: true,
-            priceAmount: true,
-            priceCurrency: true,
-            isNegotiable: true,
-            isFixed: true,
-            isFree: true,
-            priceType: true,
-            images: true,
-            locality: true,
-            address: true,
-            contactPersonName: true,
-            mobileNumber: true,
-            countryCode: true,
-            status: true,
-            isVerified: true,
-            isPublished: true,
-            isSold: true,
-            paid: true,
-            isFeatured: true,
-            views: true,
-            createdAt: true,
-            category: { select: { id: true, name: true, slug: true } },
-            city: { select: { id: true, name: true, slug: true } },
-            plan: { select: { id: true, name: true, slug: true } },
-          },
-          orderBy: [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }],
-          skip,
-          take: limit,
-        }),
-        prisma.marketplaceListing.count({ where }),
-        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
-        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "PENDING" } }) : Promise.resolve(0),
-        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "APPROVED" } }) : Promise.resolve(0),
-        needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, status: "REJECTED" } }) : Promise.resolve(0),
-      ]);
+    const todayStart = getStartOfTodayIst();
+    const countBaseWhere = { ...where };
+    delete countBaseWhere.status;
+    const orderBy: any = isAdminQuery
+      ? [{ createdAt: "desc" }, { id: "desc" }]
+      : [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }];
+
+    const [
+      listings,
+      total,
+      totalAll,
+      totalPending,
+      totalApproved,
+      totalRejected,
+      incompleteCount,
+      deletedCount,
+      todayCount,
+    ] = await Promise.all([
+      prisma.marketplaceListing.findMany({
+        where,
+        select: {
+          id: true,
+          categoryId: true,
+          subCategoryId: true,
+          title: true,
+          slug: true,
+          condition: true,
+          priceAmount: true,
+          priceCurrency: true,
+          isNegotiable: true,
+          isFixed: true,
+          isFree: true,
+          priceType: true,
+          images: true,
+          locality: true,
+          address: true,
+          contactPersonName: true,
+          email: true,
+          mobileNumber: true,
+          countryCode: true,
+          status: true,
+          rejectionReason: true,
+          isVerified: true,
+          isPublished: true,
+          isSold: true,
+          paid: true,
+          isFeatured: true,
+          stepCompleted: true,
+          views: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { id: true, name: true, slug: true } },
+          city: { select: { id: true, name: true, slug: true } },
+          plan: { select: { id: true, name: true, slug: true } },
+          createdBy: { select: { id: true, name: true, email: true, roles: true } },
+        },
+        orderBy,
+        skip,
+        take: limit,
+      }),
+      prisma.marketplaceListing.count({ where }),
+      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
+    ]);
 
     return {
       listings,
@@ -120,6 +160,9 @@ export class MarketplaceRepository {
       ...(needCounts
         ? {
             totalAll,
+            incompleteCount,
+            deletedCount,
+            todayCount,
             statusCounts: {
               pending: totalPending,
               approved: totalApproved,
@@ -156,9 +199,8 @@ export class MarketplaceRepository {
 
   async findBySlugOrId(identifier: string | number) {
     const str = String(identifier).trim();
-    const isNum = !Number.isNaN(Number(str)) && !str.includes("-");
-    if (isNum) {
-      const byId = await this.findById(Number(str));
+    if (/^\d+$/.test(str)) {
+      const byId = await this.findById(Number.parseInt(str, 10));
       if (byId) return byId;
     }
     return this.findBySlug(str);
@@ -268,7 +310,7 @@ export class MarketplaceRepository {
         isFixed: data.isFixed ?? false,
         isFree: data.isFree ?? false,
         priceType: data.priceType || (data.isFree ? "free" : "amount"),
-        additionalFields: data.additionalFields || [],
+        additionalFields: data.additionalFields || {},
         images: Array.isArray(data.images) ? data.images : [],
         contactPersonName: data.contactPersonName ?? null,
         email: data.email ?? null,
@@ -306,6 +348,12 @@ export class MarketplaceRepository {
     return prisma.marketplaceListing.update({
       where: { id },
       data: cleanData,
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
+      },
     });
   }
 
@@ -346,10 +394,12 @@ export class MarketplaceRepository {
       data.rejectedById = adminId ?? null;
       data.rejectionReason = rejectionReason ?? null;
       data.approvedById = null;
+      data.isPublished = false;
     } else {
       data.approvedById = null;
       data.rejectedById = null;
       data.rejectionReason = null;
+      data.isPublished = false;
     }
 
     return prisma.marketplaceListing.update({

@@ -99,19 +99,28 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     }
   }, [isDashboardRoute, fetchMyListings]);
 
+  const matchesId = (item: BusinessListing, id: string) =>
+    String(item.id) === String(id) || item.slug === id;
+
   const createListing = async (data: Partial<BusinessListing>) => {
     const created = await businessService.createListing({
       createdById: user?.id,
       ...data,
     });
-    await Promise.all([fetchListings(), fetchMyListings()]);
+    setMyListings((prev) => [created, ...prev.filter((l) => String(l.id) !== String(created.id))]);
+    if (isAdminRoute) {
+      setListings((prev) => [created, ...prev.filter((l) => String(l.id) !== String(created.id))]);
+    }
     showToast("Listing submitted successfully!");
     return created;
   };
 
   const updateListing = async (id: string, data: Partial<BusinessListing>) => {
     const updated = await businessService.updateListing(id, data);
-    await Promise.all([fetchListings(), fetchMyListings()]);
+    if (updated) {
+      setMyListings((prev) => prev.map((l) => (matchesId(l, id) ? updated : l)));
+      setListings((prev) => prev.map((l) => (matchesId(l, id) ? updated : l)));
+    }
     showToast("Listing updated successfully!");
     return updated;
   };
@@ -120,15 +129,12 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     const ok = await businessService.updateListingStatus(id, status, reason);
     if (ok) {
       const now = new Date().toISOString();
-      setListings((prev) => {
-        const next = prev.map((l) =>
-          l.id === id
-            ? { ...l, status, rejectionReason: status === "rejected" ? reason : undefined, updatedAt: now }
-            : l
-        );
-        setStatusCounts(recomputeCounts(next));
-        return next;
-      });
+      const applyUpdate = (l: BusinessListing) =>
+        matchesId(l, id)
+          ? { ...l, status, rejectionReason: status === "rejected" ? reason : undefined, updatedAt: now }
+          : l;
+      setListings((prev) => prev.map(applyUpdate));
+      setMyListings((prev) => prev.map(applyUpdate));
     }
     return ok;
   };
@@ -148,7 +154,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   const updateLeadStatus = async (id: string, leadStatus: LeadStatus) => {
     const ok = await businessService.updateLeadStatus(id, leadStatus);
     if (ok) {
-      setListings((prev) => prev.map((l) => (l.id === id ? { ...l, leadStatus } : l)));
+      setListings((prev) => prev.map((l) => (matchesId(l, id) ? { ...l, leadStatus } : l)));
       showToast(`Lead status updated to ${leadStatus.toUpperCase()}`);
     }
     return ok;
@@ -162,7 +168,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     if (created) {
       setListings((prev) =>
         prev.map((l) =>
-          l.id === listingId
+          matchesId(l, listingId)
             ? {
                 ...l,
                 leadStatus: entry.leadStatus || l.leadStatus,
@@ -180,11 +186,9 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   const deleteListing = async (id: string) => {
     const ok = await businessService.deleteListing(id);
     if (ok) {
-      setListings((prev) => {
-        const next = prev.filter((l) => l.id !== id);
-        setStatusCounts(recomputeCounts(next));
-        return next;
-      });
+      setListings((prev) => prev.filter((l) => !matchesId(l, id)));
+      setMyListings((prev) => prev.filter((l) => !matchesId(l, id)));
+      setTotal((prev) => Math.max(0, prev - 1));
       showToast("Listing deleted successfully!");
     }
     return ok;

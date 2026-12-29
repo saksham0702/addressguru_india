@@ -24,6 +24,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { jobService } from "@/services/job.service";
+import { resolveMediaUrl } from "@/config/env";
 import { FollowUpEntry, JobListing, Plan } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -43,34 +44,75 @@ import {
 
 export default function AdminJobsListingsPage() {
   const { authReady } = useAuth();
-  const { jobs: contextJobs, updateJobStatus, deleteJob } = useClassifieds();
+  const { updateJobStatus, deleteJob } = useClassifieds();
   const { showToast } = useToast();
-  const [serverJobs, setServerJobs] = useState<JobListing[] | null>(null);
+  const [serverJobs, setServerJobs] = useState<JobListing[]>([]);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const [serverCounts, setServerCounts] = useState({
+    all: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    incomplete: 0,
+    deleted: 0,
+    today: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [viewType, setViewType] = useState<"all" | "incomplete" | "deleted">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today">("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [perPage, setPerPage] = useState(25);
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
   const fetchAdminJobs = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const res = await jobService.getAdminJobs({ limit: 100 });
-      if (Array.isArray(res?.jobs)) {
-        setServerJobs(res.jobs);
-      }
-    } catch {
-      // Fallback to contextJobs
+      const res = await jobService.getAdminJobs({
+        page,
+        limit: perPage,
+        viewType,
+        dateFilter: dateFilter === "today" ? "today" : undefined,
+        status: statusFilter === "all" ? "ALL" : statusFilter.toUpperCase(),
+        search: debouncedSearch || undefined,
+      });
+      setServerJobs(Array.isArray(res?.jobs) ? res.jobs : []);
+      setServerTotal(Number(res?.total ?? 0));
+      setServerTotalPages(Math.max(1, Number(res?.totalPages ?? 1)));
+      setServerCounts({
+        all: Number(res?.totalAll ?? res?.total ?? 0),
+        pending: Number(res?.statusCounts?.pending ?? 0),
+        approved: Number(res?.statusCounts?.approved ?? 0),
+        rejected: Number(res?.statusCounts?.rejected ?? 0),
+        incomplete: Number(res?.incompleteCount ?? 0),
+        deleted: Number(res?.deletedCount ?? 0),
+        today: Number(res?.todayCount ?? 0),
+      });
+    } catch (err: any) {
+      const msg = err?.message || "Failed to load admin job listings";
+      setLoadError(msg);
+      showToast(msg, "error");
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [page, perPage, viewType, dateFilter, statusFilter, debouncedSearch, showToast]);
 
   useEffect(() => {
     if (!authReady) return;
     fetchAdminJobs();
   }, [authReady, fetchAdminJobs]);
-
-  const jobs = serverJobs ?? contextJobs;
-
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [roleFilter, setRoleFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const [perPage, setPerPage] = useState(25);
-  const [page, setPage] = useState(1);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [localMeta, setLocalMeta] = useState<
     Record<string, { plan?: Plan; rejectionReason?: string; followUps?: FollowUpEntry[] }>
@@ -86,37 +128,21 @@ export default function AdminJobsListingsPage() {
     pendingReason?: string;
   } | null>(null);
 
-  const counts = useMemo(
-    () => ({
-      all: jobs.length,
-      pending: jobs.filter((j) => j.status === "pending").length,
-      approved: jobs.filter((j) => j.status === "approved").length,
-      rejected: jobs.filter((j) => j.status === "rejected").length,
-    }),
-    [jobs]
-  );
+  const counts = serverCounts;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return jobs.filter((job) => {
-      if (statusFilter !== "all" && job.status !== statusFilter) return false;
-      if (roleFilter !== "all" && (job.createdBy?.role || "user") !== roleFilter) return false;
-      if (q) {
-        const hit =
-          job.title.toLowerCase().includes(q) ||
-          job.companyName.toLowerCase().includes(q) ||
-          job.city.toLowerCase().includes(q) ||
-          (job.sector || "").toLowerCase().includes(q) ||
-          job.phone.toLowerCase().includes(q);
-        if (!hit) return false;
-      }
-      return true;
+    if (roleFilter === "all") return serverJobs;
+    return serverJobs.filter((job) => {
+      const rawRoles = Array.isArray((job.createdBy as any)?.roles)
+        ? (job.createdBy as any).roles.map((r: string) => String(r).toLowerCase())
+        : [(job.createdBy?.role || "user").toLowerCase()];
+      return rawRoles.includes(roleFilter);
     });
-  }, [jobs, statusFilter, roleFilter, search]);
+  }, [serverJobs, roleFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const totalPages = serverTotalPages;
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const paginated = filtered;
 
   const allSelected = paginated.length > 0 && paginated.every((j) => selectedIds.includes(j.id));
 
@@ -125,12 +151,14 @@ export default function AdminJobsListingsPage() {
     const { job, actionType, pendingReason } = waState;
     if (actionType === "approved") {
       await updateJobStatus(job.id, "approved");
+      await fetchAdminJobs();
     } else if (actionType === "rejected") {
       await updateJobStatus(job.id, "rejected", pendingReason);
       setLocalMeta((prev) => ({
         ...prev,
         [job.id]: { ...prev[job.id], rejectionReason: pendingReason },
       }));
+      await fetchAdminJobs();
     }
     const ch = [payload.sendWhatsapp ? "WhatsApp" : null, payload.sendEmail ? "Email" : null]
       .filter(Boolean)
@@ -172,26 +200,70 @@ export default function AdminJobsListingsPage() {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 lg:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-lg font-extrabold text-slate-900">Jobs Listings</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200 text-xs font-bold">
-              {filtered.length} Openings
+              {serverTotal} Openings
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("all");
-              setRoleFilter("all");
-              setSearch("");
-              fetchAdminJobs();
-              showToast("Jobs queue refreshed");
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer w-fit"
-          >
-            <RotateCw className="w-3.5 h-3.5" /> Refresh
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+              {(
+                [
+                  { key: "all", label: `All (${counts.all})` },
+                  { key: "incomplete", label: `Incomplete (${counts.incomplete})` },
+                  { key: "deleted", label: `Deleted (${counts.deleted})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setViewType(tab.key);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    viewType === tab.key
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter((prev) => (prev === "today" ? "all" : "today"));
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                dateFilter === "today"
+                  ? "bg-orange-500 border-orange-500 text-white shadow-xs"
+                  : "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
+              }`}
+            >
+              Today ({counts.today})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewType("all");
+                setDateFilter("all");
+                setStatusFilter("all");
+                setRoleFilter("all");
+                setSearch("");
+                setPage(1);
+                fetchAdminJobs();
+                showToast("Jobs queue refreshed");
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer w-fit"
+            >
+              <RotateCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+          </div>
         </div>
 
         <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
@@ -249,7 +321,10 @@ export default function AdminJobsListingsPage() {
                 <span>Show</span>
                 <select
                   value={perPage}
-                  onChange={(e) => setPerPage(Number(e.target.value))}
+                  onChange={(e) => {
+                    setPerPage(Number(e.target.value));
+                    setPage(1);
+                  }}
                   className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold"
                 >
                   {[10, 25, 50].map((n) => (
@@ -260,7 +335,10 @@ export default function AdminJobsListingsPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search role, company, city..."
                 className="w-60 px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-orange-500"
               />
@@ -291,7 +369,19 @@ export default function AdminJobsListingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-slate-400">
+                      Loading job listings...
+                    </TD>
+                  </tr>
+                ) : loadError ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-red-500">
+                      {loadError}
+                    </TD>
+                  </tr>
+                ) : paginated.length === 0 ? (
                   <tr>
                     <TD colSpan={8} className="py-12 text-center text-slate-400">
                       No job listings found.
@@ -323,13 +413,13 @@ export default function AdminJobsListingsPage() {
                         <TD vAlign="top">
                           <div className="flex items-start gap-2.5">
                             <img
-                              src={job.companyLogo || "/assets/navLogo.png"}
+                              src={resolveMediaUrl(job.companyLogo, "/assets/navLogo.png")}
                               alt={job.companyName}
                               className="w-11 h-11 rounded-lg border border-slate-200 object-contain bg-slate-50 shrink-0 p-1"
                             />
                             <div className="space-y-1">
                               <span className="text-[10px] font-mono text-slate-400 mr-1">
-                                ({String(idx + 1).padStart(2, "0")})
+                                ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                               </span>
                               <Link
                                 href={
@@ -371,7 +461,14 @@ export default function AdminJobsListingsPage() {
                             {(job.salaryMin || job.salaryMax) && (
                               <p className="text-[11px] font-bold text-emerald-700">
                                 {formatCurrency(job.salaryMin || 0)} –{" "}
-                                {formatCurrency(job.salaryMax || 0)} / yr
+                                {formatCurrency(job.salaryMax || 0)} /{" "}
+                                {String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("y")
+                                  ? "yr"
+                                  : String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("w")
+                                  ? "wk"
+                                  : String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("h")
+                                  ? "hr"
+                                  : "mo"}
                               </p>
                             )}
                           </div>
@@ -484,6 +581,7 @@ export default function AdminJobsListingsPage() {
                                 type="button"
                                 onClick={async () => {
                                   await updateJobStatus(job.id, "pending");
+                                  await fetchAdminJobs();
                                   showToast(`Moved "${job.title}" to Pending`, "info");
                                 }}
                                 className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
@@ -537,7 +635,7 @@ export default function AdminJobsListingsPage() {
         <AdminPaginationBar
           page={safePage}
           totalPages={totalPages}
-          totalItems={filtered.length}
+          totalItems={serverTotal}
           entriesPerPage={perPage}
           onPageChange={setPage}
         />
@@ -638,6 +736,7 @@ export default function AdminJobsListingsPage() {
         onConfirm={async () => {
           if (!deleteTarget) return;
           await deleteJob(deleteTarget.id);
+          await fetchAdminJobs();
           setDeleteTarget(null);
         }}
       />

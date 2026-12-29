@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   listJobs,
+  listAdminJobs,
   getJobMeta,
   getMyJobs,
   getJobBySlug,
@@ -16,17 +17,19 @@ import {
 import { validateRequest } from "../../middleware/validate-request.js";
 import {
   createJobListingSchema,
+  updateJobListingSchema,
   updateJobStatusSchema,
   applyJobSchema,
   jobSlugParamsSchema,
 } from "./job.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
-import { requireAuth, optionalAuth } from "../../middleware/auth.js";
+import { requireAuth, optionalAuth, requireRoles } from "../../middleware/auth.js";
 
 export const jobRouter = Router();
 
 // ─── Static / Dashboard / Public Routes ──────────────────────────────────────
 jobRouter.get("/", optionalAuth, asyncHandler(listJobs));
+jobRouter.get("/admin", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(listAdminJobs));
 jobRouter.get("/meta", asyncHandler(getJobMeta));
 jobRouter.get("/user/me", requireAuth, asyncHandler(getMyJobs));
 
@@ -43,7 +46,7 @@ jobRouter.put(
   requireAuth,
   validateRequest({
     params: jobSlugParamsSchema,
-    body: createJobListingSchema.partial(),
+    body: updateJobListingSchema,
   }),
   asyncHandler(updateJobListing)
 );
@@ -57,6 +60,7 @@ jobRouter.post(
 
 jobRouter.get(
   "/:slug/applications",
+  requireAuth,
   validateRequest({ params: jobSlugParamsSchema }),
   asyncHandler(getJobApplications)
 );
@@ -64,6 +68,8 @@ jobRouter.get(
 // ─── Status & Lifecycle ──────────────────────────────────────────────────────
 jobRouter.patch(
   "/:id/status",
+  requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   validateRequest({ body: updateJobStatusSchema }),
   asyncHandler(updateJobStatus)
 );

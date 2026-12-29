@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
@@ -151,9 +151,15 @@ function PropertiesWizardInner() {
     youtube: "",
   });
 
-  // Step 4: Plan (loaded from backend API — no dummy plans)
+  const [selectedCityId, setSelectedCityId] = useState<string>("");
+  // Step 4: Plan (loaded from backend API — NO default selection)
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [pendingPlanId, setPendingPlanId] = useState<string>("");
+  const [pendingSubCatId, setPendingSubCatId] = useState<string>("");
+  const [pendingCatId, setPendingCatId] = useState<string>("");
+  const rawSeoRef = useRef<Record<string, any>>({});
+  const didRestoreDraftRef = useRef(false);
 
   useEffect(() => {
     catalogService
@@ -161,11 +167,31 @@ function PropertiesWizardInner() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
-          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+          setSelectedPlan((prev) =>
+            prev ? list.find((p) => String(p.id) === String(prev.id)) || prev : null
+          );
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!pendingPlanId || plans.length === 0) return;
+    const hit = plans.find((p) => String(p.id) === String(pendingPlanId));
+    if (hit) setSelectedPlan(hit);
+  }, [pendingPlanId, plans]);
+
+  useEffect(() => {
+    if (!pendingCatId || livePropertyCategories.length === 0) return;
+    const matchedCat = livePropertyCategories.find((c) => String(c.id) === String(pendingCatId));
+    if (matchedCat) {
+      setSelectedCatId(String(matchedCat.id));
+      if (pendingSubCatId) {
+        const subMatch = matchedCat.subCategories?.find((s) => String(s.id) === String(pendingSubCatId));
+        if (subMatch) setPropertySubType(subMatch.name);
+      }
+    }
+  }, [pendingCatId, pendingSubCatId, livePropertyCategories]);
 
   const activeLiveCategory = useMemo(
     () =>
@@ -276,6 +302,7 @@ function PropertiesWizardInner() {
       setEditingRecordId(String(existing.id));
       if (ext.categoryId) {
         setSelectedCatId(String(ext.categoryId));
+        setPendingCatId(String(ext.categoryId));
       } else if (existing.category) {
         const catMatch = livePropertyCategories.find(
           (c) => c.name.toLowerCase() === String(existing.category).toLowerCase()
@@ -284,6 +311,7 @@ function PropertiesWizardInner() {
       }
       if (ext.subCategoryId) {
         setSelectedSubCatId(String(ext.subCategoryId));
+        setPendingSubCatId(String(ext.subCategoryId));
       }
       if (ext.subCategory) {
         setPropertySubType(String(ext.subCategory));
@@ -297,16 +325,37 @@ function PropertiesWizardInner() {
         if (subMatch) setPropertySubType(subMatch.name);
       }
       if (ext.soldBy) {
-        setSoldBy(ext.soldBy as "owner" | "broker" | "agency");
+        const s = String(ext.soldBy).toLowerCase();
+        setSoldBy(
+          s.includes("broker") || s.includes("agent")
+            ? "broker"
+            : s.includes("builder") || s.includes("agency")
+              ? "agency"
+              : "owner"
+        );
       }
       setPurpose(existing.listingType || "For Rent");
       setTitle(existing.title || "");
       setDescription(existing.description || "");
-      if (ext.priceType) {
-        setPriceType(ext.priceType as "amount" | "free" | "contact" | "negotiable");
+      if ((ext as any).caeNumber) {
+        setReraId(String((ext as any).caeNumber));
+      }
+      const afObj =
+        ext.additionalFields && typeof ext.additionalFields === "object" && !Array.isArray(ext.additionalFields)
+          ? (ext.additionalFields as Record<string, any>)
+          : {};
+      if (afObj.availableFrom) {
+        setAvailableFrom(String(afObj.availableFrom));
+      }
+      if (ext.priceType === "free") {
+        setPriceType("free");
+      } else if (ext.priceType === "contact" || ext.priceType === "contact_for_price") {
+        setPriceType("contact");
       } else if (ext.priceNegotiable) {
         setPriceType("negotiable");
-      } else if (existing.price && existing.price > 0) {
+      } else if (ext.priceType === "negotiable") {
+        setPriceType("negotiable");
+      } else {
         setPriceType("amount");
       }
       if (existing.pricePeriod === "monthly" || existing.pricePeriod === "yearly") {
@@ -315,31 +364,46 @@ function PropertiesWizardInner() {
       setPrice(existing.price ? String(existing.price) : "");
       setAreaSize(existing.areaSqFt ? String(existing.areaSqFt) : "");
       if (ext.areaUnit) {
-        const unitLower = ext.areaUnit.toLowerCase();
-        if (unitLower === "sqft" || ext.areaUnit === "Sq. Ft.") setAreaUnit("Sq. Ft.");
-        else if (unitLower === "sqm" || ext.areaUnit === "Sq. Meters") setAreaUnit("Sq. Meters");
-        else if (unitLower === "sqyd" || ext.areaUnit === "Sq. Yards") setAreaUnit("Sq. Yards");
+        const compactUnit = ext.areaUnit.toLowerCase().replace(/[\s._-]/g, "");
+        if (compactUnit === "sqft" || compactUnit === "sqfeet") setAreaUnit("Sq. Ft.");
+        else if (compactUnit === "sqm" || compactUnit === "sqmeter" || compactUnit === "sqmeters") setAreaUnit("Sq. Meters");
+        else if (compactUnit === "sqyd" || compactUnit === "sqyds" || compactUnit === "sqyard" || compactUnit === "sqyards") setAreaUnit("Sq. Yards");
       }
       setFloorNumber(existing.floorNumber || "");
-      if (ext.additionalFields && typeof ext.additionalFields === "object" && !Array.isArray(ext.additionalFields)) {
-        setAdditionalValues(ext.additionalFields);
+      if (Object.keys(afObj).length > 0) {
+        setAdditionalValues(afObj);
       }
-      if (ext.seo && typeof ext.seo === "object") {
+      if (ext.seo && typeof ext.seo === "object" && !Array.isArray(ext.seo)) {
+        rawSeoRef.current = { ...(ext.seo as Record<string, any>) };
         setSeo({ title: ext.seo.title || "", description: ext.seo.description || "" });
+      } else {
+        rawSeoRef.current = {};
       }
       if (ext.plan) {
         setSelectedPlan(ext.plan);
+        setPendingPlanId("");
       } else if (ext.planId) {
+        setPendingPlanId(String(ext.planId));
         setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
       }
+      if ((ext as any).cityId) setSelectedCityId(String((ext as any).cityId));
       setImages(existing.images || []);
-      const parsedMob = parseStoredPhone(existing.phone || "");
+      const storedCC = existing.countryCode || "";
+      const storedAltCC = (ext as any).altCountryCode || "";
+      const parsedMob = storedCC
+        ? { countryCode: storedCC, number: cleanAndFormatPhone(existing.phone || "", storedCC) }
+        : parseStoredPhone(existing.phone || "");
+      const parsedAlt = storedAltCC
+        ? { countryCode: storedAltCC, number: cleanAndFormatPhone((ext as any).alternateMobileNumber || "", storedAltCC) }
+        : parseStoredPhone((ext as any).alternateMobileNumber || "");
       setContact((p) => ({
         ...p,
-        name: existing.contactName || user?.name || "",
-        email: existing.email || user?.email || "",
-        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
-        mobile: parsedMob.number || existing.phone || "",
+        name: existing.contactName || (editId ? "" : user?.name || ""),
+        email: existing.email || "",
+        countryCode: parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || "",
+        altCountryCode: parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
+        altMobile: parsedAlt.number || "",
         city: existing.city || p.city,
         locality: existing.locality || "",
         address: existing.address || "",
@@ -353,19 +417,22 @@ function PropertiesWizardInner() {
         .getPropertyBySlug(editId, true)
         .then((res) => {
           if (active && res) populateFromExisting(res);
+          else if (active) showToast("Could not load property for editing.", "error");
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (!active) return;
           const fallback =
             myProperties.find((p) => String(p.id) === String(editId) || p.slug === editId) ||
             properties.find((p) => String(p.id) === String(editId) || p.slug === editId);
           if (fallback) populateFromExisting(fallback);
+          else showToast(err?.message || "Failed to load property for editing.", "error");
         });
       return () => {
         active = false;
       };
     }
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || didRestoreDraftRef.current) return;
+    didRestoreDraftRef.current = true;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -382,12 +449,18 @@ function PropertiesWizardInner() {
       }
       if (d.soldBy) setSoldBy(d.soldBy);
       if (d.availableFrom) setAvailableFrom(d.availableFrom);
+      if (d.reraId) setReraId(d.reraId);
       if (d.areaSize) setAreaSize(d.areaSize);
+      if (d.areaUnit) setAreaUnit(d.areaUnit);
+      if (d.rentalPeriod) setRentalPeriod(d.rentalPeriod);
       if (d.floorNumber) setFloorNumber(d.floorNumber);
       if (d.title) setTitle(d.title);
       if (d.description) setDescription(d.description);
       if (d.priceType) setPriceType(d.priceType);
       if (d.price) setPrice(d.price);
+      if (d.selectedCityId) setSelectedCityId(String(d.selectedCityId));
+      if (d.seo && typeof d.seo === "object") setSeo(d.seo);
+      if (Array.isArray(d.images)) setImages(d.images);
       if (d.additionalValues) setAdditionalValues(d.additionalValues);
       if (d.contact) setContact((p) => ({ ...p, ...d.contact }));
       setDraftRestored(true);
@@ -402,17 +475,24 @@ function PropertiesWizardInner() {
         DRAFT_KEY,
         JSON.stringify({
           selectedCatId,
+          selectedSubCatId,
+          selectedCityId,
           purpose,
           propertySubType,
           soldBy,
           availableFrom,
+          reraId,
           areaSize,
+          areaUnit,
+          rentalPeriod,
           floorNumber,
           title,
           description,
           priceType,
           price,
           additionalValues,
+          images,
+          seo,
           contact,
         })
       );
@@ -427,6 +507,14 @@ function PropertiesWizardInner() {
     setTitle("");
     setDescription("");
     setPrice("");
+    setAreaSize("");
+    setFloorNumber("");
+    setAvailableFrom("");
+    setReraId("");
+    setImages([]);
+    setSeo({ title: "", description: "" });
+    rawSeoRef.current = {};
+    setSelectedCityId("");
     setAdditionalValues({});
     setDraftRestored(false);
     showToast("Property draft discarded.");
@@ -477,6 +565,12 @@ function PropertiesWizardInner() {
       if (!contact.address.trim()) nextErrs.address = "Property address / society is required";
     }
 
+    if (targetStep === 4) {
+      if (plans.length > 0 && !selectedPlan) {
+        nextErrs.plan = "Please select a listing plan before submitting";
+      }
+    }
+
     setErrors(nextErrs);
     if (Object.keys(nextErrs).length > 0) {
       showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
@@ -512,6 +606,10 @@ function PropertiesWizardInner() {
       setStep(3);
       return;
     }
+    if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
+      setStep(4);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -543,15 +641,12 @@ function PropertiesWizardInner() {
           (propertySubType && s.name.toLowerCase() === propertySubType.toLowerCase())
       );
       const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(matchedCity?.id);
+      const numericCityId = Number(selectedCityId || matchedCity?.id);
       const numericPlanId = Number(selectedPlan?.id);
-      const fullDescription = [
-        description.trim(),
-        availableFrom ? `Available From: ${availableFrom}.` : "",
-        reraId ? `RERA ID: ${reraId}.` : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      const mergedAdditionalFields = {
+        ...additionalValues,
+        ...(availableFrom ? { availableFrom } : {}),
+      };
 
       const propPayload = {
         ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
@@ -562,6 +657,7 @@ function PropertiesWizardInner() {
         listingType: purpose,
         purpose: purpose.toLowerCase().replace(/^for\s+/, ""),
         soldBy,
+        caeNumber: reraId.trim() || null,
         category: (activeLiveCategory?.name || "") as PropertyListing["category"],
         propertySubType,
         priceType,
@@ -580,22 +676,31 @@ function PropertiesWizardInner() {
         facing: String(additionalValues.pr_facing || "") || undefined,
         floorNumber: floorNumber.trim() || undefined,
         amenities: amenitiesArr,
-        additionalFields: additionalValues,
+        additionalFields: mergedAdditionalFields,
         city: contact.city,
         locality: contact.locality.trim(),
         address: contact.address.trim(),
-        description: fullDescription,
+        description: description.trim(),
         contactName: contact.name.trim(),
         contactPersonName: contact.name.trim(),
         email: contact.email.trim(),
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
+        alternateMobileNumber: contact.altMobile
+          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
+          : null,
         images,
-        seo: {
-          title: seo.title.trim() || title.trim(),
-          description: seo.description.trim() || description.trim().slice(0, 160),
-        },
+        ...(canEditSeo || !editId
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || title.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
       };
 
       const targetEditId = editingRecordId || editId;
@@ -603,7 +708,7 @@ function PropertiesWizardInner() {
         ? await updateProperty(targetEditId, propPayload as Partial<PropertyListing>)
         : await createProperty(propPayload as Partial<PropertyListing>);
 
-      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
 
       setSuccessModal({
         open: true,
@@ -647,7 +752,7 @@ function PropertiesWizardInner() {
         draftRestored={draftRestored}
         onClearDraft={handleClearDraft}
         submitting={submitting}
-        submitLabel="Publish Property"
+        submitLabel={editId ? "Save Changes" : "Publish Property"}
         rightSidebar={
           step === 1 ? (
             <PostingTipsCard title="Property Posting Tips" tips={PROPERTY_TIPS} />
@@ -953,6 +1058,7 @@ function PropertiesWizardInner() {
               setContact((p) => ({ ...p, [key]: val }));
               if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
             }}
+            onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
             cities={availableCities}
             errors={errors}
             showAddress
@@ -967,8 +1073,12 @@ function PropertiesWizardInner() {
           <FormPricingTable
             plans={plans}
             selectedPlanId={selectedPlan?.id || ""}
-            onSelectPlan={setSelectedPlan}
+            onSelectPlan={(plan) => {
+              setSelectedPlan(plan);
+              if (errors.plan) setErrors((p) => ({ ...p, plan: "" }));
+            }}
             planType="property"
+            error={errors.plan}
           />
         )}
       </WizardShell>

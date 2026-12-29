@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Trash2,
   RotateCcw,
+  RotateCw,
   Tag,
   Pencil,
 } from "lucide-react";
@@ -40,41 +41,78 @@ import {
 
 export default function AdminMarketplaceListingsPage() {
   const { authReady } = useAuth();
-  const {
-    marketplaceItems: contextMarketplaceItems,
-    updateMarketplaceStatus,
-    deleteMarketplaceItem,
-  } = useClassifieds();
+  const { updateMarketplaceStatus, deleteMarketplaceItem } = useClassifieds();
   const { showToast } = useToast();
-  const [serverItems, setServerItems] = useState<MarketplaceListing[] | null>(null);
+  const [serverItems, setServerItems] = useState<MarketplaceListing[]>([]);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const [serverCounts, setServerCounts] = useState({
+    all: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+    incomplete: 0,
+    deleted: 0,
+    today: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const fetchAdminItems = useCallback(async () => {
-    try {
-      const res = await marketplaceService.getAdminItems({ limit: 100 });
-      if (Array.isArray(res?.items)) {
-        setServerItems(res.items);
-      }
-    } catch {
-      // Fallback to contextMarketplaceItems
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!authReady) return;
-    fetchAdminItems();
-  }, [authReady, fetchAdminItems]);
-
-  const marketplaceItems = serverItems ?? contextMarketplaceItems;
-
+  const [viewType, setViewType] = useState<"all" | "incomplete" | "deleted">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today">("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [perPage, setPerPage] = useState(25);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [localMeta, setLocalMeta] = useState<
     Record<string, { isSold?: boolean; rejectionReason?: string; followUps?: FollowUpEntry[] }>
   >({});
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchAdminItems = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await marketplaceService.getAdminItems({
+        page,
+        limit: perPage,
+        viewType,
+        dateFilter: dateFilter === "today" ? "today" : undefined,
+        status: statusFilter === "all" ? "ALL" : statusFilter.toUpperCase(),
+        search: debouncedSearch || undefined,
+      });
+      setServerItems(Array.isArray(res?.items) ? res.items : []);
+      setServerTotal(Number(res?.total ?? 0));
+      setServerTotalPages(Math.max(1, Number(res?.totalPages ?? 1)));
+      setServerCounts({
+        all: Number(res?.totalAll ?? res?.total ?? 0),
+        pending: Number(res?.statusCounts?.pending ?? 0),
+        approved: Number(res?.statusCounts?.approved ?? 0),
+        rejected: Number(res?.statusCounts?.rejected ?? 0),
+        incomplete: Number(res?.incompleteCount ?? 0),
+        deleted: Number(res?.deletedCount ?? 0),
+        today: Number(res?.todayCount ?? 0),
+      });
+    } catch (err: any) {
+      const msg = err?.message || "Failed to load admin marketplace listings";
+      setLoadError(msg);
+      showToast(msg, "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, perPage, viewType, dateFilter, statusFilter, debouncedSearch, showToast]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    fetchAdminItems();
+  }, [authReady, fetchAdminItems]);
 
   const [followUpTarget, setFollowUpTarget] = useState<MarketplaceListing | null>(null);
   const [rejectTarget, setRejectTarget] = useState<MarketplaceListing | null>(null);
@@ -85,48 +123,35 @@ export default function AdminMarketplaceListingsPage() {
     pendingReason?: string;
   } | null>(null);
 
-  const counts = useMemo(
-    () => ({
-      all: marketplaceItems.length,
-      pending: marketplaceItems.filter((i) => i.status === "pending").length,
-      approved: marketplaceItems.filter((i) => i.status === "approved").length,
-      rejected: marketplaceItems.filter((i) => i.status === "rejected").length,
-    }),
-    [marketplaceItems]
-  );
+  const counts = serverCounts;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return marketplaceItems.filter((item) => {
-      if (statusFilter !== "all" && item.status !== statusFilter) return false;
-      if (roleFilter !== "all" && (item.createdBy?.role || "user") !== roleFilter) return false;
-      if (q) {
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          item.city.toLowerCase().includes(q) ||
-          item.contactName.toLowerCase().includes(q)
-        );
-      }
-      return true;
+    if (roleFilter === "all") return serverItems;
+    return serverItems.filter((item) => {
+      const rawRoles = Array.isArray((item.createdBy as any)?.roles)
+        ? (item.createdBy as any).roles.map((r: string) => String(r).toLowerCase())
+        : [(item.createdBy?.role || "user").toLowerCase()];
+      return rawRoles.includes(roleFilter);
     });
-  }, [marketplaceItems, statusFilter, roleFilter, search]);
+  }, [serverItems, roleFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const totalPages = serverTotalPages;
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const paginated = filtered;
 
   const handleWaConfirm = async (payload: WhatsappMessageConfirmPayload) => {
     if (!waState) return;
     const { item, actionType, pendingReason } = waState;
     if (actionType === "approved") {
       await updateMarketplaceStatus(item.id, "approved");
+      await fetchAdminItems();
     } else if (actionType === "rejected") {
       await updateMarketplaceStatus(item.id, "rejected", pendingReason);
       setLocalMeta((prev) => ({
         ...prev,
         [item.id]: { ...prev[item.id], rejectionReason: pendingReason },
       }));
+      await fetchAdminItems();
     }
     const ch = [payload.sendWhatsapp ? "WhatsApp" : null, payload.sendEmail ? "Email" : null]
       .filter(Boolean)
@@ -168,11 +193,62 @@ export default function AdminMarketplaceListingsPage() {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 lg:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-lg font-extrabold text-slate-900">Marketplace Listings</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200 text-xs font-bold">
-              {filtered.length} Items
+              {serverTotal} Items
             </span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+              {(
+                [
+                  { key: "all", label: `All (${counts.all})` },
+                  { key: "incomplete", label: `Incomplete (${counts.incomplete})` },
+                  { key: "deleted", label: `Deleted (${counts.deleted})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setViewType(tab.key);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-lg font-bold transition cursor-pointer ${
+                    viewType === tab.key
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter((prev) => (prev === "today" ? "all" : "today"));
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                dateFilter === "today"
+                  ? "bg-orange-500 border-orange-500 text-white shadow-xs"
+                  : "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
+              }`}
+            >
+              Today ({counts.today})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                fetchAdminItems();
+                showToast("Marketplace queue refreshed");
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer w-fit"
+            >
+              <RotateCw className="w-3.5 h-3.5" /> Refresh
+            </button>
           </div>
         </div>
 
@@ -208,7 +284,10 @@ export default function AdminMarketplaceListingsPage() {
                 <button
                   key={st.key}
                   type="button"
-                  onClick={() => setStatusFilter(st.key)}
+                  onClick={() => {
+                    setStatusFilter(st.key);
+                    setPage(1);
+                  }}
                   className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${
                     statusFilter === st.key
                       ? st.cls
@@ -223,7 +302,10 @@ export default function AdminMarketplaceListingsPage() {
             <div className="flex items-center gap-2.5 flex-wrap">
               <select
                 value={perPage}
-                onChange={(e) => setPerPage(Number(e.target.value))}
+                onChange={(e) => {
+                  setPerPage(Number(e.target.value));
+                  setPage(1);
+                }}
                 className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold"
               >
                 {[10, 25, 50].map((n) => (
@@ -233,7 +315,10 @@ export default function AdminMarketplaceListingsPage() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search item, seller, city..."
                 className="w-60 px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-orange-500"
               />
@@ -266,7 +351,19 @@ export default function AdminMarketplaceListingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {paginated.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-slate-400">
+                      Loading marketplace listings...
+                    </TD>
+                  </tr>
+                ) : loadError ? (
+                  <tr>
+                    <TD colSpan={8} className="py-12 text-center text-red-500">
+                      {loadError}
+                    </TD>
+                  </tr>
+                ) : paginated.length === 0 ? (
                   <tr>
                     <TD colSpan={8} className="py-12 text-center text-slate-400">
                       No marketplace listings found.
@@ -312,7 +409,7 @@ export default function AdminMarketplaceListingsPage() {
                         <TD vAlign="top">
                           <div className="space-y-1">
                             <span className="text-[10px] font-mono text-slate-400 mr-1">
-                              ({String(idx + 1).padStart(2, "0")})
+                              ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                             </span>
                             <Link
                               href={
@@ -328,7 +425,11 @@ export default function AdminMarketplaceListingsPage() {
                             </Link>
                             <div className="flex items-center gap-2 pt-0.5">
                               <span className="text-sm font-black text-emerald-700">
-                                {formatCurrency(item.price)}
+                                {(item as any).isFree || (item as any).priceType === "free"
+                                  ? "Free"
+                                  : (item as any).priceType === "contact" || (item as any).priceType === "contact_for_price"
+                                    ? "Contact for Price"
+                                    : formatCurrency(item.price)}
                               </span>
                               {item.isNegotiable && (
                                 <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">
@@ -337,12 +438,16 @@ export default function AdminMarketplaceListingsPage() {
                               )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setLocalMeta((prev) => ({
-                                    ...prev,
-                                    [item.id]: { ...prev[item.id], isSold: !isSold },
-                                  }));
-                                  showToast(isSold ? "Marked Available" : "Marked SOLD");
+                                onClick={async () => {
+                                  try {
+                                    await marketplaceService.updateItem(item.slug || item.id, {
+                                      isSold: !isSold,
+                                    });
+                                    showToast(isSold ? "Marked Available" : "Marked SOLD");
+                                    await fetchAdminItems();
+                                  } catch (err: any) {
+                                    showToast(err?.message || "Failed to update sold status", "error");
+                                  }
                                 }}
                                 className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] font-bold cursor-pointer"
                               >
@@ -447,6 +552,7 @@ export default function AdminMarketplaceListingsPage() {
                                 type="button"
                                 onClick={async () => {
                                   await updateMarketplaceStatus(item.id, "pending");
+                                  await fetchAdminItems();
                                   showToast("Moved back to Pending", "info");
                                 }}
                                 className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer"
@@ -500,7 +606,7 @@ export default function AdminMarketplaceListingsPage() {
         <AdminPaginationBar
           page={safePage}
           totalPages={totalPages}
-          totalItems={filtered.length}
+          totalItems={serverTotal}
           entriesPerPage={perPage}
           onPageChange={setPage}
         />
@@ -582,6 +688,7 @@ export default function AdminMarketplaceListingsPage() {
         onConfirm={async () => {
           if (!deleteTarget) return;
           await deleteMarketplaceItem(deleteTarget.id);
+          await fetchAdminItems();
           setDeleteTarget(null);
         }}
       />

@@ -22,6 +22,7 @@ import { JobListing } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, fmtDate } from "@/utils/formatters";
+import { resolveMediaUrl } from "@/config/env";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { CircularProgress } from "./CircularProgress";
 import { UpgradePlanModal } from "./UpgradePlanModal";
@@ -158,7 +159,7 @@ export function MyJobsView() {
                       {/* Company Logo */}
                       <div className="w-16 h-16 lg:w-24 lg:h-24 shrink-0 rounded-xl border-2 border-gray-200 p-1.5 bg-white shadow-xs flex items-center justify-center">
                         <img
-                          src={job.companyLogo || "/assets/Job/adxventure.png"}
+                          src={resolveMediaUrl(job.companyLogo, "/assets/Job/adxventure.png")}
                           alt={job.companyName}
                           className="w-full h-full object-contain"
                         />

@@ -1,83 +1,123 @@
 import type { Request, Response } from "express";
 import { jobService } from "./job.service.js";
 import { sendSuccess } from "../../common/utils/response.js";
-import { BadRequestError } from "../../common/errors/app-error.js";
+import { BadRequestError, ForbiddenError } from "../../common/errors/app-error.js";
 import { assertPublicOrAuthorizedListing } from "../../common/utils/plan-access.js";
+import {
+  assertOwnerOrAdmin,
+  getRequiredUserId,
+  hasAdminRole,
+  pickField,
+  safePositiveInt,
+  stripAdminOnlyListingFields,
+} from "../../common/utils/listing-auth.js";
 import type { CreateJobListingInput, UpdateJobListingInput, JobFilterQuery } from "./job.types.js";
+
+function parseOptionalInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === "" || val === "null") return null;
+  const n = Number(val);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function parseOptionalNum(val: unknown): number | null {
+  if (val === null || val === undefined || val === "" || val === "null") return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseOptionalBool(val: unknown): boolean | null {
+  if (val === true || val === "true" || val === 1 || val === "1") return true;
+  if (val === false || val === "false" || val === 0 || val === "0") return false;
+  return null;
+}
 
 function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const result: Record<string, any> = {};
 
   const categoryId = body["categoryId"] ?? body["category_id"];
-  if (categoryId !== undefined) result["categoryId"] = Number(categoryId);
+  if (categoryId !== undefined) {
+    const parsed = parseOptionalInt(categoryId);
+    if (parsed !== null) result["categoryId"] = parsed;
+  }
 
-  const subCategoryId = body["subCategoryId"] ?? body["sub_category_id"] ?? body["subcategory_id"];
+  const subCategoryId = pickField(body, "subCategoryId", "sub_category_id", "subcategory_id");
   if (subCategoryId !== undefined) {
-    result["subCategoryId"] =
-      subCategoryId !== null && subCategoryId !== "null" && subCategoryId !== ""
-        ? Number(subCategoryId)
-        : null;
+    result["subCategoryId"] = parseOptionalInt(subCategoryId);
   }
 
   const title = body["title"];
-  if (title !== undefined) result["title"] = String(title).trim();
+  if (title !== undefined && title !== null) result["title"] = String(title).trim();
 
   const description = body["description"];
-  if (description !== undefined) result["description"] = String(description).trim();
+  if (description !== undefined) result["description"] = description !== null ? String(description).trim() : null;
 
   const sector = body["sector"];
-  if (sector !== undefined) result["sector"] = String(sector).trim();
+  if (sector !== undefined && sector !== null) result["sector"] = String(sector).trim();
 
   const jobType = body["jobType"] ?? body["job_type"];
-  if (jobType !== undefined) result["jobType"] = String(jobType).trim();
+  if (jobType !== undefined && jobType !== null) {
+    result["jobType"] = String(jobType).trim().toLowerCase().replace(/\s+/g, "-");
+  }
 
   const workMode = body["workMode"] ?? body["work_mode"];
-  if (workMode !== undefined) result["workMode"] = String(workMode).trim();
+  if (workMode !== undefined && workMode !== null) result["workMode"] = String(workMode).trim();
 
   const experienceLevel = body["experienceLevel"] ?? body["experience_level"];
-  if (experienceLevel !== undefined) result["experienceLevel"] = String(experienceLevel).trim();
+  if (experienceLevel !== undefined && experienceLevel !== null) result["experienceLevel"] = String(experienceLevel).trim();
 
   const education = body["education"];
-  if (education !== undefined) result["education"] = String(education).trim();
+  if (education !== undefined) result["education"] = education && String(education).trim() ? String(education).trim() : "any";
 
   const noOfExperience = body["noOfExperience"] ?? body["no_of_experience"];
-  if (noOfExperience !== undefined) result["noOfExperience"] = String(noOfExperience).trim();
+  if (noOfExperience !== undefined) result["noOfExperience"] = noOfExperience !== null ? String(noOfExperience).trim() : "";
 
   const salaryFrom =
     body["salaryFrom"] ?? body["salary_from"] ?? body["salaryMin"] ?? body["salary"]?.from;
   if (salaryFrom !== undefined) {
-    result["salaryFrom"] = salaryFrom !== null && salaryFrom !== "" ? Number(salaryFrom) : null;
+    result["salaryFrom"] = parseOptionalNum(salaryFrom);
   }
 
   const salaryTo =
     body["salaryTo"] ?? body["salary_to"] ?? body["salaryMax"] ?? body["salary"]?.to;
   if (salaryTo !== undefined) {
-    result["salaryTo"] = salaryTo !== null && salaryTo !== "" ? Number(salaryTo) : null;
+    result["salaryTo"] = parseOptionalNum(salaryTo);
   }
 
   const salaryCurrency = body["salaryCurrency"] ?? body["salary_currency"] ?? body["salary"]?.currency;
-  if (salaryCurrency !== undefined) result["salaryCurrency"] = String(salaryCurrency).trim();
+  if (salaryCurrency !== undefined && salaryCurrency !== null) result["salaryCurrency"] = String(salaryCurrency).trim();
 
   const salaryPeriod = body["salaryPeriod"] ?? body["salary_period"] ?? body["salary"]?.period;
-  if (salaryPeriod !== undefined) result["salaryPeriod"] = String(salaryPeriod).trim();
+  if (salaryPeriod !== undefined) {
+    const cleanPeriod = salaryPeriod && String(salaryPeriod).trim() ? String(salaryPeriod).trim().toLowerCase() : "monthly";
+    result["salaryPeriod"] = cleanPeriod;
+  }
 
   const isSalaryNegotiable = body["isSalaryNegotiable"] ?? body["salary"]?.isNegotiable;
-  if (isSalaryNegotiable !== undefined) result["isSalaryNegotiable"] = Boolean(isSalaryNegotiable);
+  if (isSalaryNegotiable !== undefined) {
+    const b = parseOptionalBool(isSalaryNegotiable);
+    if (b !== null) result["isSalaryNegotiable"] = b;
+  }
 
   const isSalaryHidden = body["isSalaryHidden"] ?? body["salary"]?.isHidden;
-  if (isSalaryHidden !== undefined) result["isSalaryHidden"] = Boolean(isSalaryHidden);
+  if (isSalaryHidden !== undefined) {
+    const b = parseOptionalBool(isSalaryHidden);
+    if (b !== null) result["isSalaryHidden"] = b;
+  }
 
   const cityId = body["cityId"] ?? body["city_id"] ?? body["location"]?.city?._id;
-  if (cityId !== undefined) result["cityId"] = cityId ? Number(cityId) : null;
+  if (cityId !== undefined) result["cityId"] = parseOptionalInt(cityId);
 
   const area = body["area"] ?? body["locality"] ?? body["location"]?.area;
-  if (area !== undefined) result["area"] = area ? String(area).trim() : null;
+  if (area !== undefined) result["area"] = area && String(area).trim() ? String(area).trim() : null;
 
   const address = body["address"] ?? body["location"]?.address;
   if (address !== undefined) result["address"] = address;
 
   const isRemote = body["isRemote"] ?? body["location"]?.isRemote;
-  if (isRemote !== undefined) result["isRemote"] = Boolean(isRemote);
+  if (isRemote !== undefined) {
+    const b = parseOptionalBool(isRemote);
+    if (b !== null) result["isRemote"] = b;
+  }
 
   const localities = body["localities"];
   if (localities !== undefined) {
@@ -88,16 +128,16 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   }
 
   const gender = body["gender"];
-  if (gender !== undefined) result["gender"] = gender ? String(gender).trim() : "any";
+  if (gender !== undefined) result["gender"] = gender && String(gender).trim() ? String(gender).trim() : "any";
 
   const ageRangeFrom = body["ageRangeFrom"] ?? body["age_range_from"];
   if (ageRangeFrom !== undefined) {
-    result["ageRangeFrom"] = ageRangeFrom !== null && ageRangeFrom !== "" ? Number(ageRangeFrom) : null;
+    result["ageRangeFrom"] = parseOptionalInt(ageRangeFrom);
   }
 
   const ageRangeTo = body["ageRangeTo"] ?? body["age_range_to"];
   if (ageRangeTo !== undefined) {
-    result["ageRangeTo"] = ageRangeTo !== null && ageRangeTo !== "" ? Number(ageRangeTo) : null;
+    result["ageRangeTo"] = parseOptionalInt(ageRangeTo);
   }
 
   const contactPersonName = body["contactPersonName"] ?? body["contactName"] ?? body["name"];
@@ -112,10 +152,10 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
     result["mobileNumber"] = phoneVal;
   }
 
-  const altCountryCode = body["altCountryCode"] ?? body["alt_country_code"];
+  const altCountryCode = pickField(body, "altCountryCode", "alt_country_code");
   if (altCountryCode !== undefined) result["altCountryCode"] = altCountryCode;
 
-  const alternateMobileNumber = body["alternateMobileNumber"] ?? body["second_mobile_number"];
+  const alternateMobileNumber = pickField(body, "alternateMobileNumber", "second_mobile_number");
   if (alternateMobileNumber !== undefined) result["alternateMobileNumber"] = alternateMobileNumber;
 
   const email = body["email"];
@@ -128,14 +168,18 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   if (companyName !== undefined) result["companyName"] = companyName;
 
   const companyLogo = body["companyLogo"] ?? body["company_logo"] ?? body["company"]?.logo;
-  if (companyLogo !== undefined) result["companyLogo"] = companyLogo;
+  if (companyLogo !== undefined) result["companyLogo"] = companyLogo && String(companyLogo).trim() ? String(companyLogo).trim() : null;
 
   const hasWebsite = body["hasWebsite"] ?? body["has_website"];
+  const hasWebsiteBool = parseOptionalBool(hasWebsite);
   const companyWebsite = body["companyWebsite"] ?? body["company_website"] ?? body["company"]?.website;
-  if (hasWebsite === false) {
+  if (hasWebsiteBool === false) {
     result["companyWebsite"] = null;
+    result["website"] = null;
   } else if (companyWebsite !== undefined) {
-    result["companyWebsite"] = companyWebsite ? String(companyWebsite).trim() : null;
+    const cleanSite = companyWebsite && String(companyWebsite).trim() ? String(companyWebsite).trim() : null;
+    result["companyWebsite"] = cleanSite;
+    result["website"] = cleanSite;
   }
 
   const companyDescription = body["companyDescription"] ?? body["company"]?.description;
@@ -153,26 +197,57 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const skills = body["skills"];
   if (skills !== undefined) result["skills"] = Array.isArray(skills) ? skills : [];
 
-  const totalPositions = body["totalPositions"] ?? body["total_positions"];
-  if (totalPositions !== undefined) result["totalPositions"] = Number(totalPositions);
+  const language = body["language"] ?? body["languages"];
+  if (language !== undefined) result["language"] = Array.isArray(language) ? language : [];
 
-  const applicationDeadline = body["applicationDeadline"] ?? body["application_deadline"];
-  if (applicationDeadline !== undefined) result["applicationDeadline"] = applicationDeadline ? new Date(applicationDeadline) : null;
+  const images = body["images"];
+  if (images !== undefined) result["images"] = Array.isArray(images) ? images : [];
+
+  const planId = pickField(body, "planId", "plan_id");
+  if (planId !== undefined) result["planId"] = parseOptionalInt(planId);
+
+  const totalPositions = pickField(body, "totalPositions", "total_positions");
+  if (totalPositions !== undefined) {
+    result["totalPositions"] = parseOptionalInt(totalPositions) ?? 1;
+  }
+
+  const applicationDeadline = pickField(body, "applicationDeadline", "application_deadline");
+  if (applicationDeadline !== undefined) {
+    if (!applicationDeadline) {
+      result["applicationDeadline"] = null;
+    } else {
+      const parsedDate = new Date(String(applicationDeadline));
+      result["applicationDeadline"] = Number.isNaN(parsedDate.getTime()) ? null : parsedDate;
+    }
+  }
 
   const seo = body["seo"];
   if (seo !== undefined) result["seo"] = seo;
 
   const stepCompleted = body["stepCompleted"] ?? body["step_completed"];
-  if (stepCompleted !== undefined) result["stepCompleted"] = Number(stepCompleted);
+  if (stepCompleted !== undefined) {
+    const sc = parseOptionalInt(stepCompleted);
+    if (sc !== null) result["stepCompleted"] = sc;
+  }
+
+  if (body["isPublished"] !== undefined) {
+    const b = parseOptionalBool(body["isPublished"]);
+    if (b !== null) result["isPublished"] = b;
+  }
+  if (body["isVerified"] !== undefined) {
+    const b = parseOptionalBool(body["isVerified"]);
+    if (b !== null) result["isVerified"] = b;
+  }
 
   return result;
 }
 
 export async function listJobs(req: Request, res: Response): Promise<void> {
-  const isAdminOrMod = (req.user?.roles || []).some((r) => r === "ADMIN" || r === "MODERATOR");
-  const requestedStatus = req.query["status"]
+  const isAdminOrMod = hasAdminRole(req);
+  const rawStatus = req.query["status"]
     ? String(req.query["status"]).toUpperCase()
     : undefined;
+  const requestedStatus = rawStatus && rawStatus !== "ALL" ? rawStatus : undefined;
   const query: JobFilterQuery = {
     page: req.query["page"] ? Number(req.query["page"]) : 1,
     limit: req.query["limit"] ? Number(req.query["limit"]) : 20,
@@ -197,10 +272,34 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
           ? undefined
           : true,
     search: req.query["search"] as string | undefined,
-  };
+    includeStatusCounts:
+      String(req.query["includeStatusCounts"] ?? "") === "true" || isAdminOrMod,
+  } as any;
 
   const data = await jobService.listJobs(query);
   sendSuccess(res, data, "Jobs fetched successfully");
+}
+
+export async function listAdminJobs(req: Request, res: Response): Promise<void> {
+  const rawStatus = req.query["status"] ? String(req.query["status"]).toUpperCase() : undefined;
+  const requestedStatus = rawStatus && rawStatus !== "ALL" ? rawStatus : undefined;
+  const rawViewType = String(req.query["viewType"] ?? "all").toLowerCase();
+  const rawDate = String(req.query["dateFilter"] ?? req.query["date"] ?? "").toLowerCase();
+  const query: JobFilterQuery = {
+    page: req.query["page"] ? Number(req.query["page"]) : 1,
+    limit: req.query["limit"] ? Number(req.query["limit"]) : 20,
+    status: requestedStatus,
+    search: req.query["search"] as string | undefined,
+    jobType: (req.query["jobType"] ?? req.query["job_type"]) as string | undefined,
+    salaryPeriod: (req.query["salaryPeriod"] ?? req.query["salary_period"]) as string | undefined,
+    viewType: ["all", "completed", "incomplete", "deleted"].includes(rawViewType) ? rawViewType : "all",
+    dateFilter: rawDate === "today" ? "today" : undefined,
+    includeStatusCounts: true,
+    isAdminQuery: true,
+  } as any;
+
+  const data = await jobService.listJobs(query);
+  sendSuccess(res, data, "Admin job listings fetched successfully");
 }
 
 export async function getJobMeta(_req: Request, res: Response): Promise<void> {
@@ -213,9 +312,9 @@ export async function getJobMeta(_req: Request, res: Response): Promise<void> {
 }
 
 export async function getMyJobs(req: Request, res: Response): Promise<void> {
-  const userId = (req as any).user?.id || 1;
-  const page = req.query["page"] ? Number(req.query["page"]) : 1;
-  const limit = req.query["limit"] ? Number(req.query["limit"]) : 20;
+  const userId = getRequiredUserId(req);
+  const page = safePositiveInt(req.query["page"]) ?? 1;
+  const limit = safePositiveInt(req.query["limit"]) ?? 20;
 
   const data = await jobService.getUserJobs(userId, page, limit);
   sendSuccess(res, data, "User job listings fetched successfully");
@@ -229,8 +328,8 @@ export async function getJobBySlug(req: Request, res: Response): Promise<void> {
 }
 
 export async function createJobListing(req: Request, res: Response): Promise<void> {
-  const userId = (req as any).user?.id || 1;
-  const payload = normalizeJobPayload(req.body);
+  const userId = getRequiredUserId(req);
+  const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
 
   if (!payload["categoryId"] || !payload["title"] || !payload["sector"] || !payload["jobType"] || !payload["experienceLevel"]) {
     throw new BadRequestError("categoryId, title, sector, jobType, and experienceLevel are required");
@@ -246,16 +345,19 @@ export async function createJobListing(req: Request, res: Response): Promise<voi
 
 export async function updateJobListing(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  const payload = normalizeJobPayload(req.body);
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "edit this job listing");
+  const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
 
-  const listing = await jobService.updateJob(slug, payload as UpdateJobListingInput);
+  const listing = await jobService.updateJob(existing.id, payload as UpdateJobListingInput);
   sendSuccess(res, listing, "Job listing updated successfully");
 }
 
 export async function updateJobStatus(req: Request, res: Response): Promise<void> {
   const id = req.params["id"] as string;
-  const adminId = (req as any).user?.id || 1;
-  const status = String(req.body.status).toUpperCase() as "APPROVED" | "REJECTED" | "PENDING";
+  const adminId = req.user?.id;
+  const rawStatus = String(req.body.status).toUpperCase();
+  const status = (rawStatus === "UNAPPROVED" ? "PENDING" : rawStatus) as "APPROVED" | "REJECTED" | "PENDING";
   const { rejectionReason } = req.body;
 
   const listing = await jobService.updateJobStatus(id, status, adminId, rejectionReason);
@@ -264,19 +366,28 @@ export async function updateJobStatus(req: Request, res: Response): Promise<void
 
 export async function publishJob(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  const listing = await jobService.publishJob(slug);
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "publish this job listing");
+  if (!hasAdminRole(req) && existing.status !== "APPROVED") {
+    throw new ForbiddenError("Only approved job listings can be published.");
+  }
+  const listing = await jobService.publishJob(existing.id);
   sendSuccess(res, listing, "Job listing published successfully");
 }
 
 export async function unpublishJob(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  const listing = await jobService.unpublishJob(slug);
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "unpublish this job listing");
+  const listing = await jobService.unpublishJob(existing.id);
   sendSuccess(res, listing, "Job listing unpublished successfully");
 }
 
 export async function deleteJob(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  await jobService.deleteJob(slug);
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "delete this job listing");
+  await jobService.deleteJob(existing.id);
   sendSuccess(res, { deleted: true }, "Job listing deleted successfully");
 }
 
@@ -314,9 +425,11 @@ export async function applyJob(req: Request, res: Response): Promise<void> {
 
 export async function getJobApplications(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  const page = req.query["page"] ? Number(req.query["page"]) : 1;
-  const limit = req.query["limit"] ? Number(req.query["limit"]) : 20;
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "view applications for this job");
+  const page = safePositiveInt(req.query["page"]) ?? 1;
+  const limit = safePositiveInt(req.query["limit"]) ?? 20;
 
-  const data = await jobService.getJobApplications(slug, page, limit);
+  const data = await jobService.getJobApplications(existing.id, page, limit);
   sendSuccess(res, data, "Job applications fetched successfully");
 }

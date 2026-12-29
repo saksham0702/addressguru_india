@@ -65,6 +65,47 @@ export function errorHandler(
     return;
   }
 
+  // 3b. Payload Too Large (body-parser)
+  if (err && typeof err === "object" && (err as any).type === "entity.too.large") {
+    sendError(
+      res,
+      "Request payload is too large. Please upload images via the media uploader instead of embedding large data.",
+      413,
+      "PAYLOAD_TOO_LARGE"
+    );
+    return;
+  }
+
+  // 3c. Prisma Known Request Errors (P2002, P2003, P2025)
+  if (err && typeof err === "object" && typeof (err as any).code === "string") {
+    const prismaCode = (err as any).code as string;
+    if (prismaCode === "P2002") {
+      const target = (err as any).meta?.target;
+      const targetLabel = Array.isArray(target) ? target.join(", ") : target || "field";
+      sendError(
+        res,
+        `A record with this ${targetLabel} already exists.`,
+        HTTP_STATUS.CONFLICT,
+        "DUPLICATE_RECORD"
+      );
+      return;
+    }
+    if (prismaCode === "P2003") {
+      const field = (err as any).meta?.field_name || "reference";
+      sendError(
+        res,
+        `Invalid ${field} provided. Please re-select the option and try again.`,
+        HTTP_STATUS.BAD_REQUEST,
+        "INVALID_REFERENCE"
+      );
+      return;
+    }
+    if (prismaCode === "P2025") {
+      sendError(res, "Record not found.", HTTP_STATUS.NOT_FOUND, "NOT_FOUND");
+      return;
+    }
+  }
+
   // 4. Unexpected / Unhandled Errors
   const errorObj = err instanceof Error ? err : new Error(String(err));
   logger.error(

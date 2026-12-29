@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Info, X } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
@@ -143,6 +143,14 @@ function BusinessListingWizardInner() {
     linkedin: "",
     youtube: "",
   });
+  const [selectedCityId, setSelectedCityId] = useState<string>("");
+  const [existingFeatureIds, setExistingFeatureIds] = useState<{
+    facilities: number[];
+    services: number[];
+    courses: number[];
+    paymentModes: number[];
+  }>({ facilities: [], services: [], courses: [], paymentModes: [] });
+  const [catFeaturesLoaded, setCatFeaturesLoaded] = useState(false);
 
   // Step 3: Photos & Logo
   const [logo, setLogo] = useState("");
@@ -151,6 +159,9 @@ function BusinessListingWizardInner() {
   // Step 4: Selected Plan (loaded from backend API — no dummy plans)
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [pendingPlanId, setPendingPlanId] = useState<string>("");
+  const didInitFromUrlRef = useRef(false);
+  const rawSeoRef = useRef<Record<string, any>>({});
 
   useEffect(() => {
     catalogService
@@ -158,11 +169,19 @@ function BusinessListingWizardInner() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
-          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || prev : null));
+          setSelectedPlan((prev) =>
+            prev ? list.find((p) => String(p.id) === String(prev.id)) || prev : null
+          );
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!pendingPlanId || plans.length === 0) return;
+    const hit = plans.find((p) => String(p.id) === String(pendingPlanId));
+    if (hit) setSelectedPlan(hit);
+  }, [pendingPlanId, plans]);
 
   const activeCategory = useMemo(
     () =>
@@ -174,6 +193,7 @@ function BusinessListingWizardInner() {
 
   useEffect(() => {
     if (editId || availableCategories.length === 0) return;
+    if (didInitFromUrlRef.current) return;
     if (initialCatParam || initialCatSlug) {
       const target = initialCatParam || initialCatSlug || "";
       const matched = availableCategories.find(
@@ -183,6 +203,7 @@ function BusinessListingWizardInner() {
           (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
       );
       if (matched) {
+        didInitFromUrlRef.current = true;
         setCategorySlug(matched.slug);
         if (initialSubParam || initialSubNameParam) {
           const subTarget = initialSubParam || initialSubNameParam || "";
@@ -205,9 +226,10 @@ function BusinessListingWizardInner() {
       }
     }
     if (!categorySlug) {
+      didInitFromUrlRef.current = true;
       setCategorySlug(availableCategories[0].slug);
     }
-  }, [editId, initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, availableCategories, categorySlug]);
+  }, [editId, initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, availableCategories]);
 
   type FeatureOpt = { id: number; name: string };
   const [catFeatures, setCatFeatures] = useState<{
@@ -222,6 +244,7 @@ function BusinessListingWizardInner() {
     let active = true;
     const slug = activeCategory?.slug;
     if (!slug) return;
+    setCatFeaturesLoaded(false);
     const subCat = activeCategory?.subCategories?.find((s) => String(s.id) === String(subCategoryId));
     apiClient
       .get<any>(`/businesses/category/slug/${slug}/fields-and-features`, {
@@ -285,6 +308,7 @@ function BusinessListingWizardInner() {
           paymentModes: toOpts(res.paymentModes),
           additionalFields: mappedFields,
         });
+        setCatFeaturesLoaded(true);
       })
       .catch(() => {
         if (active) {
@@ -295,6 +319,7 @@ function BusinessListingWizardInner() {
             paymentModes: [],
             additionalFields: [],
           });
+          setCatFeaturesLoaded(true);
         }
       });
     return () => {
@@ -323,12 +348,15 @@ function BusinessListingWizardInner() {
       setSubCategoryId(subId ? String(subId) : "");
       setBusinessName(existing.businessName || "");
       setEstablishedYear(existing.establishedYear ? String(existing.establishedYear) : "");
-      setGstNumber(existing.gstNumber || existing.taxNumber || "");
+      setGstNumber(existing.gstNumber || existing.taxNumber || (existing as any).gstNo || "");
       setDescription(existing.description || "");
 
-      const af = existing.additionalFields && typeof existing.additionalFields === "object"
-        ? existing.additionalFields
-        : {};
+      const af =
+        existing.additionalFields &&
+        typeof existing.additionalFields === "object" &&
+        !Array.isArray(existing.additionalFields)
+          ? existing.additionalFields
+          : {};
       const toLabels = (arr: unknown): string[] =>
         Array.isArray(arr)
           ? arr
@@ -346,16 +374,42 @@ function BusinessListingWizardInner() {
       const existingCrs = toLabels(existing.courses);
       const existingPay = toLabels(existing.paymentModes);
 
+      const extractFeatureIds = (arr: unknown): number[] =>
+        Array.isArray(arr)
+          ? arr
+              .map((v) => {
+                if (typeof v === "number" && v > 0) return v;
+                if (typeof v === "string" && /^\d+$/.test(v.trim())) return Number(v.trim());
+                if (v && typeof v === "object" && "id" in v) return Number((v as any).id);
+                return NaN;
+              })
+              .filter((id) => Number.isInteger(id) && id > 0)
+          : [];
+      setExistingFeatureIds({
+        facilities: extractFeatureIds(existing.facilities),
+        services: extractFeatureIds(existing.services),
+        courses: extractFeatureIds(existing.courses),
+        paymentModes: extractFeatureIds(existing.paymentModes),
+      });
+      if (existing.cityId) setSelectedCityId(String(existing.cityId));
+      else if (typeof existing.city === "object" && existing.city !== null && (existing.city as any).id) {
+        setSelectedCityId(String((existing.city as any).id));
+      }
+
       setFacilities(existingFac);
       setServices(existingSrv);
       setCourses(existingCrs);
       setPaymentModes(existingPay);
       setAdditionalValues(af as Record<string, string | string[]>);
-      if (existing.seo && typeof existing.seo === "object") {
+      if (existing.seo && typeof existing.seo === "object" && !Array.isArray(existing.seo)) {
+        rawSeoRef.current = { ...(existing.seo as Record<string, any>) };
         setSeo({
           title: existing.seo.title || "",
           description: existing.seo.description || "",
         });
+      } else {
+        rawSeoRef.current = {};
+        setSeo({ title: "", description: "" });
       }
       const wh = existing.workingHours;
       const hasValidHours =
@@ -368,20 +422,26 @@ function BusinessListingWizardInner() {
         });
       setWorkingHours(hasValidHours && wh ? wh : DEFAULT_WEEKLY_SCHEDULE);
 
-      const parsedMob = parseStoredPhone(existing.mobileNumber || "");
-      const parsedAlt = parseStoredPhone(existing.alternateMobileNumber || "");
+      const storedCC = existing.countryCode || "";
+      const storedAltCC = existing.altCountryCode || "";
+      const parsedMob = storedCC
+        ? { countryCode: storedCC, number: cleanAndFormatPhone(existing.mobileNumber || "", storedCC) }
+        : parseStoredPhone(existing.mobileNumber || "");
+      const parsedAlt = storedAltCC
+        ? { countryCode: storedAltCC, number: cleanAndFormatPhone(existing.alternateMobileNumber || "", storedAltCC) }
+        : parseStoredPhone(existing.alternateMobileNumber || "");
       const cityName =
         typeof existing.city === "object" && existing.city !== null
           ? (existing.city as { name?: string }).name || "Delhi"
           : existing.city || "Delhi";
 
       setContact({
-        name: existing.contactPersonName || user?.name || "",
+        name: existing.contactPersonName || (editId ? "" : user?.name || ""),
         email: existing.email || "",
-        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
-        mobile: parsedMob.number || existing.mobileNumber || "",
-        altCountryCode: existing.altCountryCode || parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
-        altMobile: parsedAlt.number || existing.alternateMobileNumber || "",
+        countryCode: parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || "",
+        altCountryCode: parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
+        altMobile: parsedAlt.number || "",
         address: existing.businessAddress || "",
         city: cityName,
         locality: existing.locality || "",
@@ -396,9 +456,17 @@ function BusinessListingWizardInner() {
         linkedin: existing.socialLinks?.linkedin || "",
         youtube: existing.socialLinks?.youtube || "",
       });
-      setLogo(existing.logo || "");
+      setLogo(existing.logo || (existing as any).photo || "");
       setImages(Array.isArray(existing.images) ? existing.images : []);
-      if (existing.plan) setSelectedPlan(existing.plan);
+      if (existing.plan) {
+        setSelectedPlan(existing.plan);
+        setPendingPlanId("");
+      } else if ((existing as any).planId) {
+        setPendingPlanId(String((existing as any).planId));
+      } else {
+        setSelectedPlan(null);
+        setPendingPlanId("");
+      }
     };
 
     if (editId) {
@@ -409,14 +477,20 @@ function BusinessListingWizardInner() {
         .then((fetched) => {
           if (active && fetched) {
             populateFromListing(fetched);
+          } else if (active) {
+            showToast("Could not load listing details for editing.", "error");
           }
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (!active) return;
           const fallback =
             myListings.find((l) => String(l.id) === String(editId) || l.slug === editId) ||
             listings.find((l) => String(l.id) === String(editId) || l.slug === editId);
-          if (fallback) populateFromListing(fallback);
+          if (fallback) {
+            populateFromListing(fallback);
+          } else {
+            showToast(err?.message || "Failed to load listing for editing.", "error");
+          }
         });
       return () => {
         active = false;
@@ -452,6 +526,8 @@ function BusinessListingWizardInner() {
           setWorkingHours(parsed.workingHours);
         }
         if (parsed.additionalValues) setAdditionalValues(parsed.additionalValues);
+        if (parsed.seo && typeof parsed.seo === "object") setSeo(parsed.seo);
+        if (parsed.selectedCityId) setSelectedCityId(String(parsed.selectedCityId));
         if (parsed.contact) setContact((prev) => ({ ...prev, ...parsed.contact }));
         if (parsed.logo) setLogo(parsed.logo);
         if (Array.isArray(parsed.images)) setImages(parsed.images);
@@ -460,7 +536,7 @@ function BusinessListingWizardInner() {
         // ignore corrupted draft
       }
     }
-  }, [editId, authReady, user?.name]);
+  }, [editId, authReady]);
 
   // Auto-save draft while typing
   useEffect(() => {
@@ -538,10 +614,21 @@ function BusinessListingWizardInner() {
   const handleClearDraft = () => {
     if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
     setBusinessName("");
+    setEstablishedYear("");
+    setGstNumber("");
     setDescription("");
     setFacilities([]);
     setServices([]);
     setCourses([]);
+    setPaymentModes([]);
+    setWorkingHours(DEFAULT_WEEKLY_SCHEDULE);
+    setAdditionalValues({});
+    setSeo({ title: "", description: "" });
+    rawSeoRef.current = {};
+    setLogo("");
+    setImages([]);
+    setSelectedCityId("");
+    setSubCategoryId("");
     setDraftRestored(false);
     showToast("Draft discarded.");
   };
@@ -675,16 +762,29 @@ function BusinessListingWizardInner() {
       );
       const numericCatId = Number(activeCategory?.id);
       const numericSubCatId = Number(selectedSubCat?.id || subCategoryId);
-      const numericCityId = Number(matchedCity?.id);
+      const numericCityId = Number(selectedCityId || matchedCity?.id);
       const numericPlanId = Number(selectedPlan?.id);
 
-      const resolveFeatureIds = (selectedNames: string[], options: FeatureOpt[]): number[] => {
+      const resolveFeatureIds = (
+        selectedNames: string[],
+        options: FeatureOpt[],
+        fallbackIds: number[]
+      ): number[] => {
+        if (!catFeaturesLoaded && fallbackIds.length > 0) {
+          return fallbackIds;
+        }
         const byName = new Map(
           options.filter((o) => o.id > 0).map((o) => [o.name.toLowerCase(), o.id])
         );
-        return selectedNames
+        const mapped = selectedNames
           .map((n) => byName.get(n.toLowerCase()))
           .filter((id): id is number => typeof id === "number" && id > 0);
+        // Preserve already-assigned legacy/inactive feature IDs that weren't returned in active form options
+        const preserved =
+          editId && options.length === 0 && mapped.length === 0 && selectedNames.length === 0
+            ? fallbackIds
+            : mapped;
+        return preserved;
       };
 
       const payload: Record<string, unknown> = {
@@ -698,35 +798,40 @@ function BusinessListingWizardInner() {
         establishedYear: establishedYear ? Number(establishedYear) : null,
         gstNumber: gstNumber.trim() || null,
         description: description.trim(),
-        facilities: resolveFeatureIds(facilities, catFeatures.facilities),
-        services: resolveFeatureIds(services, catFeatures.services),
-        courses: resolveFeatureIds(courses, catFeatures.courses),
-        paymentModes: resolveFeatureIds(paymentModes, catFeatures.paymentModes),
+        facilities: resolveFeatureIds(facilities, catFeatures.facilities, existingFeatureIds.facilities),
+        services: resolveFeatureIds(services, catFeatures.services, existingFeatureIds.services),
+        courses: resolveFeatureIds(courses, catFeatures.courses, existingFeatureIds.courses),
+        paymentModes: resolveFeatureIds(paymentModes, catFeatures.paymentModes, existingFeatureIds.paymentModes),
         additionalFields: additionalValues,
         workingHours,
-        seo: {
-          title: seo.title.trim() || businessName.trim(),
-          description: seo.description.trim() || description.trim().slice(0, 160),
-        },
+        ...(canEditSeo || !editId
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || businessName.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
         contactPersonName: contact.name.trim(),
         email: contact.email.trim(),
         countryCode: contact.countryCode,
         mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        altCountryCode: contact.altCountryCode,
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
         alternateMobileNumber: contact.altMobile
           ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
-          : undefined,
+          : null,
         city: contact.city,
         locality: contact.locality.trim(),
         businessAddress: contact.address.trim(),
         hasWebsite: contact.hasWebsite,
-        websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || undefined : undefined,
-        videoLink: contact.videoLink.trim() || undefined,
+        websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
+        videoLink: contact.videoLink.trim() || null,
         socialLinks: {
-          facebook: contact.facebook.trim() || undefined,
-          instagram: contact.instagram.trim() || undefined,
-          linkedin: contact.linkedin.trim() || undefined,
-          youtube: contact.youtube.trim() || undefined,
+          facebook: contact.facebook.trim() || null,
+          instagram: contact.instagram.trim() || null,
+          linkedin: contact.linkedin.trim() || null,
+          youtube: contact.youtube.trim() || null,
         },
         logo: logo || "",
         images,
@@ -742,12 +847,14 @@ function BusinessListingWizardInner() {
 
       setSuccessModal({
         open: true,
-        title: editId ? "Business Listing Updated!" : "Business Listing Published!",
+        title: editId ? "Business Listing Updated!" : "Business Listing Submitted!",
         message: editId
           ? `Your updates for "${businessName}" have been saved cleanly.`
-          : `"${businessName}" has been submitted${selectedPlan ? ` under ${selectedPlan.name}` : ""} and resolves at its clean root URL /{slug}.`,
+          : `"${businessName}" has been submitted for review${selectedPlan ? ` under ${selectedPlan.name}` : ""}.`,
         redirectTo: isAdmin ? "/admin/business-listings" : "/dashboard/listings",
       });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save business listing", "error");
     } finally {
       setSubmitting(false);
     }
@@ -1022,6 +1129,7 @@ function BusinessListingWizardInner() {
           <ContactAndSocialSection
             value={contact}
             onChange={updateContact}
+            onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
             cities={availableCities}
             errors={errors}
             showAddress
@@ -1132,8 +1240,17 @@ function BusinessListingWizardInner() {
           image: c.image,
         }))}
         onSelectCategory={(cat) => {
-          setCategorySlug(cat.slug);
-          setSubCategoryId("");
+          if (cat.slug !== categorySlug) {
+            setCategorySlug(cat.slug);
+            setSubCategoryId("");
+            setFacilities([]);
+            setServices([]);
+            setCourses([]);
+            setPaymentModes([]);
+            setAdditionalValues({});
+            setExistingFeatureIds({ facilities: [], services: [], courses: [], paymentModes: [] });
+            setCatFeaturesLoaded(false);
+          }
         }}
       />
     </>

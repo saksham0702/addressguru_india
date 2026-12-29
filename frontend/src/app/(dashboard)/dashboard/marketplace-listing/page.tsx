@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
@@ -146,9 +146,15 @@ function MarketplaceWizardInner() {
     youtube: "",
   });
 
-  // Step 4: Plan (loaded from backend API — no dummy plans)
+  const [selectedCityId, setSelectedCityId] = useState<string>("");
+  // Step 4: Plan (loaded from backend API — NO default selection)
   const [plans, setPlans] = useState<Plan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [pendingPlanId, setPendingPlanId] = useState<string>("");
+  const [pendingCatId, setPendingCatId] = useState<string>("");
+  const [pendingSubCatId, setPendingSubCatId] = useState<string>("");
+  const rawSeoRef = useRef<Record<string, any>>({});
+  const didRestoreDraftRef = useRef(false);
 
   useEffect(() => {
     catalogService
@@ -156,11 +162,31 @@ function MarketplaceWizardInner() {
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {
           setPlans(list);
-          setSelectedPlan((prev) => (prev ? list.find((p) => p.id === prev.id) || list[0] : list[0]));
+          setSelectedPlan((prev) =>
+            prev ? list.find((p) => String(p.id) === String(prev.id)) || prev : null
+          );
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!pendingPlanId || plans.length === 0) return;
+    const hit = plans.find((p) => String(p.id) === String(pendingPlanId));
+    if (hit) setSelectedPlan(hit);
+  }, [pendingPlanId, plans]);
+
+  useEffect(() => {
+    if (!pendingCatId || liveMarketplaceCategories.length === 0) return;
+    const matchedCat = liveMarketplaceCategories.find((c) => String(c.id) === String(pendingCatId));
+    if (matchedCat) {
+      setSelectedCatId(String(matchedCat.id));
+      if (pendingSubCatId) {
+        const subMatch = matchedCat.subCategories?.find((s) => String(s.id) === String(pendingSubCatId));
+        if (subMatch) setSubCategory(subMatch.name);
+      }
+    }
+  }, [pendingCatId, pendingSubCatId, liveMarketplaceCategories]);
 
   const activeLiveCategory = useMemo(
     () =>
@@ -261,6 +287,7 @@ function MarketplaceWizardInner() {
       setEditingRecordId(String(existing.id));
       if (ext.categoryId) {
         setSelectedCatId(String(ext.categoryId));
+        setPendingCatId(String(ext.categoryId));
       } else if (existing.category) {
         const catMatch = liveMarketplaceCategories.find(
           (c) => c.name.toLowerCase() === String(existing.category).toLowerCase()
@@ -269,6 +296,7 @@ function MarketplaceWizardInner() {
       }
       if (ext.subCategoryId) {
         setSelectedSubCatId(String(ext.subCategoryId));
+        setPendingSubCatId(String(ext.subCategoryId));
       }
       if (ext.subCategory) {
         setSubCategory(String(ext.subCategory));
@@ -284,38 +312,50 @@ function MarketplaceWizardInner() {
       setTitle(existing.title || "");
       setDescription(existing.description || "");
       setCondition(existing.condition || "Like New");
-      if (ext.priceType) {
-        setPriceType(ext.priceType as "amount" | "free" | "contact" | "negotiable");
-      } else if (ext.isFree) {
+      if (ext.priceType === "free" || ext.isFree) {
         setPriceType("free");
-      } else if (ext.isNegotiable) {
+      } else if (ext.priceType === "contact" || ext.priceType === "contact_for_price") {
+        setPriceType("contact");
+      } else if (ext.priceType === "negotiable" || ext.isNegotiable) {
         setPriceType("negotiable");
-      } else if (existing.price && existing.price > 0) {
+      } else {
         setPriceType("amount");
       }
       setPrice(existing.price ? String(existing.price) : "");
       if (ext.additionalFields && typeof ext.additionalFields === "object" && !Array.isArray(ext.additionalFields)) {
         setAdditionalValues(ext.additionalFields);
       }
-      if (ext.seo && typeof ext.seo === "object") {
+      if (ext.seo && typeof ext.seo === "object" && !Array.isArray(ext.seo)) {
+        rawSeoRef.current = { ...(ext.seo as Record<string, any>) };
         setSeo({ title: ext.seo.title || "", description: ext.seo.description || "" });
+      } else {
+        rawSeoRef.current = {};
       }
       if (ext.plan) {
         setSelectedPlan(ext.plan);
+        setPendingPlanId("");
       } else if (ext.planId) {
+        setPendingPlanId(String(ext.planId));
         setSelectedPlan((prev) => plans.find((p) => String(p.id) === String(ext.planId)) || prev);
       }
+      if ((ext as any).cityId) setSelectedCityId(String((ext as any).cityId));
       setImages(existing.images || []);
-      const parsedMob = parseStoredPhone(existing.phone || "");
-      const parsedAlt = parseStoredPhone(ext.alternateMobileNumber || "");
+      const storedCC = existing.countryCode || "";
+      const storedAltCC = ext.altCountryCode || "";
+      const parsedMob = storedCC
+        ? { countryCode: storedCC, number: cleanAndFormatPhone(existing.phone || "", storedCC) }
+        : parseStoredPhone(existing.phone || "");
+      const parsedAlt = storedAltCC
+        ? { countryCode: storedAltCC, number: cleanAndFormatPhone(ext.alternateMobileNumber || "", storedAltCC) }
+        : parseStoredPhone(ext.alternateMobileNumber || "");
       setContact((p) => ({
         ...p,
-        name: existing.contactName || user?.name || "",
-        email: existing.email || user?.email || "",
-        countryCode: existing.countryCode || parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
-        mobile: parsedMob.number || existing.phone || "",
-        altCountryCode: ext.altCountryCode || parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
-        altMobile: parsedAlt.number || ext.alternateMobileNumber || "",
+        name: existing.contactName || (editId ? "" : user?.name || ""),
+        email: existing.email || "",
+        countryCode: parsedMob.countryCode || DEFAULT_COUNTRY_CODE,
+        mobile: parsedMob.number || "",
+        altCountryCode: parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
+        altMobile: parsedAlt.number || "",
         city: existing.city || p.city,
         locality: existing.locality || "",
         address: ext.address || "",
@@ -329,19 +369,22 @@ function MarketplaceWizardInner() {
         .getItemBySlug(editId, true)
         .then((res) => {
           if (active && res) populateFromExisting(res);
+          else if (active) showToast("Could not load marketplace item for editing.", "error");
         })
-        .catch(() => {
+        .catch((err: any) => {
           if (!active) return;
           const fallback =
             myMarketplaceItems.find((m) => String(m.id) === String(editId) || m.slug === editId) ||
             marketplaceItems.find((m) => String(m.id) === String(editId) || m.slug === editId);
           if (fallback) populateFromExisting(fallback);
+          else showToast(err?.message || "Failed to load marketplace item for editing.", "error");
         });
       return () => {
         active = false;
       };
     }
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || didRestoreDraftRef.current) return;
+    didRestoreDraftRef.current = true;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -361,6 +404,9 @@ function MarketplaceWizardInner() {
       if (d.priceType) setPriceType(d.priceType);
       if (d.price) setPrice(d.price);
       if (d.additionalValues) setAdditionalValues(d.additionalValues);
+      if (d.selectedCityId) setSelectedCityId(String(d.selectedCityId));
+      if (d.seo && typeof d.seo === "object") setSeo(d.seo);
+      if (Array.isArray(d.images)) setImages(d.images);
       if (d.contact) setContact((p) => ({ ...p, ...d.contact }));
       setDraftRestored(true);
     } catch {
@@ -374,6 +420,8 @@ function MarketplaceWizardInner() {
         DRAFT_KEY,
         JSON.stringify({
           selectedCatId,
+          selectedSubCatId,
+          selectedCityId,
           subCategory,
           condition,
           title,
@@ -381,6 +429,8 @@ function MarketplaceWizardInner() {
           priceType,
           price,
           additionalValues,
+          images,
+          seo,
           contact,
         })
       );
@@ -395,6 +445,10 @@ function MarketplaceWizardInner() {
     setTitle("");
     setDescription("");
     setPrice("");
+    setImages([]);
+    setSeo({ title: "", description: "" });
+    rawSeoRef.current = {};
+    setSelectedCityId("");
     setAdditionalValues({});
     setDraftRestored(false);
     showToast("Marketplace draft discarded.");
@@ -442,6 +496,12 @@ function MarketplaceWizardInner() {
       if (!contact.address.trim()) nextErrs.address = "Pickup area / address is required";
     }
 
+    if (targetStep === 4) {
+      if (plans.length > 0 && !selectedPlan) {
+        nextErrs.plan = "Please select a listing plan before submitting";
+      }
+    }
+
     setErrors(nextErrs);
     if (Object.keys(nextErrs).length > 0) {
       showToast(Object.values(nextErrs)[0] || "Please complete highlighted required fields", "error");
@@ -470,6 +530,10 @@ function MarketplaceWizardInner() {
       setStep(3);
       return;
     }
+    if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
+      setStep(4);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -496,7 +560,7 @@ function MarketplaceWizardInner() {
           (subCategory && s.name.toLowerCase() === subCategory.toLowerCase())
       );
       const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(matchedCity?.id);
+      const numericCityId = Number(selectedCityId || matchedCity?.id);
       const numericPlanId = Number(selectedPlan?.id);
 
       const mktPayload = {
@@ -528,15 +592,20 @@ function MarketplaceWizardInner() {
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
         mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        altCountryCode: contact.altCountryCode,
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
         alternateMobileNumber: contact.altMobile
           ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
-          : undefined,
+          : null,
         images,
-        seo: {
-          title: seo.title.trim() || title.trim(),
-          description: seo.description.trim() || description.trim().slice(0, 160),
-        },
+        ...(canEditSeo || !editId
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || title.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
       };
 
       const targetEditId = editingRecordId || editId;
@@ -544,7 +613,7 @@ function MarketplaceWizardInner() {
         ? await updateMarketplaceItem(targetEditId, mktPayload)
         : await createMarketplaceItem(mktPayload);
 
-      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
 
       setSuccessModal({
         open: true,
@@ -588,7 +657,8 @@ function MarketplaceWizardInner() {
         draftRestored={draftRestored}
         onClearDraft={handleClearDraft}
         submitting={submitting}
-        submitLabel="Publish Marketplace Ad"
+        submitLabel={editId ? "Save Changes" : "Publish Marketplace Ad"}
+        onSuccessClose={() => setSuccessModal((p) => ({ ...p, open: false }))}
         rightSidebar={
           step === 1 ? (
             <PostingTipsCard title="Marketplace Posting Tips" tips={MARKETPLACE_TIPS} />
@@ -786,6 +856,7 @@ function MarketplaceWizardInner() {
               setContact((p) => ({ ...p, [key]: val }));
               if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
             }}
+            onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
             cities={availableCities}
             errors={errors}
             showAddress
@@ -800,8 +871,12 @@ function MarketplaceWizardInner() {
           <FormPricingTable
             plans={plans}
             selectedPlanId={selectedPlan?.id || ""}
-            onSelectPlan={setSelectedPlan}
+            onSelectPlan={(plan) => {
+              setSelectedPlan(plan);
+              if (errors.plan) setErrors((p) => ({ ...p, plan: "" }));
+            }}
             planType="marketplace"
+            error={errors.plan}
           />
         )}
       </WizardShell>
