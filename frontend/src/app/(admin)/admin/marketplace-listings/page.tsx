@@ -406,12 +406,9 @@ export default function AdminMarketplaceListingsPage() {
                               ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                             </span>
                             <Link
-                              href={
-                                item.status === "approved"
-                                  ? `/marketplace/${item.slug}`
-                                  : `/marketplace/${item.slug}?preview=true`
-                              }
+                              href={`/marketplace/${item.slug}?preview=true`}
                               target="_blank"
+                              rel="opener"
                               className="font-extrabold text-slate-900 hover:text-[#FF6E04] inline-flex items-center gap-1"
                             >
                               <span>{item.title}</span>

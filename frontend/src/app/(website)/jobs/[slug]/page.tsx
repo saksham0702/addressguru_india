@@ -19,9 +19,10 @@ import {
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
 import { jobService } from "@/services/job.service";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { validatePhoneDigits } from "@/utils/phone";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
@@ -60,7 +61,7 @@ export default function JobDetailPage({
   const searchParams = useSearchParams();
   const isPreview = searchParams.get("preview") === "true";
   const { jobs, loading: classifiedsLoading, submitEnquiry } = useClassifieds();
-  const { canRevealPhone, registerPhoneReveal } = useAuth();
+  const { authReady, user, canRevealPhone, registerPhoneReveal } = useAuth();
   const { showToast } = useToast();
 
   const cachedJob = jobs.find((j) => j.slug === slug || j.id === slug);
@@ -68,24 +69,27 @@ export default function JobDetailPage({
   const [fetchingPreview, setFetchingPreview] = useState(false);
 
   useEffect(() => {
+    if (!authReady || !slug) return;
+    if (cachedJob && !isPreview) return;
     let active = true;
-    if (!slug || cachedJob) return;
     setFetchingPreview(true);
     jobService
-      .getJobBySlug(slug, isPreview)
+      .getJobBySlug(slug, true)
       .then((res) => {
-        if (active && res) setFetchedJob(res);
+        if (active) setFetchedJob(res || undefined);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setFetchedJob(undefined);
+      })
       .finally(() => {
         if (active) setFetchingPreview(false);
       });
     return () => {
       active = false;
     };
-  }, [slug, cachedJob, isPreview]);
+  }, [slug, cachedJob, isPreview, authReady, user?.id]);
 
-  const job = cachedJob || fetchedJob;
+  const job = fetchedJob || cachedJob;
 
   const [saved, setSaved] = useState(false);
   const [showPhone, setShowPhone] = useState(false);
@@ -103,7 +107,7 @@ export default function JobDetailPage({
   const [coverNote, setCoverNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  if ((classifiedsLoading || fetchingPreview) && !job) {
+  if ((!authReady || classifiedsLoading || fetchingPreview) && !job) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-24 text-center text-xs text-slate-400">
         Loading job details...
@@ -113,14 +117,11 @@ export default function JobDetailPage({
 
   if (!job) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-3">
-        <h1 className="text-xl font-bold text-slate-900">Job Opening Not Found</h1>
-        <Link
-          href="/jobs"
-          className="inline-block px-5 py-2 rounded-lg bg-[#FF6E04] text-white text-xs font-bold"
-        >
-          Browse All Jobs
-        </Link>
+      <div className="py-14 px-4">
+        <SimpleNotFoundContent
+          title="Job Opening Not Found"
+          description="This job posting does not exist, is awaiting approval, or has been removed."
+        />
       </div>
     );
   }
@@ -187,8 +188,19 @@ export default function JobDetailPage({
     }
   };
 
+  const isUnapproved =
+    job.status !== "approved" || (job as any).isPublished === false;
+
   return (
     <div className="bg-white min-h-screen pb-16">
+      {isUnapproved && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
+          Preview Mode — This job posting is currently{" "}
+          <span className="uppercase">{job.status}</span>
+          {(job as any).isPublished === false ? " (Unpublished)" : ""} and only visible to you /
+          admins until approved &amp; published.
+        </div>
+      )}
       <div className="w-full mx-auto px-4 md:px-6 pt-4 space-y-4">
         <Breadcrumbs
           items={[
@@ -205,11 +217,12 @@ export default function JobDetailPage({
             <div className="bg-white rounded-xl border border-gray-200 p-5 md:p-6 shadow-2xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
-                  <div className="w-16 h-16 rounded-xl border border-gray-200 bg-white p-1.5 shrink-0 flex items-center justify-center">
-                    <img
-                      src={resolveMediaUrl(job.companyLogo, "/assets/Job/adxventure.png")}
+                  <div className="w-16 h-16 rounded-xl border border-gray-200 bg-white p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                    <SafeMediaImage
+                      src={job.companyLogo || job.images?.[0]}
                       alt={job.companyName}
                       className="w-full h-full object-contain"
+                      fallbackTextClassName="text-xl font-black text-orange-600 uppercase select-none"
                     />
                   </div>
                   <div>

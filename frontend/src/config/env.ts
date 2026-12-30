@@ -39,13 +39,8 @@ export function resolveMediaUrl(src?: string | null, fallback = "/assets/bannerI
 
   const base = ENV.MEDIA_URL.replace(/\/+$/, "");
 
-  // Rewrite absolute URLs that point at our media endpoint (e.g. legacy server IP or localhost:4000)
-  // so uploaded images always resolve against the active ENV.MEDIA_URL.
-  const mediaMatch = trimmed.match(/^https?:\/\/[^/]+(\/api\/v1\/media\/public\/.+)$/i);
-  if (mediaMatch) {
-    return `${base}${mediaMatch[1]}`;
-  }
-
+  // Keep valid absolute http(s) URLs untouched so media hosted on either the live
+  // server (e.g. 191.215.52.205:4000) or localhost:4000 continues to resolve cleanly.
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
     return trimmed;
   }
@@ -71,8 +66,8 @@ export function resolveMediaUrl(src?: string | null, fallback = "/assets/bannerI
     return `${legacySiteBase}/${cleanPath}`;
   }
 
-  // Bare legacy image filenames (e.g. "1618904485.png") live on addressguru.in/images/
-  if (!cleanPath.includes("/") && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(cleanPath)) {
+  // Bare legacy image filenames (e.g. "1618904485.png", "1009654606.jfif") live on addressguru.in/images/
+  if (!cleanPath.includes("/") && /\.(png|jpe?g|jfif|webp|gif|svg|avif)$/i.test(cleanPath)) {
     const legacyBase = (
       process.env.NEXT_PUBLIC_LEGACY_MEDIA_URL || "https://www.addressguru.in/images"
     ).replace(/\/+$/, "");

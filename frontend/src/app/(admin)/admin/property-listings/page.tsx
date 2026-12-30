@@ -405,12 +405,9 @@ export default function AdminPropertyListingsPage() {
                               ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                             </span>
                             <Link
-                              href={
-                                prop.status === "approved"
-                                  ? `/properties/${prop.slug}`
-                                  : `/properties/${prop.slug}?preview=true`
-                              }
+                              href={`/properties/${prop.slug}?preview=true`}
                               target="_blank"
+                              rel="opener"
                               className="font-extrabold text-slate-900 hover:text-[#FF6E04] inline-flex items-center gap-1"
                             >
                               <span>{prop.title}</span>

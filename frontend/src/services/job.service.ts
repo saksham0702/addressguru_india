@@ -74,6 +74,7 @@ function normalizeJobRow(item: any): JobListing {
     whatsapp: item.whatsapp || "",
     experience: item.experience || item.noOfExperience || item.experienceLevel || "",
     companyName: item.companyName || item.contactPersonName || "Employer",
+    companyLogo: item.companyLogo || item.company_logo || item.company?.logo || "",
     createdBy: normalizeCreatedBy(item.createdBy),
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };

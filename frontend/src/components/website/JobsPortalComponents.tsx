@@ -8,7 +8,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 
 /* ─── Key-Value item styled identically to AE JobCard IconKeyValue ─── */
 function IconKeyValue({
@@ -111,10 +111,11 @@ export function AEJobCard({ data }: { data: JobListing }) {
             <Star className="w-4 h-4" fill={saved ? "currentColor" : "none"} />
           </button>
           <div className="w-11 h-11 rounded-lg border border-gray-200 bg-white overflow-hidden flex items-center justify-center p-1 shrink-0">
-            <img
-              src={resolveMediaUrl(data.companyLogo, "/assets/Job/adxventure.png")}
+            <SafeMediaImage
+              src={data.companyLogo || data.images?.[0]}
               alt={data.companyName}
               className="w-full h-full object-contain"
+              fallbackTextClassName="text-sm font-black text-orange-600 uppercase select-none"
             />
           </div>
         </div>

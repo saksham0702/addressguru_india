@@ -1,24 +1,46 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Home, Plus, MapPin, BedDouble, Bath, Maximize2, Sparkles, MousePointerClick, Trash2 } from "lucide-react";
 import { PropertyListing } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { propertyService } from "@/services/property.service";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import { ConfirmModal } from "@/components/common/Modals";
 import { UpgradePlanModal } from "./UpgradePlanModal";
 import { PostAdsModal } from "./PostAdsModal";
 
 /* ─── Exact AE MyProperties Port ─── */
 export function MyPropertiesView() {
-  const { myProperties: properties, deleteProperty } = useClassifieds();
+  const { user, authReady } = useAuth();
+  const { myProperties: contextProps, deleteProperty } = useClassifieds();
+  const [freshProps, setFreshProps] = useState<PropertyListing[] | null>(null);
   const [search, setSearch] = useState("");
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [upgradeTarget, setUpgradeTarget] = useState<PropertyListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PropertyListing | null>(null);
+
+  useEffect(() => {
+    if (!authReady || !user?.id) return;
+    let active = true;
+    propertyService
+      .getMyProperties(1, 50, user.id)
+      .then((res) => {
+        if (active && Array.isArray(res?.properties)) {
+          setFreshProps(res.properties);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authReady, user?.id]);
+
+  const properties = freshProps ?? contextProps;
 
   const filtered = properties.filter((p) =>
     `${p.title} ${p.city} ${p.locality}`.toLowerCase().includes(search.toLowerCase())
@@ -94,11 +116,15 @@ export function MyPropertiesView() {
                 className="border-2 border-gray-200 rounded-xl p-4 lg:p-5 hover:shadow-md hover:border-orange-300 transition-all duration-200 bg-white flex flex-col md:flex-row justify-between gap-4"
               >
                 <div className="flex gap-4 min-w-0 flex-1">
-                  <img
-                    src={resolveMediaUrl(prop.images?.[0], "/assets/bannerImg.png")}
-                    alt={prop.title}
-                    className="w-24 h-20 lg:w-28 lg:h-24 rounded-xl object-cover border border-gray-200 shrink-0"
-                  />
+                  <div className="w-24 h-20 lg:w-28 lg:h-24 rounded-xl overflow-hidden border border-gray-200 bg-slate-100 shrink-0 flex items-center justify-center">
+                    <SafeMediaImage
+                      src={prop.images?.[0]}
+                      alt={prop.title}
+                      emptyLabel="No Image"
+                      className="w-full h-full object-cover"
+                      fallbackTextClassName="text-[10px] font-semibold uppercase text-slate-400 select-none"
+                    />
+                  </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -155,8 +181,9 @@ export function MyPropertiesView() {
                         EDIT
                       </Link>
                       <Link
-                        href={`${slugController.getPropertyUrl(prop.slug)}${prop.status !== "approved" ? "?preview=true" : ""}`}
+                        href={`${slugController.getPropertyUrl(prop.slug)}?preview=true`}
                         target="_blank"
+                        rel="opener"
                         className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border-2 border-orange-500 text-orange-600 text-[11px] font-bold rounded-lg hover:bg-orange-50"
                       >
                         <MousePointerClick size={12} /> PREVIEW
@@ -218,6 +245,7 @@ export function MyPropertiesView() {
         onConfirm={async () => {
           if (deleteTarget) {
             await deleteProperty(deleteTarget.id);
+            setFreshProps((prev) => (prev ? prev.filter((p) => p.id !== deleteTarget.id) : prev));
             setDeleteTarget(null);
           }
         }}

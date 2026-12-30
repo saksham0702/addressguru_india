@@ -309,7 +309,7 @@ export default function ImageUploadSections({
             <div className="w-28 h-28 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden relative group">
               {logo ? (
                 <>
-                  <img src={resolveMediaUrl(logo, "/assets/bannerImg.png")} alt="Listing Logo" className="w-full h-full object-contain p-1.5" />
+                  <img src={resolveMediaUrl(logo, "")} alt="Listing Logo" className="w-full h-full object-contain p-1.5" />
                   <button
                     type="button"
                     onClick={() => onLogoChange?.("")}
@@ -348,7 +348,7 @@ export default function ImageUploadSections({
                     type="button"
                     disabled={uploading}
                     onClick={() => {
-                      setCropTarget({ src: resolveMediaUrl(logo, "/assets/bannerImg.png"), mode: "logo" });
+                      setCropTarget({ src: resolveMediaUrl(logo, ""), mode: "logo" });
                       setPreset(ASPECT_PRESETS[2]);
                       setZoom(1);
                       setOffsetX(0);
@@ -446,7 +446,7 @@ export default function ImageUploadSections({
           <div className="space-y-3">
             <div className="relative max-w-[870px] mx-auto w-full aspect-[870/450] rounded-xl overflow-hidden bg-slate-100 border border-gray-200 shadow-xs">
               <img
-                src={resolveMediaUrl(images[activeIndex], "/assets/bannerImg.png")}
+                src={resolveMediaUrl(images[activeIndex], "")}
                 alt={`Preview ${activeIndex + 1}`}
                 className="w-full h-full object-cover"
               />
@@ -469,7 +469,7 @@ export default function ImageUploadSections({
                   type="button"
                   disabled={uploading}
                   onClick={() => {
-                    setCropTarget({ src: resolveMediaUrl(images[activeIndex], "/assets/bannerImg.png"), mode: "gallery", index: activeIndex });
+                    setCropTarget({ src: resolveMediaUrl(images[activeIndex], ""), mode: "gallery", index: activeIndex });
                     setPreset(ASPECT_PRESETS[0]);
                     setZoom(1);
                     setOffsetX(0);
@@ -525,7 +525,7 @@ export default function ImageUploadSections({
                       : "border-gray-200 opacity-80 hover:opacity-100"
                   }`}
                 >
-                  <img src={resolveMediaUrl(imgSrc, "/assets/bannerImg.png")} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
+                  <img src={resolveMediaUrl(imgSrc, "")} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />
                   <button
                     type="button"
                     onClick={(e) => {

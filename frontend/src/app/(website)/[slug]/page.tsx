@@ -104,7 +104,8 @@ export default async function RootDynamicSlugPage({
 
   const bizRes = await fetchBusinessBySlug(slug);
   if (bizRes.listing) {
-    const isUnapproved = bizRes.listing.status !== "approved";
+    const isUnapproved =
+      bizRes.listing.status !== "approved" || (bizRes.listing as any).isPublished === false;
     const schemas = buildBusinessSchemas(bizRes.listing);
     return (
       <>
@@ -118,8 +119,9 @@ export default async function RootDynamicSlugPage({
         {isUnapproved && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
             Preview Mode — This listing is currently{" "}
-            <span className="uppercase">{bizRes.listing.status}</span> and only visible to you /
-            admins until approved.
+            <span className="uppercase">{bizRes.listing.status}</span>
+            {(bizRes.listing as any).isPublished === false ? " (Unpublished)" : ""} and only
+            visible to you / admins until approved &amp; published.
           </div>
         )}
         <BusinessDetailView listing={bizRes.listing} />
@@ -248,29 +250,6 @@ export default async function RootDynamicSlugPage({
     );
   }
 
-  // 4. Owner/admin preview fallback if token lives only in localStorage
-  if (isPreview) {
-    return <BusinessClientPreview slug={slug} />;
-  }
-
-  return (
-    <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
-      <h1 className="text-2xl font-black text-slate-900">Listing or Category Not Found</h1>
-      <p className="text-sm text-slate-500">
-        We couldn&apos;t find a business profile or directory category at{" "}
-        <code className="bg-slate-100 px-2 py-0.5 rounded">/{slug}</code>.
-      </p>
-      <div className="flex justify-center gap-3 pt-2">
-        <Link href="/" className="px-5 py-2.5 rounded-xl bg-[#FF6E04] text-white text-xs font-bold">
-          Back to Homepage
-        </Link>
-        <Link
-          href={`/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`}
-          className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold"
-        >
-          Search &ldquo;{slug.replace(/-/g, " ")}&rdquo;
-        </Link>
-      </div>
-    </div>
-  );
+  // 4. Owner/admin preview fallback if token lives only in localStorage/sessionStorage
+  return <BusinessClientPreview slug={slug} requireAuthHint={!isPreview} />;
 }

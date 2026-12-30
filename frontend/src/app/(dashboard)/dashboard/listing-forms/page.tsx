@@ -865,7 +865,8 @@ function BusinessListingWizardInner() {
   };
 
   const handleNext = async () => {
-    if (!validateStep(step)) return;
+    const isAdminEditing = isAdmin && Boolean(editingSlug || editingRecordId || editId);
+    if (!isAdminEditing && !validateStep(step)) return;
     setSubmitting(true);
     try {
       await persistStep(step);
@@ -880,32 +881,39 @@ function BusinessListingWizardInner() {
   };
 
   const handleSubmit = async () => {
-    if (!validateStep(1)) {
-      setStep(1);
-      return;
-    }
-    if (!validateStep(2)) {
-      setStep(2);
-      return;
-    }
-    if (!validateStep(3)) {
-      setStep(3);
-      return;
-    }
-    if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
-      setStep(4);
-      return;
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    const isAdminEditing = isAdmin && Boolean(targetIdentifier);
+    if (!isAdminEditing) {
+      if (!validateStep(1)) {
+        setStep(1);
+        return;
+      }
+      if (!validateStep(2)) {
+        setStep(2);
+        return;
+      }
+      if (!validateStep(3)) {
+        setStep(3);
+        return;
+      }
+      if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
+        setStep(4);
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      const targetIdentifier = editingSlug || editingRecordId || editId;
       if (!targetIdentifier) {
         await persistStep(1);
         await persistStep(2);
         await persistStep(3);
+        await persistStep(4);
+      } else if (isAdminEditing) {
+        await persistStep(step);
+      } else {
+        await persistStep(4);
       }
-      await persistStep(4);
 
       const isEditing = Boolean(targetIdentifier);
       setSuccessModal({
@@ -947,7 +955,8 @@ function BusinessListingWizardInner() {
         currentStep={step}
         totalSteps={4}
         onStepClick={(s) => {
-          if (s < step || validateStep(step)) {
+          const isAdminEditing = isAdmin && Boolean(editingSlug || editingRecordId || editId);
+          if (isAdminEditing || s < step || validateStep(step)) {
             setStep(s);
           }
         }}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -20,7 +20,7 @@ import { useListings } from "@/providers/ListingsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { fmtDate } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { TrustedBadge } from "@/components/common/Badges";
 import { CircularProgress } from "./CircularProgress";
@@ -44,8 +44,12 @@ export function MyListingsView({
   limit?: number;
   onOpenPostAds?: () => void;
 }) {
-  const { myListings: listings, deleteListing } = useListings();
+  const { myListings: listings, fetchMyListings, deleteListing } = useListings();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    void fetchMyListings();
+  }, [fetchMyListings]);
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -202,17 +206,12 @@ export function MyListingsView({
                     {/* Left Section */}
                     <div className="flex gap-3 lg:gap-4 flex-1 min-w-0 w-full">
                       <div className="w-16 h-16 lg:w-24 lg:h-24 rounded-xl border-2 border-gray-200 bg-white overflow-hidden shrink-0 flex items-center justify-center p-1 shadow-xs">
-                        {listing.logo || listing.images?.[0] ? (
-                          <img
-                            src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
-                            alt={listing.businessName}
-                            className="w-full h-full object-contain rounded-lg"
-                          />
-                        ) : (
-                          <span className="text-xl font-black text-orange-600">
-                            {listing.businessName.charAt(0)}
-                          </span>
-                        )}
+                        <SafeMediaImage
+                          src={listing.logo || listing.images?.[0]}
+                          alt={listing.businessName}
+                          className="w-full h-full object-contain rounded-lg"
+                          fallbackTextClassName="text-xl font-black text-orange-600 uppercase select-none"
+                        />
                       </div>
 
                       <div className="flex-1 min-w-0">
@@ -309,8 +308,9 @@ export function MyListingsView({
                           </button>
 
                           <Link
-                            href={`${slugController.getBusinessUrl(listing.slug)}${listing.status !== "approved" ? "?preview=true" : ""}`}
+                            href={`${slugController.getBusinessUrl(listing.slug)}?preview=true`}
                             target="_blank"
+                            rel="opener"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-orange-500 text-orange-600 text-xs font-semibold rounded-lg hover:bg-orange-50 transition"
                           >
                             <MousePointerClick size={14} /> Preview
@@ -403,11 +403,12 @@ export function MyListingsView({
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Link
-                href={slugController.getBusinessUrl(detailTarget.slug)}
+                href={`${slugController.getBusinessUrl(detailTarget.slug)}?preview=true`}
                 target="_blank"
+                rel="opener"
                 className="px-4 py-2 rounded-lg bg-[#FF6E04] text-white font-bold"
               >
-                Open Public Page
+                Preview Listing
               </Link>
             </div>
           </div>

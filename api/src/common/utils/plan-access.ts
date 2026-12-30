@@ -178,7 +178,7 @@ export function assertPublicOrAuthorizedListing(
   notFoundMessage = "Listing not found",
   options?: { requireMedia?: boolean }
 ): { isAdminOrMod: boolean; isOwner: boolean; isEditMode: boolean } {
-  const roles = req.user?.roles || [];
+  const roles = (req.user?.roles || []).map((r) => String(r || "").toUpperCase());
   const isAdminOrMod = roles.includes("ADMIN") || roles.includes("MODERATOR");
   const isOwner =
     Boolean(req.user?.id) &&

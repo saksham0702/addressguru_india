@@ -1,24 +1,46 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ShoppingBag, Plus, MapPin, Sparkles, MousePointerClick, Trash2 } from "lucide-react";
 import { MarketplaceListing } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { marketplaceService } from "@/services/marketplace.service";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import { ConfirmModal } from "@/components/common/Modals";
 import { UpgradePlanModal } from "./UpgradePlanModal";
 import { PostAdsModal } from "./PostAdsModal";
 
 /* ─── Exact AE MyMarketplace Port ─── */
 export function MyMarketplaceView() {
-  const { myMarketplaceItems: marketplaceItems, deleteMarketplaceItem } = useClassifieds();
+  const { user, authReady } = useAuth();
+  const { myMarketplaceItems: contextItems, deleteMarketplaceItem } = useClassifieds();
+  const [freshItems, setFreshItems] = useState<MarketplaceListing[] | null>(null);
   const [search, setSearch] = useState("");
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [upgradeTarget, setUpgradeTarget] = useState<MarketplaceListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MarketplaceListing | null>(null);
+
+  useEffect(() => {
+    if (!authReady || !user?.id) return;
+    let active = true;
+    marketplaceService
+      .getMyItems(1, 50, user.id)
+      .then((res) => {
+        if (active && Array.isArray(res?.items)) {
+          setFreshItems(res.items);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authReady, user?.id]);
+
+  const marketplaceItems = freshItems ?? contextItems;
 
   const filtered = marketplaceItems.filter((item) =>
     `${item.title} ${item.city} ${item.category}`.toLowerCase().includes(search.toLowerCase())
@@ -77,11 +99,15 @@ export function MyMarketplaceView() {
                 className="border-2 border-gray-200 rounded-xl p-4 lg:p-5 hover:shadow-md hover:border-orange-300 transition-all duration-200 bg-white flex flex-col md:flex-row justify-between gap-4"
               >
                 <div className="flex gap-4 min-w-0 flex-1">
-                  <img
-                    src={resolveMediaUrl(item.images?.[0], "/assets/marketPlace.png")}
-                    alt={item.title}
-                    className="w-24 h-20 lg:w-28 lg:h-24 rounded-xl object-cover border border-gray-200 shrink-0"
-                  />
+                  <div className="w-24 h-20 lg:w-28 lg:h-24 rounded-xl overflow-hidden border border-gray-200 bg-slate-100 shrink-0 flex items-center justify-center">
+                    <SafeMediaImage
+                      src={item.images?.[0]}
+                      alt={item.title}
+                      emptyLabel="No Image"
+                      className="w-full h-full object-cover"
+                      fallbackTextClassName="text-[10px] font-semibold uppercase text-slate-400 select-none"
+                    />
+                  </div>
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -123,8 +149,9 @@ export function MyMarketplaceView() {
                         EDIT
                       </Link>
                       <Link
-                        href={`${slugController.getMarketplaceUrl(item.slug)}${item.status !== "approved" ? "?preview=true" : ""}`}
+                        href={`${slugController.getMarketplaceUrl(item.slug)}?preview=true`}
                         target="_blank"
+                        rel="opener"
                         className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border-2 border-orange-500 text-orange-600 text-[11px] font-bold rounded-lg hover:bg-orange-50"
                       >
                         <MousePointerClick size={12} /> PREVIEW
@@ -188,6 +215,7 @@ export function MyMarketplaceView() {
         onConfirm={async () => {
           if (deleteTarget) {
             await deleteMarketplaceItem(deleteTarget.id);
+            setFreshItems((prev) => (prev ? prev.filter((m) => m.id !== deleteTarget.id) : prev));
             setDeleteTarget(null);
           }
         }}

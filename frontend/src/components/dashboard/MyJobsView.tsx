@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Briefcase,
@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import { JobListing } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { jobService } from "@/services/job.service";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, fmtDate } from "@/utils/formatters";
-import { resolveMediaUrl } from "@/config/env";
+import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { CircularProgress } from "./CircularProgress";
 import { UpgradePlanModal } from "./UpgradePlanModal";
@@ -30,13 +32,33 @@ import { PostAdsModal } from "./PostAdsModal";
 
 /* ─── Exact AE MyJobListings Port ─── */
 export function MyJobsView() {
-  const { myJobs: jobs, enquiries, deleteJob } = useClassifieds();
+  const { user, authReady } = useAuth();
+  const { myJobs: contextJobs, enquiries, deleteJob } = useClassifieds();
+  const [freshJobs, setFreshJobs] = useState<JobListing[] | null>(null);
   const [search, setSearch] = useState("");
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const [applicantsJob, setApplicantsJob] = useState<JobListing | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<JobListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobListing | null>(null);
+
+  useEffect(() => {
+    if (!authReady || !user?.id) return;
+    let active = true;
+    jobService
+      .getMyJobs(1, 50, user.id)
+      .then((res) => {
+        if (active && Array.isArray(res?.jobs)) {
+          setFreshJobs(res.jobs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authReady, user?.id]);
+
+  const jobs = freshJobs ?? contextJobs;
 
   const filtered = jobs.filter((j) =>
     `${j.title} ${j.companyName} ${j.city}`.toLowerCase().includes(search.toLowerCase())
@@ -172,11 +194,12 @@ export function MyJobsView() {
                   <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 items-start lg:items-center">
                     <div className="flex gap-3 lg:gap-4 flex-1 min-w-0 w-full">
                       {/* Company Logo */}
-                      <div className="w-16 h-16 lg:w-24 lg:h-24 shrink-0 rounded-xl border-2 border-gray-200 p-1.5 bg-white shadow-xs flex items-center justify-center">
-                        <img
-                          src={resolveMediaUrl(job.companyLogo, "/assets/Job/adxventure.png")}
+                      <div className="w-16 h-16 lg:w-24 lg:h-24 shrink-0 rounded-xl border-2 border-gray-200 p-1.5 bg-white shadow-xs flex items-center justify-center overflow-hidden">
+                        <SafeMediaImage
+                          src={job.companyLogo || job.images?.[0]}
                           alt={job.companyName}
                           className="w-full h-full object-contain"
+                          fallbackTextClassName="text-xl font-black text-orange-600 uppercase select-none"
                         />
                       </div>
 
@@ -307,8 +330,9 @@ export function MyJobsView() {
                             <FileText size={14} /> Edit Job
                           </Link>
                           <Link
-                            href={`${slugController.getJobUrl(job.slug)}${job.status !== "approved" ? "?preview=true" : ""}`}
+                            href={`${slugController.getJobUrl(job.slug)}?preview=true`}
                             target="_blank"
+                            rel="opener"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-orange-500 text-orange-600 text-xs font-semibold rounded-lg hover:bg-orange-50"
                           >
                             <ExternalLink size={14} /> Preview
@@ -351,11 +375,12 @@ export function MyJobsView() {
             <p className="leading-relaxed text-gray-600">{selectedJob.description}</p>
             <div className="flex justify-end gap-2 pt-3 border-t">
               <Link
-                href={slugController.getJobUrl(selectedJob.slug)}
+                href={`${slugController.getJobUrl(selectedJob.slug)}?preview=true`}
                 target="_blank"
+                rel="opener"
                 className="px-4 py-2 rounded-lg bg-[#FF6E04] text-white font-bold"
               >
-                Open Public Job Page
+                Preview Job Page
               </Link>
             </div>
           </div>
@@ -409,6 +434,7 @@ export function MyJobsView() {
         onConfirm={async () => {
           if (deleteTarget) {
             await deleteJob(deleteTarget.id);
+            setFreshJobs((prev) => (prev ? prev.filter((j) => j.id !== deleteTarget.id) : prev));
             setDeleteTarget(null);
           }
         }}

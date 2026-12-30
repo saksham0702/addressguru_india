@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { ENV } from "@/config/env";
 
 export type ListingKind = "business" | "property" | "marketplace" | "job";
@@ -17,6 +17,20 @@ const ROUTE_PREFIX_MAP: Record<ListingKind, string> = {
   marketplace: "/marketplace",
   job: "/jobs",
 };
+
+async function getServerAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const store = await cookies();
+    const token =
+      store.get("accessToken")?.value ||
+      store.get("authToken")?.value ||
+      store.get("ag_token")?.value ||
+      store.get("token")?.value;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
 
 export async function fetchApprovedListingForSeo(
   kind: ListingKind,
@@ -62,14 +76,15 @@ export async function buildListingMetadata(
   }
 
   try {
+    const headers = await getServerAuthHeaders();
     const res = await fetch(
       `${ENV.API_URL.replace(/\/+$/, "")}${ENDPOINT_MAP[kind]}/${encodeURIComponent(cleanSlug)}`,
-      { cache: "no-store" }
+      { headers, cache: "no-store" }
     );
 
     if (res.status === 404) {
       if (kind === "business") {
-        // [slug]/layout.tsx also wraps /[slug] and /[slug]/[city] category/city routes — check category and city before 404
+        // [slug]/layout.tsx also wraps /[slug] and /[slug]/[city] category/city routes — check category and city before falling back
         const [catRes, cityRes] = await Promise.all([
           fetch(
             `${ENV.API_URL.replace(/\/+$/, "")}/categories/${encodeURIComponent(cleanSlug)}`,
@@ -95,7 +110,12 @@ export async function buildListingMetadata(
           };
         }
       }
-      notFound();
+      // Do NOT call notFound() here — layout metadata runs before client/owner/admin preview
+      // (including ?preview=true and localStorage/sessionStorage tokens). Let the page render preview or 404.
+      return {
+        title: `${fallbackTitle} | ${ENV.APP_NAME}`,
+        robots: { index: false, follow: false },
+      };
     }
 
     if (!res.ok) {
@@ -108,9 +128,14 @@ export async function buildListingMetadata(
     const json = await res.json();
     const item = json?.data ?? json;
 
-    if (!item || (item.status && String(item.status).toUpperCase() !== "APPROVED")) {
-      notFound();
+    if (!item) {
+      return {
+        title: `${fallbackTitle} | ${ENV.APP_NAME}`,
+        robots: { index: false, follow: false },
+      };
     }
+
+    const isUnapproved = item.status && String(item.status).toUpperCase() !== "APPROVED";
 
     const title =
       item?.seo?.title ||
@@ -128,7 +153,7 @@ export async function buildListingMetadata(
     return {
       title: `${title} - ${cityName} | ${ENV.APP_NAME}`,
       description,
-      alternates: { canonical },
+      ...(isUnapproved ? { robots: { index: false, follow: false } } : { alternates: { canonical } }),
       openGraph: {
         title: `${title} - ${cityName}`,
         description,
@@ -138,7 +163,7 @@ export async function buildListingMetadata(
       },
     };
   } catch (err) {
-    // Re-throw Next.js notFound() digest error
+    // Re-throw Next.js notFound() digest error if ever thrown upstream
     if (err && typeof err === "object" && "digest" in err) {
       throw err;
     }

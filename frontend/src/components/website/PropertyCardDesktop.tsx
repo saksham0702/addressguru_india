@@ -29,8 +29,8 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
 
   const images =
     data.images && data.images.length > 0
-      ? data.images.map((img) => resolveMediaUrl(img, "/assets/bannerImg.png"))
-      : ["/assets/bannerImg.png"];
+      ? data.images.map((img) => resolveMediaUrl(img, "")).filter(Boolean)
+      : [];
   const total = images.length;
 
   const goTo = (index: number, e: React.MouseEvent) => {

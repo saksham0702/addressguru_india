@@ -43,6 +43,7 @@ import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { marketplaceService } from "@/services/marketplace.service";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
 import { daysAgo, formatCurrency } from "@/utils/formatters";
 import { MarketplaceListing } from "@/types";
 
@@ -130,7 +131,7 @@ export default function MarketplaceDetailPage() {
   const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
 
   const { marketplaceItems, loading, submitEnquiry } = useClassifieds();
-  const { canRevealPhone, registerPhoneReveal, openLoginModal } = useAuth();
+  const { authReady, user, canRevealPhone, registerPhoneReveal, openLoginModal } = useAuth();
   const { showToast } = useToast();
 
   const [phoneRevealed, setPhoneRevealed] = useState(false);
@@ -149,26 +150,33 @@ export default function MarketplaceDetailPage() {
   }, [marketplaceItems, slug]);
 
   useEffect(() => {
+    if (!authReady || !slug) return;
+    if (cachedItem && !isPreview) return;
     let active = true;
-    if (!slug || cachedItem) return;
     setFetchingPreview(true);
     marketplaceService
-      .getItemBySlug(slug, isPreview)
+      .getItemBySlug(slug, true)
       .then((res) => {
-        if (active && res) setFetchedItem(res as MarketplaceListing & { address?: string; isClaimed?: boolean });
+        if (active) {
+          setFetchedItem(
+            res ? (res as MarketplaceListing & { address?: string; isClaimed?: boolean }) : null
+          );
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setFetchedItem(null);
+      })
       .finally(() => {
         if (active) setFetchingPreview(false);
       });
     return () => {
       active = false;
     };
-  }, [slug, cachedItem, isPreview]);
+  }, [slug, cachedItem, isPreview, authReady, user?.id]);
 
-  const item = cachedItem || fetchedItem || undefined;
+  const item = fetchedItem || cachedItem || undefined;
 
-  if ((loading || fetchingPreview) && !item) {
+  if ((!authReady || loading || fetchingPreview) && !item) {
     return (
       <div className="w-full mx-auto bg-white md:px-5 px-3 py-6 space-y-4">
         <div className="h-5 w-64 bg-gray-100 rounded animate-pulse" />
@@ -180,18 +188,11 @@ export default function MarketplaceDetailPage() {
 
   if (!item) {
     return (
-      <div className="w-full mx-auto bg-white px-5 py-14 text-center rounded-sm my-4 border border-gray-100">
-        <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-        <h1 className="text-xl font-bold text-[#323232]">Listing Not Found</h1>
-        <p className="text-sm text-gray-500 mt-1 mb-5">
-          This marketplace listing may have been sold or removed.
-        </p>
-        <Link
-          href="/marketplace"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FF6E04] text-white text-xs font-bold hover:bg-[#e45f00]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Marketplace
-        </Link>
+      <div className="py-14 px-4">
+        <SimpleNotFoundContent
+          title="Listing Not Found"
+          description="This marketplace listing does not exist, is awaiting approval, or has been removed."
+        />
       </div>
     );
   }
@@ -233,8 +234,19 @@ export default function MarketplaceDetailPage() {
 
   const defaultMessage = `Hi ${item.contactName}, I am interested in buying "${item.title}" listed at ${priceText}. Is it still available?`;
 
+  const isUnapproved =
+    item.status !== "approved" || (item as any).isPublished === false;
+
   return (
     <>
+      {isUnapproved && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
+          Preview Mode — This marketplace listing is currently{" "}
+          <span className="uppercase">{item.status}</span>
+          {(item as any).isPublished === false ? " (Unpublished)" : ""} and only visible to you /
+          admins until approved &amp; published.
+        </div>
+      )}
       <DetailMobileHeader onShareClick={() => setShareOpen(true)} />
 
       {/* Mobile Breadcrumbs */}

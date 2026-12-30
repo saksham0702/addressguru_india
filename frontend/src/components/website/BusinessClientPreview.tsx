@@ -1,22 +1,37 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { businessService } from "@/services/business.service";
+import { apiClient } from "@/lib/http/apiClient";
+import { useAuth } from "@/providers/AuthProvider";
+import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
 import { BusinessDetailView } from "./BusinessDetailView";
 import { LandingPageSkeleton } from "./ListingSkeletons";
 import type { BusinessListing } from "@/types";
 
 /**
- * Fallback used on `/{slug}?preview=true` (or when an owner/admin's JWT lives
- * only in localStorage and not in SSR cookies).
+ * Client-side preview fallback for `/{slug}?preview=true` (or when an owner/admin's
+ * JWT lives in localStorage/sessionStorage instead of SSR cookies).
  */
-export function BusinessClientPreview({ slug }: { slug: string }) {
+export function BusinessClientPreview({
+  slug,
+  requireAuthHint = false,
+}: {
+  slug: string;
+  requireAuthHint?: boolean;
+}) {
+  const { authReady, user } = useAuth();
   const [state, setState] = useState<"loading" | "ready" | "not_found">("loading");
   const [listing, setListing] = useState<BusinessListing | null>(null);
 
   useEffect(() => {
+    if (!authReady) return;
+    if (requireAuthHint && !apiClient.hasAuthToken()) {
+      setState("not_found");
+      return;
+    }
     let active = true;
+    setState("loading");
     businessService
       .getListingBySlug(slug, true)
       .then((res) => {
@@ -34,21 +49,23 @@ export function BusinessClientPreview({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, authReady, user?.id, requireAuthHint]);
 
   if (state === "loading") {
     return <LandingPageSkeleton />;
   }
 
   if (state === "ready" && listing) {
-    const isUnapproved = listing.status !== "approved";
+    const isUnapproved =
+      listing.status !== "approved" || (listing as any).isPublished === false;
     return (
       <>
         {isUnapproved && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
             Preview Mode — This listing is currently{" "}
-            <span className="uppercase">{listing.status}</span> and only visible to you / admins
-            until approved.
+            <span className="uppercase">{listing.status}</span>
+            {(listing as any).isPublished === false ? " (Unpublished)" : ""} and only visible to
+            you / admins until approved &amp; published.
           </div>
         )}
         <BusinessDetailView listing={listing} />
@@ -57,23 +74,11 @@ export function BusinessClientPreview({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
-      <h1 className="text-2xl font-black text-slate-900">Listing or Category Not Found</h1>
-      <p className="text-sm text-slate-500">
-        We couldn&apos;t find a business profile or directory category at{" "}
-        <code className="bg-slate-100 px-2 py-0.5 rounded">/{slug}</code>.
-      </p>
-      <div className="flex justify-center gap-3 pt-2">
-        <Link href="/" className="px-5 py-2.5 rounded-xl bg-[#FF6E04] text-white text-xs font-bold">
-          Back to Homepage
-        </Link>
-        <Link
-          href={`/search?q=${encodeURIComponent(slug.replace(/-/g, " "))}`}
-          className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold"
-        >
-          Search &ldquo;{slug.replace(/-/g, " ")}&rdquo;
-        </Link>
-      </div>
+    <div className="py-16 px-4">
+      <SimpleNotFoundContent
+        title="Listing Not Found"
+        description="This listing does not exist, is awaiting approval, or you do not have permission to preview it."
+      />
     </div>
   );
 }

@@ -843,6 +843,7 @@ export default function AdminBusinessListingsPage() {
                                 <Link
                                   href={publicHref}
                                   target="_blank"
+                                  rel="opener"
                                   className="font-extrabold text-slate-900 hover:text-[#FF6E04] inline-flex items-center gap-1"
                                 >
                                   <span>{item.businessName}</span>

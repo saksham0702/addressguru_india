@@ -422,12 +422,9 @@ export default function AdminJobsListingsPage() {
                                 ({String((safePage - 1) * perPage + idx + 1).padStart(2, "0")})
                               </span>
                               <Link
-                                href={
-                                  job.status === "approved"
-                                    ? `/jobs/${job.slug}`
-                                    : `/jobs/${job.slug}?preview=true`
-                                }
+                                href={`/jobs/${job.slug}?preview=true`}
                                 target="_blank"
+                                rel="opener"
                                 className="font-extrabold text-slate-900 hover:text-[#FF6E04] inline-flex items-center gap-1"
                               >
                                 <span>{job.title}</span>

@@ -47,6 +47,7 @@ import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { propertyService } from "@/services/property.service";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
 import { daysAgo, formatCurrency } from "@/utils/formatters";
 import { PropertyListing } from "@/types";
 
@@ -84,7 +85,7 @@ export default function PropertyDetailPage() {
   const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
 
   const { properties, loading, submitEnquiry } = useClassifieds();
-  const { canRevealPhone, registerPhoneReveal, openLoginModal } = useAuth();
+  const { authReady, user, canRevealPhone, registerPhoneReveal, openLoginModal } = useAuth();
   const { showToast } = useToast();
 
   const [phoneRevealed, setPhoneRevealed] = useState(false);
@@ -103,26 +104,29 @@ export default function PropertyDetailPage() {
   }, [properties, slug]);
 
   useEffect(() => {
+    if (!authReady || !slug) return;
+    if (cachedProperty && !isPreview) return;
     let active = true;
-    if (!slug || cachedProperty) return;
     setFetchingPreview(true);
     propertyService
-      .getPropertyBySlug(slug, isPreview)
+      .getPropertyBySlug(slug, true)
       .then((res) => {
-        if (active && res) setFetchedProperty(res as PropertyListing & { isClaimed?: boolean });
+        if (active) setFetchedProperty(res ? (res as PropertyListing & { isClaimed?: boolean }) : null);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setFetchedProperty(null);
+      })
       .finally(() => {
         if (active) setFetchingPreview(false);
       });
     return () => {
       active = false;
     };
-  }, [slug, cachedProperty, isPreview]);
+  }, [slug, cachedProperty, isPreview, authReady, user?.id]);
 
-  const property = cachedProperty || fetchedProperty || undefined;
+  const property = fetchedProperty || cachedProperty || undefined;
 
-  if ((loading || fetchingPreview) && !property) {
+  if ((!authReady || loading || fetchingPreview) && !property) {
     return (
       <div className="w-full mx-auto bg-white md:px-5 px-3 py-6 space-y-4">
         <div className="h-5 w-64 bg-gray-100 rounded animate-pulse" />
@@ -134,18 +138,11 @@ export default function PropertyDetailPage() {
 
   if (!property) {
     return (
-      <div className="w-full mx-auto bg-white px-5 py-14 text-center rounded-sm my-4 border border-gray-100">
-        <Home className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-        <h1 className="text-xl font-bold text-[#323232]">Property Not Found</h1>
-        <p className="text-sm text-gray-500 mt-1 mb-5">
-          This property listing may have been removed or is no longer available.
-        </p>
-        <Link
-          href="/properties"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#FF6E04] text-white text-xs font-bold hover:bg-[#e45f00]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Properties
-        </Link>
+      <div className="py-14 px-4">
+        <SimpleNotFoundContent
+          title="Property Not Found"
+          description="This property listing does not exist, is awaiting approval, or has been removed."
+        />
       </div>
     );
   }
@@ -197,8 +194,19 @@ export default function PropertyDetailPage() {
 
   const defaultMessage = `Hi, I am interested in "${property.title}" at ${displayAddress}. Please share property details and schedule a site visit.`;
 
+  const isUnapproved =
+    property.status !== "approved" || (property as any).isPublished === false;
+
   return (
     <>
+      {isUnapproved && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
+          Preview Mode — This property is currently{" "}
+          <span className="uppercase">{property.status}</span>
+          {(property as any).isPublished === false ? " (Unpublished)" : ""} and only visible to
+          you / admins until approved &amp; published.
+        </div>
+      )}
       <DetailMobileHeader onShareClick={() => setShareOpen(true)} />
 
       {/* Mobile Breadcrumbs */}

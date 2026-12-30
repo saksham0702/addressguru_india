@@ -321,6 +321,8 @@ function MarketplaceWizardInner() {
         setPriceType("contact");
       } else if (ext.priceType === "negotiable" || ext.isNegotiable) {
         setPriceType("negotiable");
+      } else if (!existing.price && !ext.priceType) {
+        setPriceType("contact");
       } else {
         setPriceType("amount");
       }
@@ -629,7 +631,8 @@ function MarketplaceWizardInner() {
   };
 
   const handleNext = async () => {
-    if (!validateStep(step)) return;
+    const isAdminEditing = isAdmin && Boolean(editingSlug || editingRecordId || editId);
+    if (!isAdminEditing && !validateStep(step)) return;
     setSubmitting(true);
     try {
       await persistStep(step);
@@ -644,32 +647,40 @@ function MarketplaceWizardInner() {
   };
 
   const handleSubmit = async () => {
-    if (!validateStep(1)) {
-      setStep(1);
-      return;
-    }
-    if (!validateStep(2)) {
-      setStep(2);
-      return;
-    }
-    if (!validateStep(3)) {
-      setStep(3);
-      return;
-    }
-    if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
-      setStep(4);
-      return;
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    const isAdminEditing = isAdmin && Boolean(targetIdentifier);
+    if (!isAdminEditing) {
+      if (!validateStep(1)) {
+        setStep(1);
+        return;
+      }
+      if (!validateStep(2)) {
+        setStep(2);
+        return;
+      }
+      if (!validateStep(3)) {
+        setStep(3);
+        return;
+      }
+      if (!validateStep(4) || (plans.length > 0 && !selectedPlan)) {
+        setStep(4);
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      const targetIdentifier = editingSlug || editingRecordId || editId;
+      let saved: MarketplaceListing | null = null;
       if (!targetIdentifier) {
         await persistStep(1);
         await persistStep(2);
         await persistStep(3);
+        saved = await persistStep(4);
+      } else if (isAdminEditing) {
+        saved = await persistStep(step);
+      } else {
+        saved = await persistStep(4);
       }
-      const saved = await persistStep(4);
 
       setSuccessModal({
         open: true,
@@ -706,7 +717,8 @@ function MarketplaceWizardInner() {
         currentStep={step}
         totalSteps={4}
         onStepClick={(s) => {
-          if (s < step || validateStep(step)) setStep(s);
+          const isAdminEditing = isAdmin && Boolean(editingSlug || editingRecordId || editId);
+          if (isAdminEditing || s < step || validateStep(step)) setStep(s);
         }}
         onPrev={() => setStep((s) => Math.max(1, s - 1))}
         onNext={handleNext}
