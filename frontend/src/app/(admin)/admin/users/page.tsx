@@ -17,7 +17,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { User } from "@/types";
+import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import { fmtDate } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
 import { getRoleBadge } from "@/components/admin/AdminTablePrimitives";
@@ -32,6 +34,7 @@ type UserWithStats = User & {
 };
 
 export default function AdminUsersPage() {
+  const { authReady } = useAuth();
   const { showToast } = useToast();
 
   const [users, setUsers] = useState<UserWithStats[]>([]);
@@ -60,6 +63,7 @@ export default function AdminUsersPage() {
   }, [searchInput]);
 
   const loadUsers = useCallback(async () => {
+    if (!apiClient.hasAuthToken()) return;
     setLoading(true);
     try {
       const res = await catalogService.getUsersPaginated({
@@ -74,7 +78,8 @@ export default function AdminUsersPage() {
       setUsers(res.users as UserWithStats[]);
       setTotal(res.total);
       setTotalPages(Math.max(1, res.totalPages));
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.status === 401) return;
       showToast(err instanceof Error ? err.message : "Failed to load users", "error");
       setUsers([]);
     } finally {
@@ -83,8 +88,9 @@ export default function AdminUsersPage() {
   }, [page, limit, search, roleFilter, statusFilter, sortOrder, hasListingsOnly, showToast]);
 
   useEffect(() => {
+    if (!authReady || !apiClient.hasAuthToken()) return;
     loadUsers();
-  }, [loadUsers]);
+  }, [authReady, loadUsers]);
 
   const toggleStatus = async (u: UserWithStats) => {
     const next = u.status === "suspended" ? "active" : "suspended";

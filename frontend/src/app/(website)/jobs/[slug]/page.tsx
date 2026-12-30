@@ -125,7 +125,7 @@ export default function JobDetailPage({
     );
   }
 
-  const periodRaw = String((job as any).salaryPeriod || "monthly").toLowerCase();
+  const periodRaw = String(job.salaryPeriod || "monthly").toLowerCase();
   const periodSuffix =
     periodRaw === "yearly" || periodRaw === "annual"
       ? "yr"
@@ -141,7 +141,9 @@ export default function JobDetailPage({
     job.salaryMin && job.salaryMax
       ? `${formatCurrency(job.salaryMin)} - ${formatCurrency(job.salaryMax)} / ${periodSuffix}`
       : job.salaryMin
-      ? `${formatCurrency(job.salaryMin)} / ${periodSuffix}`
+      ? `${formatCurrency(job.salaryMin)}+ / ${periodSuffix}`
+      : job.salaryMax
+      ? `Up to ${formatCurrency(job.salaryMax)} / ${periodSuffix}`
       : "Competitive Package";
 
   const handleInlineApply = async (e: React.FormEvent) => {

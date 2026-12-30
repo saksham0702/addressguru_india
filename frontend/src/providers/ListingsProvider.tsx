@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { usePathname } from "next/navigation";
 import { BusinessListing, FollowUpEntry, LeadStatus, ListingStatus } from "@/types";
 import { businessService, GetListingsParams } from "@/services/business.service";
+import { apiClient } from "@/lib/http/apiClient";
 import { useAuth } from "./AuthProvider";
 import { useToast } from "./ToastProvider";
 
@@ -79,7 +80,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   }, [showToast, isAdminRoute]);
 
   const fetchMyListings = useCallback(async () => {
-    if (!user?.id) {
+    if (!user?.id || !apiClient.hasAuthToken()) {
       setMyListings([]);
       return;
     }

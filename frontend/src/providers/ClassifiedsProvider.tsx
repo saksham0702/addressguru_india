@@ -17,6 +17,7 @@ import { marketplaceService } from "@/services/marketplace.service";
 import { jobService } from "@/services/job.service";
 import { catalogService } from "@/services/catalog.service";
 import { useAuth } from "./AuthProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import { useToast } from "./ToastProvider";
 
 interface ClassifiedsContextType {
@@ -150,7 +151,7 @@ export function ClassifiedsProvider({
 
   useEffect(() => {
     async function hydrateMine() {
-      if (!user?.id) {
+      if (!user?.id || !apiClient.hasAuthToken()) {
         mineLoadedUserRef.current = null;
         setMyProperties([]);
         setMyMarketplaceItems([]);

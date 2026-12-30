@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState, ReactNode } from "react";
 
 export type ToastType = "success" | "error" | "info";
 
@@ -18,18 +18,37 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const recentToastRef = useRef<{ key: string; at: number } | null>(null);
 
-  const showToast = (message: string, type: ToastType = "success") => {
-    const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+  const showToast = useCallback((message: string, type: ToastType = "success") => {
+    const cleanMsg = String(message || "").trim();
+    if (!cleanMsg) return;
+    const dedupeKey = `${type}:${cleanMsg}`;
+    const now = Date.now();
+    if (
+      recentToastRef.current &&
+      recentToastRef.current.key === dedupeKey &&
+      now - recentToastRef.current.at < 1500
+    ) {
+      return;
+    }
+    recentToastRef.current = { key: dedupeKey, at: now };
+
+    const id = `${now}-${Math.random()}`;
+    setToasts((prev) => {
+      const filtered = prev.filter((t) => !(t.type === type && t.message === cleanMsg));
+      return [...filtered.slice(-4), { id, message: cleanMsg, type }];
+    });
 
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3500);
-  };
+  }, []);
+
+  const contextValue = useMemo(() => ({ showToast }), [showToast]);
 
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((toast) => (

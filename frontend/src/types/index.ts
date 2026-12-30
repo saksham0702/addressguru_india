@@ -300,6 +300,7 @@ export interface JobListing {
   sector?: string;
   salaryMin?: number;
   salaryMax?: number;
+  salaryPeriod?: string;
   currency: string;
   experience?: string;
   education?: string;

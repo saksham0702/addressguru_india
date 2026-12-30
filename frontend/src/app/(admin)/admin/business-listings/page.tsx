@@ -23,6 +23,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useListings } from "@/providers/ListingsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { businessService } from "@/services/business.service";
+import { apiClient } from "@/lib/http/apiClient";
 import {
   BusinessListingsAnalytics,
   type BusinessAdminAnalyticsData,
@@ -131,6 +132,7 @@ export default function AdminBusinessListingsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(() => {
+    if (!apiClient.hasAuthToken()) return;
     businessService
       .getAdminCompletedListings({
         page: 1,
@@ -150,6 +152,7 @@ export default function AdminBusinessListingsPage() {
   }, []);
 
   const fetchAdminListings = useCallback(() => {
+    if (!apiClient.hasAuthToken()) return;
     setLoading(true);
     setLoadError(null);
     businessService
@@ -178,6 +181,7 @@ export default function AdminBusinessListingsPage() {
         }
       })
       .catch((err: any) => {
+        if (err?.status === 401) return;
         const msg = err?.message || "Failed to load business listings";
         setLoadError(msg);
         showToast(msg, "error");
@@ -188,12 +192,12 @@ export default function AdminBusinessListingsPage() {
   }, [page, entriesPerPage, completionFilter, dateFilter, statusFilter, roleFilter, planFilter, leadFilter, search, showToast]);
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !apiClient.hasAuthToken()) return;
     fetchAnalytics();
   }, [authReady, fetchAnalytics]);
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !apiClient.hasAuthToken()) return;
     const t = setTimeout(() => {
       fetchAdminListings();
     }, 250);

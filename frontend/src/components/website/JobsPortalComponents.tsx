@@ -48,21 +48,25 @@ export function AEJobCard({ data }: { data: JobListing }) {
     showToast(next ? "Job saved to your shortlist!" : "Removed from saved jobs");
   };
 
-  const rawPeriod = String((data as any).salaryPeriod || "monthly").toLowerCase();
+  const rawPeriod = String(data.salaryPeriod || "monthly").toLowerCase();
   const periodSuffix =
     rawPeriod === "hourly"
       ? "/hr"
-      : rawPeriod === "weekly"
-        ? "/wk"
-        : rawPeriod === "yearly"
-          ? "/yr"
-          : "/mo";
+      : rawPeriod === "daily"
+        ? "/day"
+        : rawPeriod === "weekly"
+          ? "/wk"
+          : rawPeriod === "yearly" || rawPeriod === "annual"
+            ? "/yr"
+            : "/mo";
 
   const salaryText =
     data.salaryMin && data.salaryMax
       ? `${formatCurrency(data.salaryMin)} - ${formatCurrency(data.salaryMax)}${periodSuffix}`
       : data.salaryMin
-      ? `${formatCurrency(data.salaryMin)}${periodSuffix}`
+      ? `${formatCurrency(data.salaryMin)}+${periodSuffix}`
+      : data.salaryMax
+      ? `Up to ${formatCurrency(data.salaryMax)}${periodSuffix}`
       : "Best in Industry";
 
   return (

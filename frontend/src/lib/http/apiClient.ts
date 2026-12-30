@@ -36,13 +36,43 @@ type RequestOptions = Omit<RequestInit, "body"> & {
  * vs JSON payloads, and normalizes API errors.
  */
 class HttpClient {
+  private lastExpiredDispatchAt = 0;
+
+  private isPublicAuthEndpoint(endpoint: string): boolean {
+    return /^\/auth\/(login|register|verify-email-otp|resend-otp|forgot-password|reset-password|google)/i.test(
+      endpoint.startsWith("/") ? endpoint : `/${endpoint}`
+    );
+  }
+
+  hasAuthToken(): boolean {
+    return Boolean(this.getAuthToken());
+  }
+
+  clearStoredAuth(): void {
+    if (typeof window === "undefined") return;
+    sessionStorage.removeItem("impersonationToken");
+    sessionStorage.removeItem("impersonationExpiresAt");
+    localStorage.removeItem("ag_token");
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("token");
+    localStorage.removeItem("ag_refresh_token");
+    localStorage.removeItem("ag_india_auth_user");
+    if (typeof document !== "undefined") {
+      document.cookie = "accessToken=; Path=/; SameSite=Lax; Max-Age=0";
+    }
+  }
+
   private getAuthToken(explicitToken?: string): string | null {
     if (explicitToken) return explicitToken;
     if (typeof window !== "undefined") {
       const impToken = sessionStorage.getItem("impersonationToken");
       const impExpires = Number(sessionStorage.getItem("impersonationExpiresAt") || 0);
-      if (impToken && (!impExpires || impExpires > Date.now())) {
-        return impToken;
+      if (impToken) {
+        if (!impExpires || impExpires > Date.now()) {
+          return impToken;
+        }
+        sessionStorage.removeItem("impersonationToken");
+        sessionStorage.removeItem("impersonationExpiresAt");
       }
       return (
         localStorage.getItem("ag_token") ||
@@ -110,11 +140,27 @@ class HttpClient {
         (payload && typeof payload === "object" && "message" in payload && (payload as { message?: unknown }).message
           ? String((payload as { message?: unknown }).message)
           : null);
-      throw new HttpApiError(
-        response.status,
-        extractedMsg || `Request failed with status ${response.status}`,
-        payload
-      );
+      const message = extractedMsg || `Request failed with status ${response.status}`;
+
+      if (
+        typeof window !== "undefined" &&
+        response.status === 401 &&
+        !this.isPublicAuthEndpoint(endpoint)
+      ) {
+        const wasAuthenticated = Boolean(authToken) || /token|session|expired|unauthorized/i.test(message);
+        if (wasAuthenticated) {
+          this.clearStoredAuth();
+          const now = Date.now();
+          if (now - this.lastExpiredDispatchAt > 1500) {
+            this.lastExpiredDispatchAt = now;
+            window.dispatchEvent(
+              new CustomEvent("ag:session-expired", { detail: { message } })
+            );
+          }
+        }
+      }
+
+      throw new HttpApiError(response.status, message, payload);
     }
 
     if (

@@ -140,9 +140,24 @@ export function MyJobsView() {
             </div>
           ) : (
             filtered.map((job, idx) => {
+              const rawPeriod = String(job.salaryPeriod || "monthly").toLowerCase();
+              const periodSuffix =
+                rawPeriod === "yearly" || rawPeriod === "annual"
+                  ? "/yr"
+                  : rawPeriod === "weekly"
+                  ? "/wk"
+                  : rawPeriod === "hourly"
+                  ? "/hr"
+                  : rawPeriod === "daily"
+                  ? "/day"
+                  : "/mo";
               const salaryLabel =
                 job.salaryMin && job.salaryMax
-                  ? `${formatCurrency(job.salaryMin)} - ${formatCurrency(job.salaryMax)}`
+                  ? `${formatCurrency(job.salaryMin)} - ${formatCurrency(job.salaryMax)}${periodSuffix}`
+                  : job.salaryMin
+                  ? `${formatCurrency(job.salaryMin)}+${periodSuffix}`
+                  : job.salaryMax
+                  ? `Up to ${formatCurrency(job.salaryMax)}${periodSuffix}`
                   : "Best in Industry";
               const viewsCount = Number(job.views ?? 0) || 0;
               const impressions = viewsCount;

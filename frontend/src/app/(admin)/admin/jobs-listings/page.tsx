@@ -24,6 +24,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { jobService } from "@/services/job.service";
+import { apiClient } from "@/lib/http/apiClient";
 import { resolveCreatedByRole } from "@/lib/listingRoles";
 import { FollowUpEntry, JobListing, Plan } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
@@ -78,6 +79,7 @@ export default function AdminJobsListingsPage() {
   }, [search]);
 
   const fetchAdminJobs = useCallback(async () => {
+    if (!apiClient.hasAuthToken()) return;
     setLoading(true);
     setLoadError(null);
     try {
@@ -102,6 +104,7 @@ export default function AdminJobsListingsPage() {
         today: Number(res?.todayCount ?? 0),
       });
     } catch (err: any) {
+      if (err?.status === 401) return;
       const msg = err?.message || "Failed to load admin job listings";
       setLoadError(msg);
       showToast(msg, "error");
@@ -111,7 +114,7 @@ export default function AdminJobsListingsPage() {
   }, [page, perPage, viewType, dateFilter, statusFilter, debouncedSearch, showToast]);
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !apiClient.hasAuthToken()) return;
     fetchAdminJobs();
   }, [authReady, fetchAdminJobs]);
 
@@ -455,19 +458,27 @@ export default function AdminJobsListingsPage() {
                             {job.sector && (
                               <p className="text-[11px] text-slate-600">{job.sector}</p>
                             )}
-                            {(job.salaryMin || job.salaryMax) && (
-                              <p className="text-[11px] font-bold text-emerald-700">
-                                {formatCurrency(job.salaryMin || 0)} –{" "}
-                                {formatCurrency(job.salaryMax || 0)} /{" "}
-                                {String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("y")
-                                  ? "yr"
-                                  : String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("w")
-                                  ? "wk"
-                                  : String((job as any).salaryPeriod || "monthly").toLowerCase().startsWith("h")
-                                  ? "hr"
-                                  : "mo"}
-                              </p>
-                            )}
+                            {(job.salaryMin || job.salaryMax) && (() => {
+                              const p = String(job.salaryPeriod || "monthly").toLowerCase();
+                              const suf = p.startsWith("y") || p.startsWith("a")
+                                ? "yr"
+                                : p.startsWith("w")
+                                ? "wk"
+                                : p.startsWith("h")
+                                ? "hr"
+                                : p.startsWith("d")
+                                ? "day"
+                                : "mo";
+                              return (
+                                <p className="text-[11px] font-bold text-emerald-700">
+                                  {job.salaryMin && job.salaryMax
+                                    ? `${formatCurrency(job.salaryMin)} – ${formatCurrency(job.salaryMax)} / ${suf}`
+                                    : job.salaryMin
+                                    ? `${formatCurrency(job.salaryMin)}+ / ${suf}`
+                                    : `Up to ${formatCurrency(job.salaryMax || 0)} / ${suf}`}
+                                </p>
+                              );
+                            })()}
                           </div>
                         </TD>
 

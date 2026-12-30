@@ -7,6 +7,7 @@ import AdminHeader from "./AdminHeader";
 import { AdminContextProvider } from "./AdminContext";
 import WhatsappScannerModal from "./WhatsappScannerModal";
 import { useAuth } from "@/providers/AuthProvider";
+import { apiClient } from "@/lib/http/apiClient";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -14,12 +15,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { authReady, isAuthenticated, isAdmin } = useAuth();
 
   const isLoginRoute = pathname?.startsWith("/admin/login");
+  const hasValidSession = authReady && isAuthenticated && isAdmin && apiClient.hasAuthToken();
 
   useEffect(() => {
-    if (!isLoginRoute && authReady && (!isAuthenticated || !isAdmin)) {
-      router.replace("/admin/login");
+    if (!isLoginRoute && authReady && !hasValidSession) {
+      router.replace("/");
     }
-  }, [isLoginRoute, authReady, isAuthenticated, isAdmin, router]);
+  }, [isLoginRoute, authReady, hasValidSession, router]);
 
   if (isLoginRoute) {
     return <>{children}</>;
@@ -36,10 +38,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  if (!isAuthenticated || !isAdmin) {
+  if (!hasValidSession) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <p className="text-sm text-slate-500">Redirecting to Admin Login...</p>
+        <p className="text-sm text-slate-500">Redirecting to website...</p>
       </div>
     );
   }

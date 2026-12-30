@@ -140,7 +140,7 @@ export function AdminContextProvider({ children }: { children: React.ReactNode }
   const [flashDeals, setFlashDeals] = useState<FlashDealItem[]>(MOCK_FLASH_DEALS);
 
   const refreshLogs = async () => {
-    if (ENV.USE_MOCK_DATA) return;
+    if (ENV.USE_MOCK_DATA || !apiClient.hasAuthToken()) return;
     const res = await apiClient.get<{ logs?: ActivityLogRecord[] }>("/logs?limit=200").catch(() => null);
     if (res && Array.isArray(res.logs)) {
       setLogs(res.logs);
@@ -148,7 +148,7 @@ export function AdminContextProvider({ children }: { children: React.ReactNode }
   };
 
   useEffect(() => {
-    if (ENV.USE_MOCK_DATA) return;
+    if (ENV.USE_MOCK_DATA || !apiClient.hasAuthToken()) return;
     let active = true;
 
     Promise.all([

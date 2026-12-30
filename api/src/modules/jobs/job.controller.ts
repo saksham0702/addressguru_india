@@ -331,9 +331,24 @@ export async function getJobBySlug(req: Request, res: Response): Promise<void> {
   sendSuccess(res, data, "Job listing fetched successfully");
 }
 
+function assertValidSalaryRange(payload: Record<string, any>) {
+  const from = payload["salaryFrom"];
+  const to = payload["salaryTo"];
+  if (from !== undefined && from !== null && (!Number.isFinite(from) || from < 0 || from > 100_000_000)) {
+    throw new BadRequestError("Minimum salary must be between 0 and 100,000,000");
+  }
+  if (to !== undefined && to !== null && (!Number.isFinite(to) || to < 0 || to > 100_000_000)) {
+    throw new BadRequestError("Maximum salary must be between 0 and 100,000,000");
+  }
+  if (from !== undefined && from !== null && to !== undefined && to !== null && to < from) {
+    throw new BadRequestError("Maximum salary must be greater than or equal to minimum salary");
+  }
+}
+
 export async function createJobListing(req: Request, res: Response): Promise<void> {
   const userId = getRequiredUserId(req);
   const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
+  assertValidSalaryRange(payload);
 
   if (!payload["categoryId"] || !payload["title"] || !payload["sector"] || !payload["jobType"] || !payload["experienceLevel"]) {
     throw new BadRequestError("categoryId, title, sector, jobType, and experienceLevel are required");
@@ -352,6 +367,7 @@ export async function updateJobListing(req: Request, res: Response): Promise<voi
   const existing = await jobService.getJob(slug);
   assertOwnerOrAdmin(existing, req, "edit this job listing");
   const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
+  assertValidSalaryRange(payload);
 
   const listing = await jobService.updateJob(existing.id, payload as UpdateJobListingInput);
   sendSuccess(res, listing, "Job listing updated successfully");
@@ -363,6 +379,7 @@ export async function updateJobStep(req: Request, res: Response): Promise<void> 
   assertOwnerOrAdmin(existing, req, "edit this job listing");
   const step = Number(req.params["step"]);
   const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
+  assertValidSalaryRange(payload);
 
   const listing = await jobService.updateJobStep(existing.id, step, payload as UpdateJobListingInput);
   sendSuccess(res, listing, `Step ${step} saved successfully`);

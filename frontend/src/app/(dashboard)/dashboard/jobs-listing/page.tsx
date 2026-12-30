@@ -28,7 +28,6 @@ import {
   JOB_EXPERIENCE_OPTIONS,
   JOB_GENDER_OPTIONS,
   JOB_LANGUAGE_OPTIONS,
-  JOB_SALARY_OPTIONS,
   JOB_SECTOR_OPTIONS,
   JOB_TYPE_OPTIONS,
   JOB_WORK_MODE_OPTIONS,
@@ -90,7 +89,6 @@ function JobsWizardInner() {
   const [jobPeriodsMeta, setJobPeriodsMeta] = useState<JobMetaOption[]>([]);
   const [workMode, setWorkMode] = useState<NonNullable<JobListing["workMode"]>>("On-site");
   const [experience, setExperience] = useState(JOB_EXPERIENCE_OPTIONS[1].value);
-  const [salaryBracket, setSalaryBracket] = useState("");
   const [salaryMin, setSalaryMin] = useState("");
   const [salaryMax, setSalaryMax] = useState("");
   const [openings, setOpenings] = useState("");
@@ -225,6 +223,7 @@ function JobsWizardInner() {
       if (d.jobType) setJobType(d.jobType);
       if (d.workMode) setWorkMode(d.workMode);
       if (d.experience) setExperience(d.experience);
+      if (d.salaryPeriod) setSalaryPeriod(String(d.salaryPeriod).trim().toLowerCase());
       if (d.salaryMin) setSalaryMin(d.salaryMin);
       if (d.salaryMax) setSalaryMax(d.salaryMax);
       if (d.openings) setOpenings(d.openings);
@@ -435,14 +434,6 @@ function JobsWizardInner() {
       if ((ext as any).cityId) setSelectedCityId(String((ext as any).cityId));
       if (existing.salaryMin != null) setSalaryMin(String(existing.salaryMin));
       if (existing.salaryMax != null) setSalaryMax(String(existing.salaryMax));
-      if (existing.salaryMin != null || existing.salaryMax != null) {
-        const matchedBracket = JOB_SALARY_OPTIONS.find(
-          (opt) =>
-            opt.min === Number(existing.salaryMin ?? 0) &&
-            opt.max === Number(existing.salaryMax ?? 0)
-        );
-        if (matchedBracket) setSalaryBracket(matchedBracket.value);
-      }
       const pos = existing.openings ?? ext.totalPositions;
       if (pos != null) setOpenings(String(pos));
       if (ext.plan) {
@@ -575,6 +566,58 @@ function JobsWizardInner() {
       }
       if (requirements.length === 0) {
         nextErrs.requirements = "Add at least 1 requirement / eligibility criteria";
+      }
+
+      const periodNorm = String(salaryPeriod || "monthly").toLowerCase();
+      const minFloor =
+        periodNorm === "hourly"
+          ? 10
+          : periodNorm === "daily"
+          ? 50
+          : periodNorm === "weekly"
+          ? 100
+          : periodNorm === "yearly" || periodNorm === "annual"
+          ? 12000
+          : 1000;
+      const periodLabel =
+        periodNorm === "hourly"
+          ? "hour"
+          : periodNorm === "daily"
+          ? "day"
+          : periodNorm === "weekly"
+          ? "week"
+          : periodNorm === "yearly" || periodNorm === "annual"
+          ? "year"
+          : "month";
+      const maxCap = 100_000_000;
+
+      const hasMin = salaryMin.trim() !== "";
+      const hasMax = salaryMax.trim() !== "";
+      const parsedMin = hasMin ? Number(salaryMin) : NaN;
+      const parsedMax = hasMax ? Number(salaryMax) : NaN;
+
+      if (hasMin) {
+        if (!Number.isFinite(parsedMin) || !Number.isInteger(parsedMin)) {
+          nextErrs.salaryMin = "Enter a valid whole number for minimum salary";
+        } else if (parsedMin < minFloor) {
+          nextErrs.salaryMin = `Minimum salary must be at least ₹${minFloor.toLocaleString("en-IN")} per ${periodLabel}`;
+        } else if (parsedMin > maxCap) {
+          nextErrs.salaryMin = `Minimum salary cannot exceed ₹${maxCap.toLocaleString("en-IN")}`;
+        }
+      }
+
+      if (hasMax) {
+        if (!Number.isFinite(parsedMax) || !Number.isInteger(parsedMax)) {
+          nextErrs.salaryMax = "Enter a valid whole number for maximum salary";
+        } else if (parsedMax < minFloor) {
+          nextErrs.salaryMax = `Maximum salary must be at least ₹${minFloor.toLocaleString("en-IN")} per ${periodLabel}`;
+        } else if (parsedMax > maxCap) {
+          nextErrs.salaryMax = `Maximum salary cannot exceed ₹${maxCap.toLocaleString("en-IN")}`;
+        }
+      }
+
+      if (hasMin && hasMax && Number.isFinite(parsedMin) && Number.isFinite(parsedMax) && parsedMax < parsedMin) {
+        nextErrs.salaryMax = "Maximum salary must be greater than or equal to minimum salary";
       }
     }
 
@@ -967,63 +1010,105 @@ function JobsWizardInner() {
             </div>
           </div>
 
-          {/* Salary & Openings */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
-            <div className="md:col-span-2">
+          {/* Salary & Period */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+            <div>
               <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                Monthly Salary Bracket (₹ INR)
+                Min Salary (₹/
+                {salaryPeriod === "yearly" || salaryPeriod === "annual"
+                  ? "yr"
+                  : salaryPeriod === "weekly"
+                  ? "wk"
+                  : salaryPeriod === "hourly"
+                  ? "hr"
+                  : salaryPeriod === "daily"
+                  ? "day"
+                  : "mo"}
+                )
               </label>
-              <select
-                value={salaryBracket}
+              <input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                placeholder={
+                  salaryPeriod === "yearly" || salaryPeriod === "annual"
+                    ? "e.g. 300000"
+                    : salaryPeriod === "weekly"
+                    ? "e.g. 5000"
+                    : salaryPeriod === "hourly"
+                    ? "e.g. 200"
+                    : salaryPeriod === "daily"
+                    ? "e.g. 500"
+                    : "e.g. 25000"
+                }
+                value={salaryMin}
                 onChange={(e) => {
-                  const chosen = JOB_SALARY_OPTIONS.find((s) => s.value === e.target.value);
-                  setSalaryBracket(e.target.value);
-                  if (chosen) {
-                    setSalaryMin(String(chosen.min));
-                    setSalaryMax(String(chosen.max));
-                  }
+                  setSalaryMin(e.target.value);
+                  if (errors.salaryMin) setErrors((p) => ({ ...p, salaryMin: "" }));
+                  if (errors.salaryMax) setErrors((p) => ({ ...p, salaryMax: "" }));
                 }}
                 className={inputBase}
-              >
-                {JOB_SALARY_OPTIONS.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                Min Salary (₹/mo)
-              </label>
-              <input
-                type="number"
-                value={salaryMin}
-                onChange={(e) => setSalaryMin(e.target.value)}
-                className={inputBase}
               />
+              {errors.salaryMin && (
+                <p className="text-xs text-red-500 mt-1">{errors.salaryMin}</p>
+              )}
             </div>
 
             <div>
               <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                Max Salary (₹)
+                Max Salary (₹/
+                {salaryPeriod === "yearly" || salaryPeriod === "annual"
+                  ? "yr"
+                  : salaryPeriod === "weekly"
+                  ? "wk"
+                  : salaryPeriod === "hourly"
+                  ? "hr"
+                  : salaryPeriod === "daily"
+                  ? "day"
+                  : "mo"}
+                )
               </label>
               <input
                 type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                placeholder={
+                  salaryPeriod === "yearly" || salaryPeriod === "annual"
+                    ? "e.g. 600000"
+                    : salaryPeriod === "weekly"
+                    ? "e.g. 12000"
+                    : salaryPeriod === "hourly"
+                    ? "e.g. 500"
+                    : salaryPeriod === "daily"
+                    ? "e.g. 1200"
+                    : "e.g. 50000"
+                }
                 value={salaryMax}
-                onChange={(e) => setSalaryMax(e.target.value)}
+                onChange={(e) => {
+                  setSalaryMax(e.target.value);
+                  if (errors.salaryMax) setErrors((p) => ({ ...p, salaryMax: "" }));
+                }}
                 className={inputBase}
               />
+              {errors.salaryMax && (
+                <p className="text-xs text-red-500 mt-1">{errors.salaryMax}</p>
+              )}
             </div>
 
-            <div className="md:col-span-2">
+            <div>
               <label className="text-xs font-bold text-gray-700 block mb-1.5">
                 Salary Period
               </label>
               <select
                 value={salaryPeriod}
-                onChange={(e) => setSalaryPeriod(e.target.value)}
+                onChange={(e) => {
+                  setSalaryPeriod(e.target.value);
+                  if (errors.salaryMin || errors.salaryMax) {
+                    setErrors((p) => ({ ...p, salaryMin: "", salaryMax: "" }));
+                  }
+                }}
                 className={inputBase}
               >
                 {jobPeriodsMeta.length > 0
@@ -1034,6 +1119,7 @@ function JobsWizardInner() {
                     ))
                   : [
                       { slug: "hourly", name: "Hourly" },
+                      { slug: "daily", name: "Daily" },
                       { slug: "weekly", name: "Weekly" },
                       { slug: "monthly", name: "Monthly" },
                       { slug: "yearly", name: "Yearly" },

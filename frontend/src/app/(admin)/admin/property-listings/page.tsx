@@ -21,6 +21,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { propertyService } from "@/services/property.service";
+import { apiClient } from "@/lib/http/apiClient";
 import { resolveCreatedByRole } from "@/lib/listingRoles";
 import { FollowUpEntry, PropertyListing } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
@@ -77,6 +78,7 @@ export default function AdminPropertyListingsPage() {
   }, [search]);
 
   const fetchAdminProperties = useCallback(async () => {
+    if (!apiClient.hasAuthToken()) return;
     setLoading(true);
     setLoadError(null);
     try {
@@ -101,6 +103,7 @@ export default function AdminPropertyListingsPage() {
         today: Number(res?.todayCount ?? 0),
       });
     } catch (err: any) {
+      if (err?.status === 401) return;
       const msg = err?.message || "Failed to load admin property listings";
       setLoadError(msg);
       showToast(msg, "error");
@@ -110,7 +113,7 @@ export default function AdminPropertyListingsPage() {
   }, [page, perPage, viewType, dateFilter, statusFilter, debouncedSearch, showToast]);
 
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !apiClient.hasAuthToken()) return;
     fetchAdminProperties();
   }, [authReady, fetchAdminProperties]);
 

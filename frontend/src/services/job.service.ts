@@ -54,6 +54,7 @@ function normalizeJobRow(item: any): JobListing {
     views: Number(item.views ?? 0) || 0,
     salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
     salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
+    salaryPeriod: String(item.salaryPeriod || item.salary_period || "monthly").trim().toLowerCase(),
     openings: item.openings ?? item.totalPositions ?? 1,
     skills: Array.isArray(item.skills) ? item.skills : [],
     requirements: Array.isArray(item.requirements) ? item.requirements : [],

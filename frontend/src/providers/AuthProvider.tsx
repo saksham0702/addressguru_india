@@ -96,34 +96,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const impToken = urlImpToken || sessionStorage.getItem("impersonationToken");
+      const impExpires = Number(sessionStorage.getItem("impersonationExpiresAt") || 0);
+      const validImpToken = impToken && (!impExpires || impExpires > Date.now()) ? impToken : null;
+      if (impToken && !validImpToken) {
+        sessionStorage.removeItem("impersonationToken");
+        sessionStorage.removeItem("impersonationExpiresAt");
+      }
       const savedToken =
-        impToken ||
+        validImpToken ||
         localStorage.getItem(AUTH_TOKEN_KEY) ||
-        localStorage.getItem("authToken");
+        localStorage.getItem("authToken") ||
+        localStorage.getItem("token");
 
-      if (!ENV.USE_MOCK_DATA && savedToken) {
-        if (!impToken) syncAuthCookie(savedToken);
+      if (!ENV.USE_MOCK_DATA) {
+        if (!savedToken) {
+          localStorage.removeItem(AUTH_USER_KEY);
+          syncAuthCookie(null);
+          setUser(null);
+          setAuthReady(true);
+          return;
+        }
+        if (!validImpToken) syncAuthCookie(savedToken);
         apiClient
           .get<any>("/auth/me", undefined, { token: savedToken })
           .then((me) => {
             if (me) {
               const mapped = mapApiUser(me, savedCity || ENV.DEFAULT_CITY);
               setUser(mapped);
-              if (!impToken) {
+              if (!validImpToken) {
                 localStorage.setItem(AUTH_USER_KEY, JSON.stringify(mapped));
               }
+            } else {
+              apiClient.clearStoredAuth();
+              setUser(null);
             }
           })
           .catch(() => {
-            if (impToken) {
-              sessionStorage.removeItem("impersonationToken");
-              sessionStorage.removeItem("impersonationExpiresAt");
-            } else {
-              localStorage.removeItem(AUTH_TOKEN_KEY);
-              localStorage.removeItem(REFRESH_TOKEN_KEY);
-              localStorage.removeItem(AUTH_USER_KEY);
-              syncAuthCookie(null);
-            }
+            apiClient.clearStoredAuth();
             setUser(null);
           })
           .finally(() => setAuthReady(true));
@@ -143,6 +152,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setAuthReady(true);
     }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSessionExpired = () => {
+      apiClient.clearStoredAuth();
+      setUser(null);
+      setLoginModalOpen(false);
+      const p = window.location.pathname || "";
+      if ((p.startsWith("/admin") && !p.startsWith("/admin/login")) || p.startsWith("/dashboard")) {
+        window.location.replace("/");
+      }
+    };
+    window.addEventListener("ag:session-expired", onSessionExpired);
+    return () => window.removeEventListener("ag:session-expired", onSessionExpired);
   }, []);
 
   const setCity = (cityName: string) => {

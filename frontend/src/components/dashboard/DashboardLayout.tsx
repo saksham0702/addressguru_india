@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import { PostAdsModal, PostAdModuleType } from "./PostAdsModal";
 import {
   LayoutDashboard,
@@ -93,11 +94,19 @@ function PostAdQueryListener({
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, authReady, isAuthenticated, isAdmin, logout, openLoginModal } = useAuth();
+  const { user, authReady, isAuthenticated, isAdmin, logout } = useAuth();
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [postModalModule, setPostModalModule] = useState<PostAdModuleType | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [avatarPopOpen, setAvatarPopOpen] = useState(false);
+
+  const hasValidSession = authReady && isAuthenticated && apiClient.hasAuthToken();
+
+  useEffect(() => {
+    if (authReady && !hasValidSession) {
+      router.replace("/");
+    }
+  }, [authReady, hasValidSession, router]);
 
   const openPostAds = useCallback((mod?: PostAdModuleType) => {
     setPostModalModule(mod);
@@ -115,37 +124,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!hasValidSession) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-          <img
-            src="/assets/addressguru_logo.png"
-            alt="AddressGuru India"
-            className="h-9 w-auto object-contain mx-auto mb-5"
-          />
-          <h1 className="text-xl font-bold text-gray-900">
-            Sign in to access your Dashboard
-          </h1>
-          <p className="text-sm text-gray-500 mt-2">
-            Log in with your business owner account to manage listings, leads, and reviews.
-          </p>
-          <div className="mt-6 flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={() => openLoginModal(pathname || "/dashboard")}
-              className="w-full py-2.5 bg-[#FF6E04] hover:bg-[#e55f00] text-white font-semibold rounded-lg text-sm transition cursor-pointer"
-            >
-              Login Now
-            </button>
-            <Link
-              href="/"
-              className="w-full py-2.5 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium rounded-lg text-sm transition"
-            >
-              Back to Home
-            </Link>
-          </div>
-        </div>
+      <div className="min-h-screen bg-white flex items-center justify-center px-4">
+        <p className="text-sm text-gray-500">Redirecting to website...</p>
       </div>
     );
   }
