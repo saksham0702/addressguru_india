@@ -18,6 +18,7 @@ import {
 import { useAdminContext } from "@/components/admin/AdminContext";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { extractInlineSvg } from "@/components/common/CategoryVisual";
 import { apiClient } from "@/lib/http/apiClient";
 import { ENV } from "@/config/env";
 import { PlatformFeature } from "@/types";
@@ -212,10 +213,9 @@ export default function CreateCategoryWizardModal({
         activeType.toUpperCase(),
         null,
         {
-          image: visualMode === "image" ? iconPng.trim() || null : null,
-          icon: null,
-          iconSvg: visualMode === "svg" ? iconSvg.trim() || null : null,
-          iconPng: visualMode === "image" ? iconPng.trim() || null : null,
+          ...(visualMode === "image"
+            ? { image: iconPng.trim() || null, iconPng: iconPng.trim() || null }
+            : { iconSvg: iconSvg.trim() || null }),
           color: color || null,
           textColor: textColor || null,
           tags,
@@ -362,10 +362,10 @@ export default function CreateCategoryWizardModal({
                   >
                     {visualMode === "image" && iconPng ? (
                       <img src={iconPng} alt="Preview" className="w-8 h-8 object-contain" />
-                    ) : visualMode === "svg" && iconSvg.trim().startsWith("<svg") ? (
+                    ) : visualMode === "svg" && extractInlineSvg(iconSvg) ? (
                       <span
                         className="w-7 h-7 inline-flex items-center justify-center [&>svg]:w-7 [&>svg]:h-7"
-                        dangerouslySetInnerHTML={{ __html: iconSvg }}
+                        dangerouslySetInnerHTML={{ __html: extractInlineSvg(iconSvg)! }}
                       />
                     ) : (
                       <span className="text-sm font-bold text-slate-400">

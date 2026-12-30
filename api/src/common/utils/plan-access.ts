@@ -21,12 +21,134 @@ export const HAS_IMAGES_WHERE = {
   images: { isEmpty: false },
 };
 
+export const JOB_HAS_MEDIA_WHERE = {
+  OR: [
+    { AND: [{ companyLogo: { not: null } }, { companyLogo: { not: "" } }] },
+    { images: { isEmpty: false } },
+  ],
+};
+
+// Mutually exclusive Completed / Incomplete predicates (step count + required fields + media).
+// Explicit positive conjunctions avoid SQL 3-valued NULL traps in NOT(...).
+export const BUSINESS_INCOMPLETE_WHERE = {
+  OR: [
+    { stepCompleted: { lt: 4 } },
+    { businessName: "" },
+    { businessAddress: "" },
+    { description: "" },
+    { mobileNumber: null },
+    { mobileNumber: "" },
+    {
+      AND: [
+        { OR: [{ logo: null }, { logo: "" }] },
+        { OR: [{ photo: null }, { photo: "" }] },
+        { images: { isEmpty: true } },
+      ],
+    },
+  ],
+};
+
+export const BUSINESS_COMPLETED_WHERE = {
+  AND: [
+    { stepCompleted: { gte: 4 } },
+    { businessName: { not: "" } },
+    { businessAddress: { not: "" } },
+    { description: { not: "" } },
+    { mobileNumber: { not: null } },
+    { mobileNumber: { not: "" } },
+    BUSINESS_HAS_MEDIA_WHERE,
+  ],
+};
+
+export const JOB_INCOMPLETE_WHERE = {
+  OR: [
+    { stepCompleted: { lt: 3 } },
+    { title: "" },
+    { description: null },
+    { description: "" },
+    { companyName: null },
+    { companyName: "" },
+    { mobileNumber: null },
+    { mobileNumber: "" },
+    {
+      AND: [
+        { OR: [{ companyLogo: null }, { companyLogo: "" }] },
+        { images: { isEmpty: true } },
+      ],
+    },
+  ],
+};
+
+export const JOB_COMPLETED_WHERE = {
+  AND: [
+    { stepCompleted: { gte: 3 } },
+    { title: { not: "" } },
+    { description: { not: null } },
+    { description: { not: "" } },
+    { companyName: { not: null } },
+    { companyName: { not: "" } },
+    { mobileNumber: { not: null } },
+    { mobileNumber: { not: "" } },
+    JOB_HAS_MEDIA_WHERE,
+  ],
+};
+
+export const PROPERTY_INCOMPLETE_WHERE = {
+  OR: [
+    { stepCompleted: { lt: 4 } },
+    { title: "" },
+    { description: "" },
+    { address: null },
+    { address: "" },
+    { mobileNumber: null },
+    { mobileNumber: "" },
+    { images: { isEmpty: true } },
+  ],
+};
+
+export const PROPERTY_COMPLETED_WHERE = {
+  AND: [
+    { stepCompleted: { gte: 4 } },
+    { title: { not: "" } },
+    { description: { not: "" } },
+    { address: { not: null } },
+    { address: { not: "" } },
+    { mobileNumber: { not: null } },
+    { mobileNumber: { not: "" } },
+    HAS_IMAGES_WHERE,
+  ],
+};
+
+export const MARKETPLACE_INCOMPLETE_WHERE = {
+  OR: [
+    { stepCompleted: { lt: 4 } },
+    { title: "" },
+    { description: "" },
+    { mobileNumber: null },
+    { mobileNumber: "" },
+    { images: { isEmpty: true } },
+  ],
+};
+
+export const MARKETPLACE_COMPLETED_WHERE = {
+  AND: [
+    { stepCompleted: { gte: 4 } },
+    { title: { not: "" } },
+    { description: { not: "" } },
+    { mobileNumber: { not: null } },
+    { mobileNumber: { not: "" } },
+    HAS_IMAGES_WHERE,
+  ],
+};
+
 export function hasListingMedia(listing: {
   logo?: string | null;
+  companyLogo?: string | null;
   photo?: string | null;
   images?: unknown;
 }): boolean {
   if (typeof listing?.logo === "string" && listing.logo.trim().length > 0) return true;
+  if (typeof listing?.companyLogo === "string" && listing.companyLogo.trim().length > 0) return true;
   if (typeof listing?.photo === "string" && listing.photo.trim().length > 0) return true;
   if (
     Array.isArray(listing?.images) &&
@@ -48,6 +170,7 @@ export function assertPublicOrAuthorizedListing(
     status?: string;
     createdById?: number | null;
     logo?: string | null;
+    companyLogo?: string | null;
     photo?: string | null;
     images?: unknown;
   },

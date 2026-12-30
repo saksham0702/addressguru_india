@@ -21,7 +21,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { propertyService } from "@/services/property.service";
-import { resolveMediaUrl } from "@/config/env";
+import { resolveCreatedByRole } from "@/lib/listingRoles";
 import { FollowUpEntry, PropertyListing } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -32,6 +32,7 @@ import WhatsappMessageModal, {
 } from "@/components/admin/WhatsappMessageModal";
 import {
   AdminPaginationBar,
+  ListingThumb,
   TD,
   TH_Cell,
   TableCheckbox,
@@ -126,12 +127,7 @@ export default function AdminPropertyListingsPage() {
 
   const filtered = useMemo(() => {
     if (roleFilter === "all") return serverProperties;
-    return serverProperties.filter((p) => {
-      const rawRoles = Array.isArray((p.createdBy as any)?.roles)
-        ? (p.createdBy as any).roles.map((r: string) => String(r).toLowerCase())
-        : [(p.createdBy?.role || "user").toLowerCase()];
-      return rawRoles.includes(roleFilter);
-    });
+    return serverProperties.filter((p) => resolveCreatedByRole(p.createdBy) === roleFilter);
   }, [serverProperties, roleFilter]);
 
   const totalPages = serverTotalPages;
@@ -372,7 +368,7 @@ export default function AdminPropertyListingsPage() {
                   paginated.map((prop, idx) => {
                     const meta = localMeta[prop.id];
                     const isSold = meta?.isSold ?? prop.isSold;
-                    const roleBadge = getRoleBadge(prop.createdBy?.role || "agent");
+                    const roleBadge = getRoleBadge(prop.createdBy?.role);
                     const fupCount = (meta?.followUps || prop.followUps || []).length;
 
                     return (
@@ -391,18 +387,13 @@ export default function AdminPropertyListingsPage() {
                         </TD>
 
                         <TD vAlign="top">
-                          <div className="w-20 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 relative">
-                            <img
-                              src={resolveMediaUrl(prop.images?.[0], "/assets/navLogo.png")}
-                              alt={prop.title}
-                              className="w-full h-full object-cover"
-                            />
+                          <ListingThumb src={prop.images?.[0]} alt={prop.title}>
                             {isSold && (
                               <span className="absolute inset-0 bg-black/55 flex items-center justify-center text-white text-[10px] font-black uppercase">
                                 SOLD / LET
                               </span>
                             )}
-                          </div>
+                          </ListingThumb>
                         </TD>
 
                         <TD vAlign="top">

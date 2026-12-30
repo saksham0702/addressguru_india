@@ -48,6 +48,8 @@ function JobsWizardInner() {
     searchParams.get("subCategoryId") || searchParams.get("subCategory");
   const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const loadedEditKeyRef = useRef<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
   const { cities, categories, jobs, myJobs, createJob, updateJob } = useClassifieds();
@@ -350,6 +352,8 @@ function JobsWizardInner() {
 
   useEffect(() => {
     if (!editId || !authReady) return;
+    if (loadedEditKeyRef.current === editId) return;
+    loadedEditKeyRef.current = editId;
     let active = true;
     const populateFromExisting = (existing: JobListing) => {
       const ext = existing as JobListing & {
@@ -375,6 +379,7 @@ function JobsWizardInner() {
         plan?: Plan;
       };
       setEditingRecordId(String(existing.id));
+      if (existing.slug) setEditingSlug(String(existing.slug));
       setTitle(existing.title || "");
       if (ext.categoryId) {
         setPendingCatId(String(ext.categoryId));
@@ -604,10 +609,137 @@ function JobsWizardInner() {
     return true;
   };
 
-  const handleNext = () => {
+  const syncEditUrl = (slugOrId: string) => {
+    if (typeof window === "undefined" || !slugOrId) return;
+    loadedEditKeyRef.current = slugOrId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("edit", slugOrId);
+    url.searchParams.delete("slug");
+    window.history.replaceState(null, "", url.toString());
+  };
+
+  const buildStepPayload = (targetStep: number): Record<string, unknown> => {
+    const matchedCity = availableCities.find(
+      (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+    );
+    const numericCatId = Number(activeLiveJobCat?.id);
+    const matchedSub = activeLiveJobCat?.subCategories?.find(
+      (s) =>
+        (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+        (jobSubCategory && s.name.toLowerCase() === jobSubCategory.toLowerCase())
+    );
+    const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
+    const numericCityId = Number(selectedCityId || matchedCity?.id);
+    const ageMatch = ageLimit.match(/(\d+)\s*[-–]\s*(\d+)/);
+    const ageSingle = !ageMatch ? ageLimit.match(/(\d+)/) : null;
+    const ageRangeFrom = ageMatch ? Number(ageMatch[1]) : ageSingle ? Number(ageSingle[1]) : null;
+    const ageRangeTo = ageMatch ? Number(ageMatch[2]) : null;
+    const numericPlanId = Number(selectedPlan?.id);
+
+    if (targetStep === 1) {
+      const isNew = !(editingSlug || editingRecordId || editId);
+      return {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        title: title.trim(),
+        jobType: jobType as JobListing["jobType"],
+        workMode,
+        sector,
+        gender: genderPreference,
+        ageRangeFrom,
+        ageRangeTo,
+        experienceLevel: experience,
+        noOfExperience: experience,
+        salaryFrom: salaryMin !== "" ? Number(salaryMin) : null,
+        salaryTo: salaryMax !== "" ? Number(salaryMax) : null,
+        salaryCurrency: "INR",
+        salaryPeriod,
+        education,
+        totalPositions: Number(openings) || 1,
+        description: description.trim(),
+        skills,
+        responsibilities,
+        requirements,
+        benefits,
+        language: languages,
+        isRemote: workMode.toLowerCase() === "remote",
+        ...(isNew
+          ? {
+              stepCompleted: 1,
+              seo: {
+                title: title.trim(),
+                description: description.trim().slice(0, 160),
+              },
+            }
+          : {}),
+      };
+    }
+
+    if (targetStep === 2) {
+      return {
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        companyName: companyName.trim(),
+        companyLogo: companyLogo.trim() || null,
+        companyDescription: companyDescription.trim() || null,
+        hasWebsite: contact.hasWebsite,
+        companyWebsite: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
+        locality: contact.locality.trim(),
+        area: contact.locality.trim(),
+        localities: contact.locality.trim() ? [contact.locality.trim()] : [],
+        address: contact.address.trim() || contact.city,
+        contactPersonName: contact.name.trim(),
+        countryCode: contact.countryCode,
+        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        whatsapp: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        email: contact.email.trim(),
+        seo: {
+          ...rawSeoRef.current,
+          title: rawSeoRef.current.title || `${title.trim()} at ${companyName.trim()}`,
+          description: rawSeoRef.current.description || description.trim().slice(0, 160),
+        },
+      };
+    }
+
+    return {
+      ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+      stepCompleted: 3,
+    };
+  };
+
+  const persistStep = async (targetStep: number): Promise<JobListing | null> => {
+    const payload = buildStepPayload(targetStep);
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    if (targetIdentifier) {
+      const updated = await jobService.saveJobStep(targetIdentifier, targetStep, payload);
+      if (updated?.id) setEditingRecordId(String(updated.id));
+      if (updated?.slug) setEditingSlug(String(updated.slug));
+      return updated;
+    }
+    const created = await createJob(payload as Partial<JobListing>);
+    if (created?.id) setEditingRecordId(String(created.id));
+    if (created?.slug) {
+      setEditingSlug(String(created.slug));
+      syncEditUrl(created.slug);
+    } else if (created?.id) {
+      syncEditUrl(String(created.id));
+    }
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    return created;
+  };
+
+  const handleNext = async () => {
     if (!validateStep(step)) return;
-    setStep((s) => Math.min(3, s + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      await persistStep(step);
+      showToast(`Step ${step} saved`);
+      setStep((s) => Math.min(3, s + 1));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Failed to save step ${step}`, "error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -626,93 +758,16 @@ function JobsWizardInner() {
 
     setSubmitting(true);
     try {
-      const matchedCity = availableCities.find(
-        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
-      );
-      const numericCatId = Number(activeLiveJobCat?.id);
-      const matchedSub = activeLiveJobCat?.subCategories?.find(
-        (s) =>
-          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
-          (jobSubCategory && s.name.toLowerCase() === jobSubCategory.toLowerCase())
-      );
-      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(selectedCityId || matchedCity?.id);
-
-      const ageMatch = ageLimit.match(/(\d+)\s*[-–]\s*(\d+)/);
-      const ageSingle = !ageMatch ? ageLimit.match(/(\d+)/) : null;
-      const ageRangeFrom = ageMatch ? Number(ageMatch[1]) : ageSingle ? Number(ageSingle[1]) : null;
-      const ageRangeTo = ageMatch ? Number(ageMatch[2]) : null;
-
-      const numericPlanId = Number(selectedPlan?.id);
-      const jobPayload = {
-        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
-        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
-        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
-        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
-        title: title.trim(),
-        companyName: companyName.trim(),
-        companyLogo: companyLogo || "/assets/Job/adxventure.png",
-        companyDescription: companyDescription.trim() || undefined,
-        hasWebsite: contact.hasWebsite,
-        companyWebsite: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
-        city: contact.city,
-        locality: contact.locality.trim(),
-        area: contact.locality.trim(),
-        localities: contact.locality.trim() ? [contact.locality.trim()] : [],
-        address: contact.address.trim() || contact.city,
-        isRemote: workMode.toLowerCase() === "remote",
-        jobType: jobType as JobListing["jobType"],
-        workMode,
-        sector,
-        gender: genderPreference,
-        ageRangeFrom,
-        ageRangeTo,
-        experienceLevel: experience,
-        noOfExperience: experience,
-        salaryMin: salaryMin !== "" ? Number(salaryMin) : undefined,
-        salaryMax: salaryMax !== "" ? Number(salaryMax) : undefined,
-        salaryFrom: salaryMin !== "" ? Number(salaryMin) : null,
-        salaryTo: salaryMax !== "" ? Number(salaryMax) : null,
-        salaryCurrency: "INR",
-        salaryPeriod,
-        currency: "INR",
-        experience,
-        education,
-        openings: Number(openings) || 1,
-        totalPositions: Number(openings) || 1,
-        description: description.trim(),
-        skills,
-        responsibilities,
-        requirements,
-        benefits,
-        language: languages,
-        contactPersonName: contact.name.trim(),
-        countryCode: contact.countryCode,
-        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        whatsapp: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        email: contact.email.trim(),
-        plan: selectedPlan || undefined,
-        seo: editId
-          ? {
-              ...rawSeoRef.current,
-              title: rawSeoRef.current.title || `${title.trim()} at ${companyName.trim()}`,
-              description: rawSeoRef.current.description || description.trim().slice(0, 160),
-            }
-          : {
-              title: `${title.trim()} at ${companyName.trim()}`,
-              description: description.trim().slice(0, 160),
-            },
-      };
-
-      const targetEditId = editingRecordId || editId;
-      const saved = targetEditId
-        ? await updateJob(targetEditId, jobPayload)
-        : await createJob(jobPayload);
-      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      const targetIdentifier = editingSlug || editingRecordId || editId;
+      if (!targetIdentifier) {
+        await persistStep(1);
+        await persistStep(2);
+      }
+      const saved = await persistStep(3);
 
       setSuccessModal({
         open: true,
-        title: editId ? "Job Vacancy Updated!" : "Job Vacancy Posted!",
+        title: targetIdentifier ? "Job Vacancy Updated!" : "Job Vacancy Posted!",
         message: `"${saved?.title || title.trim()}" at ${saved?.companyName || companyName.trim()} is saved under /jobs/${saved?.slug || ""}.`,
         redirectTo: isAdmin ? "/admin/jobs-listings" : "/dashboard/jobs",
       });
@@ -740,7 +795,9 @@ function JobsWizardInner() {
       steps={steps}
       currentStep={step}
       totalSteps={3}
-      onStepClick={(s) => setStep(s)}
+      onStepClick={(s) => {
+        if (s < step || validateStep(step)) setStep(s);
+      }}
       onPrev={() => setStep((s) => Math.max(1, s - 1))}
       onNext={handleNext}
       onSubmit={handleSubmit}

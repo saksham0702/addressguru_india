@@ -55,6 +55,8 @@ function BusinessListingWizardInner() {
     searchParams.get("subCategoryId") || searchParams.get("subCategory");
   const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const loadedEditKeyRef = useRef<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
   const { listings, myListings, createListing, updateListing } = useListings();
@@ -336,6 +338,7 @@ function BusinessListingWizardInner() {
   useEffect(() => {
     const populateFromListing = (existing: BusinessListing & Record<string, any>) => {
       if (existing.id) setEditingRecordId(String(existing.id));
+      if (existing.slug) setEditingSlug(String(existing.slug));
       const catSlug =
         typeof existing.category === "object" && existing.category !== null
           ? existing.category.slug
@@ -471,6 +474,8 @@ function BusinessListingWizardInner() {
 
     if (editId) {
       if (!authReady) return;
+      if (loadedEditKeyRef.current === editId) return;
+      loadedEditKeyRef.current = editId;
       let active = true;
       businessService
         .getListingBySlug(editId, true)
@@ -728,10 +733,150 @@ function BusinessListingWizardInner() {
     return true;
   };
 
-  const handleNext = () => {
+  const syncEditUrl = (slugOrId: string) => {
+    if (typeof window === "undefined" || !slugOrId) return;
+    loadedEditKeyRef.current = slugOrId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("edit", slugOrId);
+    url.searchParams.delete("slug");
+    window.history.replaceState(null, "", url.toString());
+  };
+
+  const buildStepPayload = (targetStep: number): Record<string, unknown> => {
+    const isAdminOrEditor = isAdmin || user?.role === "admin" || user?.role === "editor";
+    const selectedSubCat = activeCategory?.subCategories?.find(
+      (s) => String(s.id) === String(subCategoryId)
+    );
+    const matchedCity = availableCities.find(
+      (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+    );
+    const numericCatId = Number(activeCategory?.id);
+    const numericSubCatId = Number(selectedSubCat?.id || subCategoryId);
+    const numericCityId = Number(selectedCityId || matchedCity?.id);
+    const numericPlanId = Number(selectedPlan?.id);
+
+    const resolveFeatureIds = (
+      selectedNames: string[],
+      options: FeatureOpt[],
+      fallbackIds: number[]
+    ): number[] => {
+      if (!catFeaturesLoaded && fallbackIds.length > 0) {
+        return fallbackIds;
+      }
+      const byName = new Map(
+        options.filter((o) => o.id > 0).map((o) => [o.name.toLowerCase(), o.id])
+      );
+      const mapped = selectedNames
+        .map((n) => byName.get(n.toLowerCase()))
+        .filter((id): id is number => typeof id === "number" && id > 0);
+      return (editingRecordId || editId) && options.length === 0 && mapped.length === 0 && selectedNames.length === 0
+        ? fallbackIds
+        : mapped;
+    };
+
+    if (targetStep === 1) {
+      const existingTarget = editingRecordId || editId;
+      return {
+        businessName: businessName.trim(),
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0
+          ? { subCategoryId: numericSubCatId }
+          : { subCategoryId: null }),
+        establishedYear: establishedYear ? Number(establishedYear) : null,
+        gstNumber: gstNumber.trim() || null,
+        description: description.trim(),
+        facilities: resolveFeatureIds(facilities, catFeatures.facilities, existingFeatureIds.facilities),
+        services: resolveFeatureIds(services, catFeatures.services, existingFeatureIds.services),
+        courses: resolveFeatureIds(courses, catFeatures.courses, existingFeatureIds.courses),
+        paymentModes: resolveFeatureIds(paymentModes, catFeatures.paymentModes, existingFeatureIds.paymentModes),
+        additionalFields: additionalValues,
+        workingHours,
+        ...(isAdminOrEditor || !existingTarget
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || businessName.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
+        ...(!existingTarget ? { businessAddress: contact.address.trim() || "", stepCompleted: 1 } : {}),
+      };
+    }
+
+    if (targetStep === 2) {
+      return {
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        contactPersonName: contact.name.trim(),
+        email: contact.email.trim(),
+        countryCode: contact.countryCode,
+        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
+        alternateMobileNumber: contact.altMobile
+          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
+          : null,
+        city: contact.city,
+        locality: contact.locality.trim(),
+        businessAddress: contact.address.trim(),
+        hasWebsite: contact.hasWebsite,
+        websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
+        videoLink: contact.videoLink.trim() || null,
+        socialLinks: {
+          facebook: contact.facebook.trim() || null,
+          instagram: contact.instagram.trim() || null,
+          linkedin: contact.linkedin.trim() || null,
+          youtube: contact.youtube.trim() || null,
+        },
+      };
+    }
+
+    if (targetStep === 3) {
+      return {
+        logo: logo || "",
+        images,
+      };
+    }
+
+    return {
+      ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+      stepCompleted: 4,
+    };
+  };
+
+  const persistStep = async (targetStep: number): Promise<BusinessListing | null> => {
+    const payload = buildStepPayload(targetStep);
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    if (targetIdentifier) {
+      const updated = await businessService.saveBusinessStep(targetIdentifier, targetStep, payload);
+      if (updated?.id) setEditingRecordId(String(updated.id));
+      if (updated?.slug) setEditingSlug(String(updated.slug));
+      return updated;
+    }
+    const created = await createListing(payload as Partial<BusinessListing>);
+    if (created?.id) setEditingRecordId(String(created.id));
+    if (created?.slug) {
+      setEditingSlug(String(created.slug));
+      syncEditUrl(created.slug);
+    } else if (created?.id) {
+      syncEditUrl(String(created.id));
+    }
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    return created;
+  };
+
+  const handleNext = async () => {
     if (!validateStep(step)) return;
-    setStep((s) => Math.min(4, s + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      await persistStep(step);
+      showToast(`Step ${step} saved`);
+      setStep((s) => Math.min(4, s + 1));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Failed to save step ${step}`, "error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -754,101 +899,19 @@ function BusinessListingWizardInner() {
 
     setSubmitting(true);
     try {
-      const selectedSubCat = activeCategory?.subCategories?.find(
-        (s) => String(s.id) === String(subCategoryId)
-      );
-      const matchedCity = availableCities.find(
-        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
-      );
-      const numericCatId = Number(activeCategory?.id);
-      const numericSubCatId = Number(selectedSubCat?.id || subCategoryId);
-      const numericCityId = Number(selectedCityId || matchedCity?.id);
-      const numericPlanId = Number(selectedPlan?.id);
-
-      const resolveFeatureIds = (
-        selectedNames: string[],
-        options: FeatureOpt[],
-        fallbackIds: number[]
-      ): number[] => {
-        if (!catFeaturesLoaded && fallbackIds.length > 0) {
-          return fallbackIds;
-        }
-        const byName = new Map(
-          options.filter((o) => o.id > 0).map((o) => [o.name.toLowerCase(), o.id])
-        );
-        const mapped = selectedNames
-          .map((n) => byName.get(n.toLowerCase()))
-          .filter((id): id is number => typeof id === "number" && id > 0);
-        // Preserve already-assigned legacy/inactive feature IDs that weren't returned in active form options
-        const preserved =
-          editId && options.length === 0 && mapped.length === 0 && selectedNames.length === 0
-            ? fallbackIds
-            : mapped;
-        return preserved;
-      };
-
-      const payload: Record<string, unknown> = {
-        businessName: businessName.trim(),
-        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
-        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0
-          ? { subCategoryId: numericSubCatId }
-          : { subCategoryId: null }),
-        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
-        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
-        establishedYear: establishedYear ? Number(establishedYear) : null,
-        gstNumber: gstNumber.trim() || null,
-        description: description.trim(),
-        facilities: resolveFeatureIds(facilities, catFeatures.facilities, existingFeatureIds.facilities),
-        services: resolveFeatureIds(services, catFeatures.services, existingFeatureIds.services),
-        courses: resolveFeatureIds(courses, catFeatures.courses, existingFeatureIds.courses),
-        paymentModes: resolveFeatureIds(paymentModes, catFeatures.paymentModes, existingFeatureIds.paymentModes),
-        additionalFields: additionalValues,
-        workingHours,
-        ...(canEditSeo || !editId
-          ? {
-              seo: {
-                ...rawSeoRef.current,
-                title: seo.title.trim() || businessName.trim(),
-                description: seo.description.trim() || description.trim().slice(0, 160),
-              },
-            }
-          : {}),
-        contactPersonName: contact.name.trim(),
-        email: contact.email.trim(),
-        countryCode: contact.countryCode,
-        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
-        alternateMobileNumber: contact.altMobile
-          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
-          : null,
-        city: contact.city,
-        locality: contact.locality.trim(),
-        businessAddress: contact.address.trim(),
-        hasWebsite: contact.hasWebsite,
-        websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
-        videoLink: contact.videoLink.trim() || null,
-        socialLinks: {
-          facebook: contact.facebook.trim() || null,
-          instagram: contact.instagram.trim() || null,
-          linkedin: contact.linkedin.trim() || null,
-          youtube: contact.youtube.trim() || null,
-        },
-        logo: logo || "",
-        images,
-        stepCompleted: 4,
-      };
-
-      if (editId) {
-        await updateListing(editingRecordId || editId, payload as Partial<BusinessListing>);
-      } else {
-        await createListing(payload as Partial<BusinessListing>);
-        if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      const targetIdentifier = editingSlug || editingRecordId || editId;
+      if (!targetIdentifier) {
+        await persistStep(1);
+        await persistStep(2);
+        await persistStep(3);
       }
+      await persistStep(4);
 
+      const isEditing = Boolean(targetIdentifier);
       setSuccessModal({
         open: true,
-        title: editId ? "Business Listing Updated!" : "Business Listing Submitted!",
-        message: editId
+        title: isEditing ? "Business Listing Updated!" : "Business Listing Submitted!",
+        message: isEditing
           ? `Your updates for "${businessName}" have been saved cleanly.`
           : `"${businessName}" has been submitted for review${selectedPlan ? ` under ${selectedPlan.name}` : ""}.`,
         redirectTo: isAdmin ? "/admin/business-listings" : "/dashboard/listings",

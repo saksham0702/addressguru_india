@@ -29,6 +29,11 @@ export interface SubCategory {
   slug: string;
   categoryId: string;
   count?: number;
+  icon?: string | null;
+  iconSvg?: string | null;
+  iconPng?: string | null;
+  image?: string | null;
+  color?: string | null;
   facilities?: string[];
   services?: string[];
   courses?: string[];
@@ -286,6 +291,7 @@ export interface JobListing {
   slug: string;
   companyName: string;
   companyLogo?: string;
+  images?: string[];
   companyDescription?: string;
   city: string;
   locality?: string;

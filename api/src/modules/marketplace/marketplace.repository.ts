@@ -1,5 +1,9 @@
 import { prisma } from "../../lib/prisma.js";
-import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
+import {
+  HAS_IMAGES_WHERE,
+  MARKETPLACE_INCOMPLETE_WHERE,
+  MARKETPLACE_COMPLETED_WHERE,
+} from "../../common/utils/plan-access.js";
 import { getStartOfTodayIst } from "../../common/utils/date.js";
 import type {
   CreateMarketplaceListingInput,
@@ -22,9 +26,9 @@ export class MarketplaceRepository {
       : { isDeleted: false };
 
     if (isAdminQuery && viewType === "incomplete") {
-      where.stepCompleted = { lt: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), MARKETPLACE_INCOMPLETE_WHERE];
     } else if (isAdminQuery && viewType === "completed") {
-      where.stepCompleted = { gte: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), MARKETPLACE_COMPLETED_WHERE];
     }
     if (isAdminQuery && dateFilter === "today") {
       where.createdAt = { gte: getStartOfTodayIst() };
@@ -144,7 +148,7 @@ export class MarketplaceRepository {
       needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
       needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
       needCounts ? prisma.marketplaceListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
-      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, ...MARKETPLACE_INCOMPLETE_WHERE } }) : Promise.resolve(0),
       needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
       needCounts ? prisma.marketplaceListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
     ]);
@@ -329,7 +333,7 @@ export class MarketplaceRepository {
         slug,
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
-        stepCompleted: data.stepCompleted ?? 4,
+        stepCompleted: data.stepCompleted ?? 1,
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -374,6 +378,12 @@ export class MarketplaceRepository {
       data: {
         ...cleanData,
         stepCompleted: newStep,
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
       },
     });
   }

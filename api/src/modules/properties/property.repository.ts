@@ -1,5 +1,9 @@
 import { prisma } from "../../lib/prisma.js";
-import { HAS_IMAGES_WHERE } from "../../common/utils/plan-access.js";
+import {
+  HAS_IMAGES_WHERE,
+  PROPERTY_INCOMPLETE_WHERE,
+  PROPERTY_COMPLETED_WHERE,
+} from "../../common/utils/plan-access.js";
 import { getStartOfTodayIst } from "../../common/utils/date.js";
 import type {
   CreatePropertyListingInput,
@@ -22,9 +26,9 @@ export class PropertyRepository {
       : { isDeleted: false };
 
     if (isAdminQuery && viewType === "incomplete") {
-      where.stepCompleted = { lt: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), PROPERTY_INCOMPLETE_WHERE];
     } else if (isAdminQuery && viewType === "completed") {
-      where.stepCompleted = { gte: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), PROPERTY_COMPLETED_WHERE];
     }
     if (isAdminQuery && dateFilter === "today") {
       where.createdAt = { gte: getStartOfTodayIst() };
@@ -177,7 +181,7 @@ export class PropertyRepository {
       needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
-      needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, ...PROPERTY_INCOMPLETE_WHERE } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
     ]);
@@ -327,7 +331,7 @@ export class PropertyRepository {
     const skip = (page - 1) * limit;
     const where: any = {
       isDeleted: false,
-      OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }],
+      ...PROPERTY_COMPLETED_WHERE,
     };
     if (status) where.status = String(status).toUpperCase();
 
@@ -409,7 +413,7 @@ export class PropertyRepository {
         slug,
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
-        stepCompleted: data.stepCompleted ?? 4,
+        stepCompleted: data.stepCompleted ?? 1,
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -452,12 +456,23 @@ export class PropertyRepository {
     for (const [key, value] of Object.entries(data)) {
       if (value !== undefined) cleanData[key] = value;
     }
+    if ("cityId" in cleanData) {
+      cleanData.cityNameLower = cleanData.cityId
+        ? ((await prisma.location.findUnique({ where: { id: cleanData.cityId }, select: { name: true } }))?.name?.toLowerCase() ?? "")
+        : "";
+    }
 
     return prisma.propertyListing.update({
       where: { id },
       data: {
         ...cleanData,
         stepCompleted: newStep,
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
       },
     });
   }

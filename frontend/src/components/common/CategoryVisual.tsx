@@ -14,6 +14,16 @@ function isImagePath(val: string): boolean {
   );
 }
 
+export function extractInlineSvg(val?: string | null): string | null {
+  if (!val) return null;
+  const cleaned = val
+    .replace(/^\s*<\?xml[\s\S]*?\?>/i, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .trim();
+  if (!cleaned) return null;
+  return /<svg[\s>]/i.test(cleaned) ? cleaned : null;
+}
+
 interface CategoryVisualProps {
   name: string;
   image?: string | null;
@@ -43,16 +53,17 @@ export function CategoryVisual({
 }: CategoryVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
-  const svgStr = (iconSvg || "").trim();
-  if (svgStr && svgStr.startsWith("<svg")) {
+  const inlineSvg = extractInlineSvg(iconSvg);
+  if (inlineSvg) {
     return (
       <span
         className={`inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${iconClassName}`}
-        dangerouslySetInnerHTML={{ __html: svgStr }}
+        dangerouslySetInnerHTML={{ __html: inlineSvg }}
       />
     );
   }
 
+  const svgStr = (iconSvg || "").trim();
   const imageSource = (image || iconPng || "").trim();
   if (imageSource && !imgFailed) {
     return (
@@ -78,11 +89,12 @@ export function CategoryVisual({
 
   const iconStr = (icon || "").trim();
   if (iconStr) {
-    if (iconStr.startsWith("<svg")) {
+    const iconInlineSvg = extractInlineSvg(iconStr);
+    if (iconInlineSvg) {
       return (
         <span
           className={`inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full ${iconClassName}`}
-          dangerouslySetInnerHTML={{ __html: iconStr }}
+          dangerouslySetInnerHTML={{ __html: iconInlineSvg }}
         />
       );
     }

@@ -7,6 +7,7 @@ import {
   getJobBySlug,
   createJobListing,
   updateJobListing,
+  updateJobStep,
   updateJobStatus,
   publishJob,
   unpublishJob,
@@ -18,6 +19,7 @@ import { validateRequest } from "../../middleware/validate-request.js";
 import {
   createJobListingSchema,
   updateJobListingSchema,
+  updateJobStepParamsSchema,
   updateJobStatusSchema,
   applyJobSchema,
   jobSlugParamsSchema,
@@ -49,6 +51,16 @@ jobRouter.put(
     body: updateJobListingSchema,
   }),
   asyncHandler(updateJobListing)
+);
+
+jobRouter.put(
+  "/:slug/step/:step",
+  requireAuth,
+  validateRequest({
+    params: updateJobStepParamsSchema,
+    body: updateJobListingSchema,
+  }),
+  asyncHandler(updateJobStep)
 );
 
 // ─── Applications ────────────────────────────────────────────────────────────

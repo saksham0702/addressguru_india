@@ -71,8 +71,8 @@ export const createBusinessListingSchema = z.object({
   businessName: z.string().min(2).max(150).optional(),
   business_name: z.string().min(2).max(150).optional(),
   slug: z.string().min(2).max(180).optional(),
-  businessAddress: z.string().min(3).optional(),
-  business_address: z.string().min(3).optional(),
+  businessAddress: z.string().nullable().optional(),
+  business_address: z.string().nullable().optional(),
   description: z.string().min(500).optional(),
   ad_description: z.string().min(500).optional(),
 

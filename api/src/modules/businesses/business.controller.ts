@@ -413,8 +413,15 @@ export async function createBusinessListing(req: Request, res: Response): Promis
   const userId = getRequiredUserId(req);
   const payload = stripAdminOnlyListingFields(normalizeBusinessPayload(req.body), req);
 
-  if (!payload["categoryId"] || !payload["businessName"] || !payload["businessAddress"]) {
-    throw new BadRequestError("categoryId, businessName, and businessAddress are required");
+  const stepCompleted = Number(payload["stepCompleted"] ?? 1);
+  if (!payload["categoryId"] || !payload["businessName"]) {
+    throw new BadRequestError("categoryId and businessName are required");
+  }
+  if (stepCompleted >= 2 && !payload["businessAddress"]) {
+    throw new BadRequestError("businessAddress is required");
+  }
+  if (!payload["businessAddress"]) {
+    payload["businessAddress"] = "";
   }
 
   const listing = await businessService.createListing({

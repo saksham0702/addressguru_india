@@ -104,6 +104,7 @@ export const catalogService = {
   }): Promise<Category> {
     if (!ENV.USE_MOCK_DATA) {
       const created = await apiClient.post<any>("/categories", input);
+      categoriesCache.clear();
       return { ...created, id: String(created.id) };
     }
     const newCat: Category = {
@@ -145,7 +146,9 @@ export const catalogService = {
     }>
   ): Promise<Category> {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.put<Category>(`/categories/${id}`, input);
+      const updated = await apiClient.put<Category>(`/categories/${id}`, input);
+      categoriesCache.clear();
+      return updated;
     }
     const idx = categoryStore.findIndex((c) => String(c.id) === String(id));
     if (idx !== -1) {
@@ -158,6 +161,7 @@ export const catalogService = {
   async deleteCategory(id: string): Promise<boolean> {
     if (!ENV.USE_MOCK_DATA) {
       await apiClient.delete(`/categories/${id}`);
+      categoriesCache.clear();
       return true;
     }
     categoryStore = categoryStore.filter((c) => c.id !== id);

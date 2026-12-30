@@ -40,6 +40,7 @@ import WhatsappMessageModal, {
 } from "@/components/admin/WhatsappMessageModal";
 import {
   AdminPaginationBar,
+  ListingThumb,
   TD,
   TH_Cell,
   TableCheckbox,
@@ -816,18 +817,16 @@ export default function AdminBusinessListingsPage() {
                         </TD>
 
                         <TD vAlign="top">
-                          <div className="w-20 h-16 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 relative">
-                            <img
-                              src={resolveMediaUrl(item.logo || item.images?.[0], "/assets/navLogo.png")}
-                              alt={item.businessName}
-                              className="w-full h-full object-cover"
-                            />
+                          <ListingThumb
+                            src={item.logo || item.images?.[0]}
+                            alt={item.businessName}
+                          >
                             {item.isGoogleListing && (
                               <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-blue-600 text-white text-[9px] font-bold">
                                 GMB
                               </span>
                             )}
-                          </div>
+                          </ListingThumb>
                         </TD>
 
                         <TD vAlign="top">

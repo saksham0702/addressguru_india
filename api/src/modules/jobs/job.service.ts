@@ -43,6 +43,11 @@ export class JobService {
     return this.repo.update(listing.id, input);
   }
 
+  async updateJobStep(idOrSlug: string | number, step: number, input: UpdateJobListingInput) {
+    const listing = await this.getJob(idOrSlug);
+    return this.repo.updateStep(listing.id, step, input);
+  }
+
   async updateJobStatus(
     idOrSlug: string | number,
     status: "APPROVED" | "REJECTED" | "PENDING",

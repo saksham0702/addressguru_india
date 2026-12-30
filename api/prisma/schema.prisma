@@ -119,7 +119,7 @@ model User {
   // ==========================================================================
   // 3. Modern RBAC Roles & Fine-Grained Permissions
   // ==========================================================================
-  legacyRoleId          Int? // Legacy: role_id (1 = Admin, 2 = Moderator, 3 = Business Owner, 4 = User)
+  legacyRoleId          Int? // Legacy: role_id (1 = Admin, 2 = User, 3 = Agent, 4 = Editor)
   roles                 Role[]   @default([USER])
   permissions           String[] @default([])
   refreshTokenEncrypted String? // Modern rotated JWT refresh/authorize token

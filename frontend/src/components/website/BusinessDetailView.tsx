@@ -211,7 +211,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   useEffect(() => {
     const initial = (listing as BusinessListing & { reviews?: Review[] }).reviews;
     if (Array.isArray(initial) && initial.length > 0) return;
-    catalogService.getReviews(listing.id, listing.slug).then(setReviews).catch(() => {});
+    catalogService.getReviews(listing.id, listing.slug).then(setReviews).catch(() => { });
   }, [listing.id, listing.slug]);
 
   useEffect(() => {
@@ -477,7 +477,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                           <Star size={12} className="fill-[#FFD700] text-[#FFD700] shrink-0" />
                         </div>
                       )}
-                      <div className="flex items-center gap-0.5" title={`${avgRating} out of 5 stars`}>
+                      {/* <div className="flex items-center gap-0.5" title={`${avgRating} out of 5 stars`}>
                         {[1, 2, 3, 4, 5].map((starIdx) => (
                           <GoldenStar
                             key={starIdx}
@@ -485,12 +485,12 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                             filled={starIdx <= Math.round(avgRatingNum)}
                           />
                         ))}
-                      </div>
-                      {totalReviews > 0 && (
+                      </div> */}
+                      {/* {totalReviews > 0 && (
                         <span className="text-[12px] text-gray-500 font-normal">
                           ({totalReviews} {totalReviews === 1 ? "Rating" : "Ratings"})
                         </span>
-                      )}
+                      )} */}
                     </div>
                   )}
 
@@ -550,11 +550,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                   <button
                     type="button"
                     onClick={handleRevealPhone}
-                    className={`inline-flex items-center justify-center gap-1.5 h-[34px] min-w-[152px] px-[12px] rounded-[4px] border border-[#FF6E04] text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      showNumber
-                        ? "bg-[#FF6E04] text-white"
-                        : "bg-white text-[#FF6E04] hover:bg-orange-50"
-                    }`}
+                    className={`inline-flex items-center justify-center gap-1.5 h-[34px] min-w-[152px] px-[12px] rounded-[4px] border border-[#FF6E04] text-[12px] font-medium whitespace-nowrap cursor-pointer transition-colors ${showNumber
+                      ? "bg-[#FF6E04] text-white"
+                      : "bg-white text-[#FF6E04] hover:bg-orange-50"
+                      }`}
                   >
                     <PhoneSvg
                       fill={showNumber ? "white" : "none"}
@@ -634,7 +633,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
           {/* ─── TWO-COLUMN BODY (AE flex w-full justify-between max-md:flex-col md:mt-1) ─── */}
           <div className="flex w-full justify-between max-md:flex-col md:mt-1">
-          {/* ── LEFT COLUMN (64.5%) ── */}
+            {/* ── LEFT COLUMN (64.5%) ── */}
             <div className="w-full md:w-[64.5%] min-w-0">
               {/* Desktop Bank Branch & IFSC Details Card */}
               {(listing as any).bankDetail && (
@@ -894,9 +893,8 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                     <button
                       type="button"
                       onClick={handleCallMobile}
-                      className={`flex-1 min-w-0 h-[36px] px-2 rounded-[4px] border border-[#FF6E04] font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer ${
-                        showNumber ? "bg-[#FF6E04] text-white" : "bg-white text-[#FF6E04]"
-                      }`}
+                      className={`flex-1 min-w-0 h-[36px] px-2 rounded-[4px] border border-[#FF6E04] font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer ${showNumber ? "bg-[#FF6E04] text-white" : "bg-white text-[#FF6E04]"
+                        }`}
                     >
                       <PhoneSvg
                         fill={showNumber ? "white" : "#FF6E04"}
@@ -1452,11 +1450,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
       {/* ─── CENTERED 80%-WIDTH STICKY ACTION BAR (attached to bottom, appears after Title & Logo scrolls out) ─── */}
       <div
         aria-hidden={!showStickyBar}
-        className={`fixed left-1/2 -translate-x-1/2 bottom-16 md:bottom-0 z-40 w-[92%] md:w-[80%] max-w-[1152px] transition-all duration-300 ease-out ${
-          showStickyBar
-            ? "translate-y-0 opacity-100 pointer-events-auto"
-            : "translate-y-full opacity-0 pointer-events-none"
-        }`}
+        className={`fixed left-1/2 -translate-x-1/2 bottom-16 md:bottom-0 z-40 w-[92%] md:w-[80%] max-w-[1152px] transition-all duration-300 ease-out ${showStickyBar
+          ? "translate-y-0 opacity-100 pointer-events-auto"
+          : "translate-y-full opacity-0 pointer-events-none"
+          }`}
       >
         <div className="w-full bg-white/75 backdrop-blur-lg border border-b-0 border-gray-200/80 rounded-t-2xl rounded-b-none shadow-[0_-8px_32px_-6px_rgba(15,23,42,0.18)]">
           <div className="px-4 py-3.5 md:px-6 md:py-4">
@@ -1519,11 +1516,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                 <button
                   type="button"
                   onClick={handleRevealPhone}
-                  className={`inline-flex items-center justify-center gap-1.5 h-[36px] px-3.5 rounded-md border border-[#FF6E04] text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                    showNumber
-                      ? "bg-[#FF6E04] text-white"
-                      : "bg-white/90 text-[#FF6E04] hover:bg-orange-50"
-                  }`}
+                  className={`inline-flex items-center justify-center gap-1.5 h-[36px] px-3.5 rounded-md border border-[#FF6E04] text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${showNumber
+                    ? "bg-[#FF6E04] text-white"
+                    : "bg-white/90 text-[#FF6E04] hover:bg-orange-50"
+                    }`}
                 >
                   <PhoneSvg
                     fill={showNumber ? "white" : "none"}
@@ -1601,9 +1597,8 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                 <button
                   type="button"
                   onClick={handleCallMobile}
-                  className={`flex-1 min-w-0 h-9 px-3 rounded-md border border-[#FF6E04] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                    showNumber ? "bg-[#FF6E04] text-white" : "bg-white/90 text-[#FF6E04]"
-                  }`}
+                  className={`flex-1 min-w-0 h-9 px-3 rounded-md border border-[#FF6E04] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${showNumber ? "bg-[#FF6E04] text-white" : "bg-white/90 text-[#FF6E04]"
+                    }`}
                 >
                   <PhoneSvg
                     fill={showNumber ? "white" : "#FF6E04"}

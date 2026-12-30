@@ -274,6 +274,8 @@ export async function listJobs(req: Request, res: Response): Promise<void> {
     search: req.query["search"] as string | undefined,
     includeStatusCounts:
       String(req.query["includeStatusCounts"] ?? "") === "true" || isAdminOrMod,
+    requireMedia: !isAdminOrMod,
+    isAdminQuery: isAdminOrMod,
   } as any;
 
   const data = await jobService.listJobs(query);
@@ -323,7 +325,9 @@ export async function getMyJobs(req: Request, res: Response): Promise<void> {
 export async function getJobBySlug(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
   const data = await jobService.getJob(slug);
-  assertPublicOrAuthorizedListing(data, req, `Job listing '${slug}' not found`);
+  assertPublicOrAuthorizedListing(data, req, `Job listing '${slug}' not found`, {
+    requireMedia: true,
+  });
   sendSuccess(res, data, "Job listing fetched successfully");
 }
 
@@ -351,6 +355,17 @@ export async function updateJobListing(req: Request, res: Response): Promise<voi
 
   const listing = await jobService.updateJob(existing.id, payload as UpdateJobListingInput);
   sendSuccess(res, listing, "Job listing updated successfully");
+}
+
+export async function updateJobStep(req: Request, res: Response): Promise<void> {
+  const slug = req.params["slug"] as string;
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "edit this job listing");
+  const step = Number(req.params["step"]);
+  const payload = stripAdminOnlyListingFields(normalizeJobPayload(req.body), req);
+
+  const listing = await jobService.updateJobStep(existing.id, step, payload as UpdateJobListingInput);
+  sendSuccess(res, listing, `Step ${step} saved successfully`);
 }
 
 export async function updateJobStatus(req: Request, res: Response): Promise<void> {

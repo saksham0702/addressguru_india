@@ -131,7 +131,7 @@ export interface BusinessListingFilterQuery {
   rentMin?: number | undefined;
   rentMax?: number | undefined;
   leadStatus?: "HOT" | "WARM" | "COLD" | "NEW" | undefined;
-  viewType?: "completed" | "all" | undefined;
+  viewType?: "completed" | "incomplete" | "all" | undefined;
   provider?: string | undefined;
   role?: number | undefined;
 }

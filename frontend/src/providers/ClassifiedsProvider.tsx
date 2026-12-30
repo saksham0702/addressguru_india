@@ -92,9 +92,14 @@ export function ClassifiedsProvider({
   const isDashboardRoute = pathname.startsWith("/dashboard");
 
   // Keep SSR's popular + top 40 cities immediately — NEVER eagerly download all 11,424 cities (1.94 MB) on public pages.
-  // Only load the full city list when visiting /admin/cities.
+  // Only load full cities on /admin/cities, and full categories (with iconSvg/iconPng/image) on /admin/categories* & /admin/customization.
   const isAdminCitiesPage = pathname.startsWith("/admin/cities");
+  const isAdminCategoriesVisualRoute =
+    pathname.startsWith("/admin/categories") || pathname.startsWith("/admin/customization");
   const catalogLoadedRef = useRef(initialCategories.length > 0);
+  const fullCategoriesLoadedRef = useRef(
+    initialCategories.some((c) => Boolean(c.iconSvg || c.iconPng || c.image))
+  );
   const citiesLoadedRef = useRef(initialCities.length > 0);
   const fullCitiesLoadedRef = useRef(initialCities.length > 200);
   const mineLoadedUserRef = useRef<string | null>(null);
@@ -106,7 +111,9 @@ export function ClassifiedsProvider({
     }
 
     async function hydrateCatalogOnly() {
-      const needCats = !catalogLoadedRef.current;
+      const needCats =
+        !catalogLoadedRef.current ||
+        (isAdminCategoriesVisualRoute && !fullCategoriesLoadedRef.current);
       const needInitialCities = !citiesLoadedRef.current;
       const needFullCities = isAdminCitiesPage && !fullCitiesLoadedRef.current;
       if (!needCats && !needInitialCities && !needFullCities) {
@@ -125,6 +132,7 @@ export function ClassifiedsProvider({
         if (catRes) {
           setCategories(Array.isArray(catRes) ? catRes : []);
           catalogLoadedRef.current = true;
+          fullCategoriesLoadedRef.current = true;
         }
         if (cityRes && Array.isArray(cityRes) && cityRes.length > 0) {
           setCities(cityRes);
@@ -138,7 +146,7 @@ export function ClassifiedsProvider({
       }
     }
     hydrateCatalogOnly();
-  }, [isAuthPage, isAdminCitiesPage]);
+  }, [isAuthPage, isAdminCitiesPage, isAdminCategoriesVisualRoute]);
 
   useEffect(() => {
     async function hydrateMine() {

@@ -14,6 +14,7 @@ import {
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { CategoryVisual } from "@/components/common/CategoryVisual";
 import { useToast } from "@/providers/ToastProvider";
+import { catalogService } from "@/services/catalog.service";
 
 const TABS = [
   { key: "business", label: "Business Listings" },
@@ -46,16 +47,19 @@ export default function AdminCategoryCustomizationPage() {
       .filter((c) => c.name.toLowerCase().includes(searchQuery.trim().toLowerCase()));
   }, [categories, activeTab, searchQuery]);
 
-  const getSetting = (id: string, fallbackCta?: string) =>
+  const getSetting = (
+    id: string,
+    fallback?: { imageLayout?: "slider" | "grid"; ctaButtonText?: string; enableBookingRooms?: boolean }
+  ) =>
     editState[id] || {
-      imageLayout: "slider" as const,
-      ctaButtonText: fallbackCta || "Enquire Now",
-      enableBookingRooms: false,
+      imageLayout: (fallback?.imageLayout === "grid" ? "grid" : "slider") as "slider" | "grid",
+      ctaButtonText: fallback?.ctaButtonText || "Enquire Now",
+      enableBookingRooms: Boolean(fallback?.enableBookingRooms),
       isDirty: false,
     };
 
   const metrics = useMemo(() => {
-    const settings = visibleCats.map((c) => getSetting(c.id, c.ctaButtonText));
+    const settings = visibleCats.map((c) => getSetting(c.id, c));
     return {
       total: visibleCats.length,
       gridCount: settings.filter((s) => s.imageLayout === "grid").length,
@@ -69,11 +73,12 @@ export default function AdminCategoryCustomizationPage() {
     field: "imageLayout" | "ctaButtonText" | "enableBookingRooms",
     value: string | boolean
   ) => {
+    const cat = visibleCats.find((c) => c.id === catId);
     setEditState((prev) => {
       const current = prev[catId] || {
-        imageLayout: "slider",
-        ctaButtonText: "Enquire Now",
-        enableBookingRooms: false,
+        imageLayout: cat?.imageLayout === "grid" ? "grid" : "slider",
+        ctaButtonText: cat?.ctaButtonText || "Enquire Now",
+        enableBookingRooms: Boolean(cat?.enableBookingRooms),
       };
       return {
         ...prev,
@@ -86,12 +91,23 @@ export default function AdminCategoryCustomizationPage() {
     });
   };
 
-  const handleSave = (catId: string, catName: string) => {
-    setEditState((prev) => ({
-      ...prev,
-      [catId]: { ...getSetting(catId), isDirty: false },
-    }));
-    showToast(`Saved UI customization settings for "${catName}"`);
+  const handleSave = async (catId: string, catName: string) => {
+    const cat = visibleCats.find((c) => c.id === catId);
+    const current = getSetting(catId, cat);
+    try {
+      await catalogService.updateCategory(catId, {
+        imageLayout: current.imageLayout,
+        ctaButtonText: current.ctaButtonText,
+        enableBookingRooms: current.enableBookingRooms,
+      });
+      setEditState((prev) => ({
+        ...prev,
+        [catId]: { ...current, isDirty: false },
+      }));
+      showToast(`Saved UI customization settings for "${catName}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save customization", "error");
+    }
   };
 
   return (
@@ -188,7 +204,7 @@ export default function AdminCategoryCustomizationPage() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {visibleCats.map((cat) => {
-                const state = getSetting(cat.id, cat.ctaButtonText);
+                const state = getSetting(cat.id, cat);
                 return (
                   <tr
                     key={cat.id}

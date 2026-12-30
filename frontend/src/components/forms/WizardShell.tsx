@@ -147,10 +147,11 @@ export function WizardShell({
                 {!isLastStep ? (
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={onNext}
-                    className="inline-flex items-center gap-2 px-7 py-2.5 rounded-xl bg-[#FF6E04] hover:bg-[#e56303] text-white text-sm font-bold shadow-md transition cursor-pointer"
+                    className="inline-flex items-center gap-2 px-7 py-2.5 rounded-xl bg-[#FF6E04] hover:bg-[#e56303] disabled:opacity-60 text-white text-sm font-bold shadow-md transition cursor-pointer"
                   >
-                    <span>Save &amp; Next</span>
+                    <span>{submitting ? "Saving..." : "Save & Next"}</span>
                     <ArrowRight size={16} />
                   </button>
                 ) : (

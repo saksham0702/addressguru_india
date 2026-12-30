@@ -1,6 +1,10 @@
 import { prisma, pgPool } from "../../lib/prisma.js";
 import { getStartOfTodayIst } from "../../common/utils/date.js";
-import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
+import {
+  BUSINESS_HAS_MEDIA_WHERE,
+  BUSINESS_INCOMPLETE_WHERE,
+  BUSINESS_COMPLETED_WHERE,
+} from "../../common/utils/plan-access.js";
 import type {
   CreateBusinessListingInput,
   UpdateBusinessListingInput,
@@ -158,9 +162,9 @@ export class BusinessRepository {
     const andConditions: any[] = [];
 
     if (query.viewType === "completed") {
-      andConditions.push({
-        OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }],
-      });
+      andConditions.push(BUSINESS_COMPLETED_WHERE);
+    } else if (query.viewType === "incomplete") {
+      andConditions.push(BUSINESS_INCOMPLETE_WHERE);
     }
 
     if (query.search) {
@@ -497,12 +501,10 @@ export class BusinessRepository {
       where.isDeleted = true;
     } else if (query.viewType === "incomplete") {
       where.isDeleted = false;
-      where.stepCompleted = { lt: 4 };
+      andConditions.push(BUSINESS_INCOMPLETE_WHERE);
     } else if (query.viewType === "completed" || !query.viewType) {
       where.isDeleted = false;
-      andConditions.push({
-        OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }],
-      });
+      andConditions.push(BUSINESS_COMPLETED_WHERE);
     } else {
       where.isDeleted = false;
     }
@@ -681,10 +683,10 @@ export class BusinessRepository {
       prisma.businessListing.count({ where: { ...baseWhere, status: "REJECTED" } }),
       prisma.businessListing.count({ where: { isDeleted: false } }),
       prisma.businessListing.count({
-        where: { isDeleted: false, OR: [{ isPublished: true }, { stepCompleted: { gte: 4 } }] },
+        where: { isDeleted: false, ...BUSINESS_COMPLETED_WHERE },
       }),
       prisma.businessListing.count({
-        where: { isDeleted: false, stepCompleted: { lt: 4 } },
+        where: { isDeleted: false, ...BUSINESS_INCOMPLETE_WHERE },
       }),
       prisma.businessListing.count({ where: { isDeleted: true } }),
       prisma.businessListing.count({
@@ -853,7 +855,7 @@ export class BusinessRepository {
         ip: data.ip ?? null,
         seo,
         createdById: data.createdById,
-        stepCompleted: data.stepCompleted ?? 4,
+        stepCompleted: data.stepCompleted ?? 1,
       },
       include: {
         category: true,

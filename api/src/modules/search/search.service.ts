@@ -3,6 +3,7 @@ import {
   applyBusinessPlanGating,
   BUSINESS_HAS_MEDIA_WHERE,
   HAS_IMAGES_WHERE,
+  JOB_HAS_MEDIA_WHERE,
 } from "../../common/utils/plan-access.js";
 
 export const searchService = {
@@ -67,8 +68,10 @@ export const searchService = {
       prisma.jobListing.findMany({
         where: {
           status: "APPROVED",
+          isPublished: true,
           isDeleted: false,
           ...cityFilter,
+          AND: [JOB_HAS_MEDIA_WHERE],
           OR: [
             { title: { contains: q, mode: "insensitive" } },
             { description: { contains: q, mode: "insensitive" } },

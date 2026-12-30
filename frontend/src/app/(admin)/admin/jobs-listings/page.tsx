@@ -24,7 +24,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { jobService } from "@/services/job.service";
-import { resolveMediaUrl } from "@/config/env";
+import { resolveCreatedByRole } from "@/lib/listingRoles";
 import { FollowUpEntry, JobListing, Plan } from "@/types";
 import { fmtDate, formatCurrency } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
@@ -36,6 +36,7 @@ import WhatsappMessageModal, {
 } from "@/components/admin/WhatsappMessageModal";
 import {
   AdminPaginationBar,
+  ListingThumb,
   TD,
   TH_Cell,
   TableCheckbox,
@@ -132,12 +133,7 @@ export default function AdminJobsListingsPage() {
 
   const filtered = useMemo(() => {
     if (roleFilter === "all") return serverJobs;
-    return serverJobs.filter((job) => {
-      const rawRoles = Array.isArray((job.createdBy as any)?.roles)
-        ? (job.createdBy as any).roles.map((r: string) => String(r).toLowerCase())
-        : [(job.createdBy?.role || "user").toLowerCase()];
-      return rawRoles.includes(roleFilter);
-    });
+    return serverJobs.filter((job) => resolveCreatedByRole(job.createdBy) === roleFilter);
   }, [serverJobs, roleFilter]);
 
   const totalPages = serverTotalPages;
@@ -412,10 +408,11 @@ export default function AdminJobsListingsPage() {
 
                         <TD vAlign="top">
                           <div className="flex items-start gap-2.5">
-                            <img
-                              src={resolveMediaUrl(job.companyLogo, "/assets/navLogo.png")}
+                            <ListingThumb
+                              src={job.companyLogo || job.images?.[0]}
                               alt={job.companyName}
-                              className="w-11 h-11 rounded-lg border border-slate-200 object-contain bg-slate-50 shrink-0 p-1"
+                              className="w-11 h-11 bg-slate-50"
+                              imgClassName="w-full h-full object-contain p-1"
                             />
                             <div className="space-y-1">
                               <span className="text-[10px] font-mono text-slate-400 mr-1">

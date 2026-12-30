@@ -1,5 +1,10 @@
 import { prisma } from "../../lib/prisma.js";
 import { getStartOfTodayIst } from "../../common/utils/date.js";
+import {
+  JOB_HAS_MEDIA_WHERE,
+  JOB_INCOMPLETE_WHERE,
+  JOB_COMPLETED_WHERE,
+} from "../../common/utils/plan-access.js";
 import type {
   CreateJobListingInput,
   UpdateJobListingInput,
@@ -22,12 +27,15 @@ export class JobRepository {
       : { isDeleted: false };
 
     if (isAdminQuery && viewType === "incomplete") {
-      where.stepCompleted = { lt: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), JOB_INCOMPLETE_WHERE];
     } else if (isAdminQuery && viewType === "completed") {
-      where.stepCompleted = { gte: 4 };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), JOB_COMPLETED_WHERE];
     }
     if (isAdminQuery && dateFilter === "today") {
       where.createdAt = { gte: getStartOfTodayIst() };
+    }
+    if ((query as any).requireMedia) {
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), JOB_HAS_MEDIA_WHERE];
     }
 
     if (query.categoryId) where.categoryId = query.categoryId;
@@ -131,7 +139,7 @@ export class JobRepository {
       needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "PENDING" } }) : Promise.resolve(0),
       needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "APPROVED" } }) : Promise.resolve(0),
       needCounts ? prisma.jobListing.count({ where: { ...countBaseWhere, status: "REJECTED" } }) : Promise.resolve(0),
-      needCounts ? prisma.jobListing.count({ where: { isDeleted: false, stepCompleted: { lt: 4 } } }) : Promise.resolve(0),
+      needCounts ? prisma.jobListing.count({ where: { isDeleted: false, ...JOB_INCOMPLETE_WHERE } }) : Promise.resolve(0),
       needCounts ? prisma.jobListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
       needCounts ? prisma.jobListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
     ]);
@@ -298,7 +306,7 @@ export class JobRepository {
         createdById: data.createdById ?? null,
         seo: data.seo ?? { title: data.title, description: (data.description || "").slice(0, 160) },
         isActive: true,
-        stepCompleted: data.stepCompleted ?? 4,
+        stepCompleted: data.stepCompleted ?? 1,
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -318,6 +326,33 @@ export class JobRepository {
     return prisma.jobListing.update({
       where: { id },
       data: cleanData,
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        city: { select: { id: true, name: true, stateName: true } },
+        plan: true,
+        createdBy: { select: { id: true, name: true, email: true, roles: true } },
+      },
+    });
+  }
+
+  async updateStep(id: number, step: number, data: UpdateJobListingInput) {
+    const existing = await prisma.jobListing.findUnique({
+      where: { id },
+      select: { stepCompleted: true },
+    });
+
+    const newStep = Math.max(existing?.stepCompleted || 1, step);
+    const cleanData: any = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) cleanData[key] = value;
+    }
+
+    return prisma.jobListing.update({
+      where: { id },
+      data: {
+        ...cleanData,
+        stepCompleted: newStep,
+      },
       include: {
         category: { select: { id: true, name: true, slug: true } },
         city: { select: { id: true, name: true, stateName: true } },

@@ -74,6 +74,8 @@ function PropertiesWizardInner() {
   const initialSubNameParam = searchParams.get("subCategoryName");
   const initialTypeParam = searchParams.get("type")?.toLowerCase();
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const loadedEditKeyRef = useRef<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
   const { cities, categories, myProperties, properties, createProperty, updateProperty } = useClassifieds();
@@ -300,6 +302,7 @@ function PropertiesWizardInner() {
         plan?: Plan;
       };
       setEditingRecordId(String(existing.id));
+      if (existing.slug) setEditingSlug(String(existing.slug));
       if (ext.categoryId) {
         setSelectedCatId(String(ext.categoryId));
         setPendingCatId(String(ext.categoryId));
@@ -412,6 +415,8 @@ function PropertiesWizardInner() {
 
     if (editId) {
       if (!authReady) return;
+      if (loadedEditKeyRef.current === editId) return;
+      loadedEditKeyRef.current = editId;
       let active = true;
       propertyService
         .getPropertyBySlug(editId, true)
@@ -580,10 +585,126 @@ function PropertiesWizardInner() {
     return true;
   };
 
-  const handleNext = () => {
+  const syncEditUrl = (slugOrId: string) => {
+    if (typeof window === "undefined" || !slugOrId) return;
+    loadedEditKeyRef.current = slugOrId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("edit", slugOrId);
+    url.searchParams.delete("slug");
+    window.history.replaceState(null, "", url.toString());
+  };
+
+  const buildStepPayload = (targetStep: number): Record<string, unknown> => {
+    const isAdminOrEditor = isAdmin || user?.role === "admin" || user?.role === "editor";
+    const matchedCity = availableCities.find(
+      (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+    );
+    const numericCatId = Number(activeLiveCategory?.id);
+    const matchedSub = activeLiveCategory?.subCategories?.find(
+      (s) =>
+        (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+        (propertySubType && s.name.toLowerCase() === propertySubType.toLowerCase())
+    );
+    const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
+    const numericCityId = Number(selectedCityId || matchedCity?.id);
+    const numericPlanId = Number(selectedPlan?.id);
+
+    if (targetStep === 1) {
+      const mergedAdditionalFields = {
+        ...additionalValues,
+        ...(availableFrom ? { availableFrom } : {}),
+      };
+      const existingTarget = editingSlug || editingRecordId || editId;
+      return {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        title: title.trim(),
+        purpose: purpose.toLowerCase().replace(/^for\s+/, ""),
+        soldBy,
+        caeNumber: reraId.trim() || null,
+        priceType,
+        priceNegotiable: priceType === "negotiable",
+        priceAmount: requiresNumericPrice ? Number(price) : 0,
+        priceCurrency: "INR",
+        pricePeriod: purpose === "For Sale" ? "one-time" : rentalPeriod,
+        areaSize: Number(areaSize) || parseSqFt(),
+        areaUnit,
+        floorNumber: floorNumber.trim() || undefined,
+        additionalFields: mergedAdditionalFields,
+        description: description.trim(),
+        ...(isAdminOrEditor || !existingTarget
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || title.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
+        ...(!existingTarget ? { stepCompleted: 1 } : {}),
+      };
+    }
+
+    if (targetStep === 2) {
+      return { images };
+    }
+
+    if (targetStep === 3) {
+      return {
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        locality: contact.locality.trim(),
+        address: contact.address.trim(),
+        contactPersonName: contact.name.trim(),
+        email: contact.email.trim(),
+        countryCode: contact.countryCode,
+        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
+        alternateMobileNumber: contact.altMobile
+          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
+          : null,
+      };
+    }
+
+    return {
+      ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+      stepCompleted: 4,
+    };
+  };
+
+  const persistStep = async (targetStep: number): Promise<PropertyListing | null> => {
+    const payload = buildStepPayload(targetStep);
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    if (targetIdentifier) {
+      const updated = await propertyService.savePropertyStep(targetIdentifier, targetStep, payload);
+      if (updated?.id) setEditingRecordId(String(updated.id));
+      if (updated?.slug) setEditingSlug(String(updated.slug));
+      return updated;
+    }
+    const created = await createProperty(payload as Partial<PropertyListing>);
+    if (created?.id) setEditingRecordId(String(created.id));
+    if (created?.slug) {
+      setEditingSlug(String(created.slug));
+      syncEditUrl(created.slug);
+    } else if (created?.id) {
+      syncEditUrl(String(created.id));
+    }
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    return created;
+  };
+
+  const handleNext = async () => {
     if (!validateStep(step)) return;
-    setStep((s) => Math.min(4, s + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      await persistStep(step);
+      showToast(`Step ${step} saved`);
+      setStep((s) => Math.min(4, s + 1));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Failed to save step ${step}`, "error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const parseSqFt = () => {
@@ -613,106 +734,17 @@ function PropertiesWizardInner() {
 
     setSubmitting(true);
     try {
-      const bhkRaw = String(additionalValues.pr_bedrooms || "");
-      const bathRaw = String(additionalValues.pr_bathrooms || "");
-      const furnishRaw = String(additionalValues.pr_furnish || "");
-      const amenitiesArr = Array.isArray(additionalValues.pr_amenities)
-        ? additionalValues.pr_amenities
-        : Array.isArray(additionalValues.pr_corner)
-        ? additionalValues.pr_corner
-        : [];
-
-      const furnishingMap: Record<string, PropertyListing["furnishing"]> = {
-        Furnished: "Furnished",
-        "Plug & Play Furnished": "Furnished",
-        "Semi-Furnished": "Semi-Furnished",
-        "Warm Shell": "Semi-Furnished",
-        Unfurnished: "Unfurnished",
-        "Bare Shell": "Unfurnished",
-      };
-
-      const matchedCity = availableCities.find(
-        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
-      );
-      const numericCatId = Number(activeLiveCategory?.id);
-      const matchedSub = activeLiveCategory?.subCategories?.find(
-        (s) =>
-          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
-          (propertySubType && s.name.toLowerCase() === propertySubType.toLowerCase())
-      );
-      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(selectedCityId || matchedCity?.id);
-      const numericPlanId = Number(selectedPlan?.id);
-      const mergedAdditionalFields = {
-        ...additionalValues,
-        ...(availableFrom ? { availableFrom } : {}),
-      };
-
-      const propPayload = {
-        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
-        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
-        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
-        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
-        title: title.trim(),
-        listingType: purpose,
-        purpose: purpose.toLowerCase().replace(/^for\s+/, ""),
-        soldBy,
-        caeNumber: reraId.trim() || null,
-        category: (activeLiveCategory?.name || "") as PropertyListing["category"],
-        propertySubType,
-        priceType,
-        priceNegotiable: priceType === "negotiable",
-        price: requiresNumericPrice ? Number(price) : 0,
-        priceAmount: requiresNumericPrice ? Number(price) : 0,
-        priceCurrency: "INR",
-        pricePeriod: purpose === "For Sale" ? "one-time" : rentalPeriod,
-        currency: "INR",
-        areaSize: Number(areaSize) || parseSqFt(),
-        areaUnit,
-        areaSqFt: parseSqFt(),
-        bedrooms: parseInt(bhkRaw, 10) || undefined,
-        bathrooms: parseInt(bathRaw, 10) || undefined,
-        furnishing: furnishingMap[furnishRaw],
-        facing: String(additionalValues.pr_facing || "") || undefined,
-        floorNumber: floorNumber.trim() || undefined,
-        amenities: amenitiesArr,
-        additionalFields: mergedAdditionalFields,
-        city: contact.city,
-        locality: contact.locality.trim(),
-        address: contact.address.trim(),
-        description: description.trim(),
-        contactName: contact.name.trim(),
-        contactPersonName: contact.name.trim(),
-        email: contact.email.trim(),
-        countryCode: contact.countryCode,
-        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
-        alternateMobileNumber: contact.altMobile
-          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
-          : null,
-        images,
-        ...(canEditSeo || !editId
-          ? {
-              seo: {
-                ...rawSeoRef.current,
-                title: seo.title.trim() || title.trim(),
-                description: seo.description.trim() || description.trim().slice(0, 160),
-              },
-            }
-          : {}),
-      };
-
-      const targetEditId = editingRecordId || editId;
-      const saved = targetEditId
-        ? await updateProperty(targetEditId, propPayload as Partial<PropertyListing>)
-        : await createProperty(propPayload as Partial<PropertyListing>);
-
-      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      const targetIdentifier = editingSlug || editingRecordId || editId;
+      if (!targetIdentifier) {
+        await persistStep(1);
+        await persistStep(2);
+        await persistStep(3);
+      }
+      const saved = await persistStep(4);
 
       setSuccessModal({
         open: true,
-        title: editId ? "Property Listing Updated!" : "Property Listing Published!",
+        title: targetIdentifier ? "Property Listing Updated!" : "Property Listing Published!",
         message: `"${saved?.title || title.trim()}" is saved and resolves under /properties/${saved?.slug || ""}.`,
         redirectTo: isAdmin ? "/admin/property-listings" : "/dashboard/properties",
       });
@@ -744,7 +776,9 @@ function PropertiesWizardInner() {
         steps={steps}
         currentStep={step}
         totalSteps={4}
-        onStepClick={(s) => setStep(s)}
+        onStepClick={(s) => {
+          if (s < step || validateStep(step)) setStep(s);
+        }}
         onPrev={() => setStep((s) => Math.max(1, s - 1))}
         onNext={handleNext}
         onSubmit={handleSubmit}

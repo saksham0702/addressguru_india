@@ -72,6 +72,8 @@ function MarketplaceWizardInner() {
     searchParams.get("subCategoryId") || searchParams.get("subCategory");
   const initialSubNameParam = searchParams.get("subCategoryName");
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [editingSlug, setEditingSlug] = useState<string | null>(null);
+  const loadedEditKeyRef = useRef<string | null>(null);
 
   const { user, authReady, isAdmin, city: preferredCity } = useAuth();
   const {
@@ -285,6 +287,7 @@ function MarketplaceWizardInner() {
         address?: string;
       };
       setEditingRecordId(String(existing.id));
+      if (existing.slug) setEditingSlug(String(existing.slug));
       if (ext.categoryId) {
         setSelectedCatId(String(ext.categoryId));
         setPendingCatId(String(ext.categoryId));
@@ -364,6 +367,8 @@ function MarketplaceWizardInner() {
 
     if (editId) {
       if (!authReady) return;
+      if (loadedEditKeyRef.current === editId) return;
+      loadedEditKeyRef.current = editId;
       let active = true;
       marketplaceService
         .getItemBySlug(editId, true)
@@ -511,10 +516,131 @@ function MarketplaceWizardInner() {
     return true;
   };
 
-  const handleNext = () => {
+  const syncEditUrl = (slugOrId: string) => {
+    if (typeof window === "undefined" || !slugOrId) return;
+    loadedEditKeyRef.current = slugOrId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("edit", slugOrId);
+    url.searchParams.delete("slug");
+    window.history.replaceState(null, "", url.toString());
+  };
+
+  const buildStepPayload = (targetStep: number): Record<string, unknown> => {
+    const isAdminOrEditor = isAdmin || user?.role === "admin" || user?.role === "editor";
+    const matchedCity = availableCities.find(
+      (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
+    );
+    const numericCatId = Number(activeLiveCategory?.id);
+    const matchedSub = activeLiveCategory?.subCategories?.find(
+      (s) =>
+        (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
+        (subCategory && s.name.toLowerCase() === subCategory.toLowerCase())
+    );
+    const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
+    const numericCityId = Number(selectedCityId || matchedCity?.id);
+    const numericPlanId = Number(selectedPlan?.id);
+
+    if (targetStep === 1) {
+      const specs: Record<string, string> = {
+        "Price Type":
+          PRICE_TYPE_OPTIONS.find((p) => p.value === priceType)?.label || priceType,
+      };
+      dynamicFields.forEach((field) => {
+        const rawVal = additionalValues[field.id];
+        if (Array.isArray(rawVal) && rawVal.length > 0) {
+          specs[field.label] = rawVal.join(", ");
+        } else if (typeof rawVal === "string" && rawVal.trim()) {
+          specs[field.label] = rawVal.trim();
+        }
+      });
+      const existingTarget = editingSlug || editingRecordId || editId;
+      return {
+        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
+        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
+        title: title.trim(),
+        condition,
+        priceAmount: requiresNumericPrice ? Number(price) : 0,
+        priceCurrency: "INR",
+        priceType,
+        isFree: priceType === "free",
+        isFixed: priceType === "amount",
+        isNegotiable: priceType === "negotiable",
+        description: description.trim(),
+        specs,
+        additionalFields: additionalValues,
+        ...(isAdminOrEditor || !existingTarget
+          ? {
+              seo: {
+                ...rawSeoRef.current,
+                title: seo.title.trim() || title.trim(),
+                description: seo.description.trim() || description.trim().slice(0, 160),
+              },
+            }
+          : {}),
+        ...(!existingTarget ? { stepCompleted: 1 } : {}),
+      };
+    }
+
+    if (targetStep === 2) {
+      return { images };
+    }
+
+    if (targetStep === 3) {
+      return {
+        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
+        locality: contact.locality.trim(),
+        address: contact.address.trim(),
+        contactPersonName: contact.name.trim(),
+        email: contact.email.trim(),
+        countryCode: contact.countryCode,
+        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
+        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
+        alternateMobileNumber: contact.altMobile
+          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
+          : null,
+      };
+    }
+
+    return {
+      ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
+      stepCompleted: 4,
+    };
+  };
+
+  const persistStep = async (targetStep: number): Promise<MarketplaceListing | null> => {
+    const payload = buildStepPayload(targetStep);
+    const targetIdentifier = editingSlug || editingRecordId || editId;
+    if (targetIdentifier) {
+      const updated = await marketplaceService.saveItemStep(targetIdentifier, targetStep, payload);
+      if (updated?.id) setEditingRecordId(String(updated.id));
+      if (updated?.slug) setEditingSlug(String(updated.slug));
+      return updated;
+    }
+    const created = await createMarketplaceItem(payload as Partial<MarketplaceListing>);
+    if (created?.id) setEditingRecordId(String(created.id));
+    if (created?.slug) {
+      setEditingSlug(String(created.slug));
+      syncEditUrl(created.slug);
+    } else if (created?.id) {
+      syncEditUrl(String(created.id));
+    }
+    if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+    return created;
+  };
+
+  const handleNext = async () => {
     if (!validateStep(step)) return;
-    setStep((s) => Math.min(4, s + 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setSubmitting(true);
+    try {
+      await persistStep(step);
+      showToast(`Step ${step} saved`);
+      setStep((s) => Math.min(4, s + 1));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Failed to save step ${step}`, "error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -537,87 +663,17 @@ function MarketplaceWizardInner() {
 
     setSubmitting(true);
     try {
-      const specs: Record<string, string> = {
-        "Price Type":
-          PRICE_TYPE_OPTIONS.find((p) => p.value === priceType)?.label || priceType,
-      };
-      dynamicFields.forEach((field) => {
-        const rawVal = additionalValues[field.id];
-        if (Array.isArray(rawVal) && rawVal.length > 0) {
-          specs[field.label] = rawVal.join(", ");
-        } else if (typeof rawVal === "string" && rawVal.trim()) {
-          specs[field.label] = rawVal.trim();
-        }
-      });
-
-      const matchedCity = availableCities.find(
-        (c) => c.name.toLowerCase() === contact.city.trim().toLowerCase()
-      );
-      const numericCatId = Number(activeLiveCategory?.id);
-      const matchedSub = activeLiveCategory?.subCategories?.find(
-        (s) =>
-          (selectedSubCatId && String(s.id) === String(selectedSubCatId)) ||
-          (subCategory && s.name.toLowerCase() === subCategory.toLowerCase())
-      );
-      const numericSubCatId = Number(selectedSubCatId || matchedSub?.id);
-      const numericCityId = Number(selectedCityId || matchedCity?.id);
-      const numericPlanId = Number(selectedPlan?.id);
-
-      const mktPayload = {
-        ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
-        ...(Number.isInteger(numericSubCatId) && numericSubCatId > 0 ? { subCategoryId: numericSubCatId } : { subCategoryId: null }),
-        ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
-        ...(Number.isInteger(numericPlanId) && numericPlanId > 0 ? { planId: numericPlanId } : {}),
-        title: title.trim(),
-        category: activeLiveCategory?.name || "",
-        subCategory,
-        condition,
-        price: requiresNumericPrice ? Number(price) : 0,
-        priceAmount: requiresNumericPrice ? Number(price) : 0,
-        priceCurrency: "INR",
-        priceType,
-        isFree: priceType === "free",
-        isFixed: priceType === "amount",
-        isNegotiable: priceType === "negotiable",
-        currency: "INR",
-        description: description.trim(),
-        specs,
-        additionalFields: additionalValues,
-        city: contact.city,
-        locality: contact.locality.trim(),
-        address: contact.address.trim(),
-        contactName: contact.name.trim(),
-        contactPersonName: contact.name.trim(),
-        email: contact.email.trim(),
-        countryCode: contact.countryCode,
-        phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        mobileNumber: cleanAndFormatPhone(contact.mobile, contact.countryCode),
-        altCountryCode: contact.altMobile ? contact.altCountryCode : null,
-        alternateMobileNumber: contact.altMobile
-          ? cleanAndFormatPhone(contact.altMobile, contact.altCountryCode)
-          : null,
-        images,
-        ...(canEditSeo || !editId
-          ? {
-              seo: {
-                ...rawSeoRef.current,
-                title: seo.title.trim() || title.trim(),
-                description: seo.description.trim() || description.trim().slice(0, 160),
-              },
-            }
-          : {}),
-      };
-
-      const targetEditId = editingRecordId || editId;
-      const saved = targetEditId
-        ? await updateMarketplaceItem(targetEditId, mktPayload)
-        : await createMarketplaceItem(mktPayload);
-
-      if (!targetEditId && typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
+      const targetIdentifier = editingSlug || editingRecordId || editId;
+      if (!targetIdentifier) {
+        await persistStep(1);
+        await persistStep(2);
+        await persistStep(3);
+      }
+      const saved = await persistStep(4);
 
       setSuccessModal({
         open: true,
-        title: editId ? "Product Ad Updated!" : "Product Ad Published!",
+        title: targetIdentifier ? "Product Ad Updated!" : "Product Ad Published!",
         message: `"${saved?.title || title.trim()}" is saved and resolves under /marketplace/${saved?.slug || ""}.`,
         redirectTo: isAdmin ? "/admin/marketplace-listings" : "/dashboard/marketplace",
       });
@@ -649,7 +705,9 @@ function MarketplaceWizardInner() {
         steps={steps}
         currentStep={step}
         totalSteps={4}
-        onStepClick={(s) => setStep(s)}
+        onStepClick={(s) => {
+          if (s < step || validateStep(step)) setStep(s);
+        }}
         onPrev={() => setStep((s) => Math.max(1, s - 1))}
         onNext={handleNext}
         onSubmit={handleSubmit}

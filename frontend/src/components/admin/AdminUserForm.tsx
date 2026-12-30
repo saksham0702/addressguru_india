@@ -53,7 +53,6 @@ const ROLES: { id: UserRole; label: string }[] = [
   { id: "admin", label: "Admin" },
   { id: "editor", label: "Editor" },
   { id: "agent", label: "Agent" },
-  { id: "bde", label: "BDE" },
   { id: "user", label: "User" },
 ];
 

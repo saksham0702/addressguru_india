@@ -88,6 +88,11 @@ export const updateJobListingSchema = createJobListingSchema.partial().extend({
   isVerified: safeOptionalBool,
 });
 
+export const updateJobStepParamsSchema = z.object({
+  slug: z.string().min(1, "Slug is required"),
+  step: z.string().regex(/^[1-5]$/, "Step must be between 1 and 5"),
+});
+
 export const updateJobStatusSchema = z.object({
   status: z.enum(["approved", "rejected", "unapproved", "pending", "APPROVED", "REJECTED", "PENDING", "UNAPPROVED"]),
   rejectionReason: z.string().optional(),

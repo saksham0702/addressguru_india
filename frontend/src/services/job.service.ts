@@ -1,6 +1,7 @@
 import { ENV } from "@/config/env";
 import { apiClient } from "@/lib/http/apiClient";
 import { JobListing, ListingStatus } from "@/types";
+import { normalizeCreatedBy } from "@/lib/listingRoles";
 import { MOCK_JOBS } from "@/data/mock";
 
 let jobStore: JobListing[] = [...MOCK_JOBS];
@@ -72,6 +73,7 @@ function normalizeJobRow(item: any): JobListing {
     whatsapp: item.whatsapp || "",
     experience: item.experience || item.noOfExperience || item.experienceLevel || "",
     companyName: item.companyName || item.contactPersonName || "Employer",
+    createdBy: normalizeCreatedBy(item.createdBy),
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };
 }
@@ -286,6 +288,18 @@ export const jobService = {
     if (idx === -1) return null;
     jobStore[idx] = { ...jobStore[idx], ...updates, updatedAt: new Date().toISOString() };
     return jobStore[idx];
+  },
+
+  async saveJobStep(
+    idOrSlug: string,
+    step: number,
+    payload: Record<string, unknown>
+  ): Promise<JobListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      const updated = await apiClient.put<any>(`/jobs/${idOrSlug}/step/${step}`, payload);
+      return updated ? normalizeJobRow(updated) : null;
+    }
+    return this.updateJob(idOrSlug, payload as Partial<JobListing>);
   },
 
   async updateJobStatus(

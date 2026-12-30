@@ -23,6 +23,7 @@ import { catalogService } from "@/services/catalog.service";
 import { apiClient } from "@/lib/http/apiClient";
 import { ENV } from "@/config/env";
 import { PlatformFeature } from "@/types";
+import { extractInlineSvg } from "@/components/common/CategoryVisual";
 
 type TabKey = "details" | "seo" | "facilities" | "services" | "courses" | "payment_mode";
 
@@ -153,10 +154,9 @@ export default function AdminEditCategoryPage() {
         name: name.trim(),
         slug: slug.trim(),
         description: description.trim(),
-        image: visualMode === "image" ? iconPng.trim() || null : null,
-        icon: null,
-        iconSvg: visualMode === "svg" ? iconSvg.trim() || null : null,
-        iconPng: visualMode === "image" ? iconPng.trim() || null : null,
+        ...(visualMode === "image"
+          ? { image: iconPng.trim() || null, iconPng: iconPng.trim() || null }
+          : { iconSvg: iconSvg.trim() || null }),
         color: color || null,
         textColor: textColor || null,
         tags,
@@ -379,10 +379,10 @@ export default function AdminEditCategoryPage() {
                       alt="Category Visual"
                       className="w-8 h-8 object-contain"
                     />
-                  ) : visualMode === "svg" && iconSvg.trim().startsWith("<svg") ? (
+                  ) : visualMode === "svg" && extractInlineSvg(iconSvg) ? (
                     <span
                       className="w-7 h-7 inline-flex items-center justify-center [&>svg]:w-7 [&>svg]:h-7"
-                      dangerouslySetInnerHTML={{ __html: iconSvg }}
+                      dangerouslySetInnerHTML={{ __html: extractInlineSvg(iconSvg)! }}
                     />
                   ) : (
                     <span className="text-sm font-bold text-slate-400">

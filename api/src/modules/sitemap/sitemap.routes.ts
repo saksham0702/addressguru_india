@@ -2,6 +2,11 @@ import { Router, type Request, type Response } from "express";
 import { asyncHandler } from "../../middleware/async-handler.js";
 import { sendSuccess } from "../../common/utils/response.js";
 import { prisma } from "../../lib/prisma.js";
+import {
+  BUSINESS_HAS_MEDIA_WHERE,
+  HAS_IMAGES_WHERE,
+  JOB_HAS_MEDIA_WHERE,
+} from "../../common/utils/plan-access.js";
 
 export const sitemapRouter = Router();
 
@@ -9,10 +14,10 @@ sitemapRouter.get(
   "/summary",
   asyncHandler(async (_req: Request, res: Response) => {
     const [businesses, properties, marketplace, jobs, categories, locations] = await Promise.all([
-      prisma.businessListing.count({ where: { status: "APPROVED", isDeleted: false } }),
-      prisma.propertyListing.count({ where: { status: "APPROVED", isDeleted: false } }),
-      prisma.marketplaceListing.count({ where: { status: "APPROVED", isDeleted: false } }),
-      prisma.jobListing.count({ where: { status: "APPROVED", isDeleted: false } }),
+      prisma.businessListing.count({ where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [BUSINESS_HAS_MEDIA_WHERE] } }),
+      prisma.propertyListing.count({ where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [HAS_IMAGES_WHERE] } }),
+      prisma.marketplaceListing.count({ where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [HAS_IMAGES_WHERE] } }),
+      prisma.jobListing.count({ where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [JOB_HAS_MEDIA_WHERE] } }),
       prisma.category.count({ where: { isDeleted: false } }),
       prisma.location.count({ where: { deletedAt: null, type: "CITY" } }),
     ]);
@@ -36,7 +41,7 @@ sitemapRouter.get(
     let items: Array<{ slug: string; updatedAt: Date }> = [];
     if (type === "businesses") {
       items = await prisma.businessListing.findMany({
-        where: { status: "APPROVED", isDeleted: false },
+        where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [BUSINESS_HAS_MEDIA_WHERE] },
         select: { slug: true, updatedAt: true },
         skip,
         take: limit,
@@ -44,7 +49,7 @@ sitemapRouter.get(
       });
     } else if (type === "properties") {
       items = await prisma.propertyListing.findMany({
-        where: { status: "APPROVED", isDeleted: false },
+        where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [HAS_IMAGES_WHERE] },
         select: { slug: true, updatedAt: true },
         skip,
         take: limit,
@@ -52,7 +57,7 @@ sitemapRouter.get(
       });
     } else if (type === "marketplace") {
       items = await prisma.marketplaceListing.findMany({
-        where: { status: "APPROVED", isDeleted: false },
+        where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [HAS_IMAGES_WHERE] },
         select: { slug: true, updatedAt: true },
         skip,
         take: limit,
@@ -60,7 +65,7 @@ sitemapRouter.get(
       });
     } else if (type === "jobs") {
       items = await prisma.jobListing.findMany({
-        where: { status: "APPROVED", isDeleted: false },
+        where: { status: "APPROVED", isPublished: true, isDeleted: false, AND: [JOB_HAS_MEDIA_WHERE] },
         select: { slug: true, updatedAt: true },
         skip,
         take: limit,

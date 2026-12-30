@@ -1,6 +1,7 @@
 import { ENV } from "@/config/env";
 import { apiClient } from "@/lib/http/apiClient";
 import { ListingStatus, PropertyListing } from "@/types";
+import { normalizeCreatedBy } from "@/lib/listingRoles";
 import { MOCK_PROPERTIES } from "@/data/mock";
 
 let propertyStore: PropertyListing[] = [...MOCK_PROPERTIES];
@@ -54,6 +55,7 @@ function normalizePropertyRow(item: any): PropertyListing {
     countryCode: item.countryCode || "+91",
     views: Number(item.views ?? 0) || 0,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
+    createdBy: normalizeCreatedBy(item.createdBy),
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };
 }
@@ -259,6 +261,18 @@ export const propertyService = {
     if (idx === -1) return null;
     propertyStore[idx] = { ...propertyStore[idx], ...updates, updatedAt: new Date().toISOString() };
     return propertyStore[idx];
+  },
+
+  async savePropertyStep(
+    idOrSlug: string,
+    step: number,
+    payload: Record<string, unknown>
+  ): Promise<PropertyListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      const updated = await apiClient.put<any>(`/properties/${idOrSlug}/step/${step}`, payload);
+      return updated ? normalizePropertyRow(updated) : null;
+    }
+    return this.updateProperty(idOrSlug, payload as Partial<PropertyListing>);
   },
 
   async updatePropertyStatus(

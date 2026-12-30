@@ -1,7 +1,53 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { cn } from "@/utils/cn";
+import { resolveMediaUrl } from "@/config/env";
+
+/**
+ * Renders a real listing thumbnail without ever substituting a fake/default site logo.
+ * Displays a clean empty "No Image" box when empty or if the legacy image URL fails to load.
+ */
+export function ListingThumb({
+  src,
+  alt,
+  className = "w-20 h-16",
+  imgClassName = "w-full h-full object-cover",
+  children,
+}: {
+  src?: string | null;
+  alt: string;
+  className?: string;
+  imgClassName?: string;
+  children?: React.ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+  const resolved = src ? resolveMediaUrl(src, "") : "";
+  const showImage = Boolean(resolved) && !failed;
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-slate-200 overflow-hidden bg-slate-100 relative flex items-center justify-center shrink-0",
+        className
+      )}
+    >
+      {showImage ? (
+        <img
+          src={resolved}
+          alt={alt}
+          className={imgClassName}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 text-center px-1 leading-tight select-none">
+          No Image
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
 
 /* ─── Exact AE Bordered Table Cell Primitives (from AE business-listings/index.js) ─── */
 export function TH_Cell({
@@ -167,11 +213,11 @@ export function getRoleBadge(role?: string) {
     case "admin":
       return { name: "Admin", cls: "bg-purple-50 text-purple-700 border-purple-200" };
     case "editor":
+    case "moderator":
       return { name: "Editor", cls: "bg-blue-50 text-blue-700 border-blue-200" };
     case "agent":
+    case "business_owner":
       return { name: "Agent", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
-    case "bde":
-      return { name: "BDE", cls: "bg-amber-50 text-amber-700 border-amber-200" };
     default:
       return { name: "User", cls: "bg-slate-100 text-slate-700 border-slate-200" };
   }

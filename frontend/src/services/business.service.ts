@@ -1,6 +1,7 @@
 import { ENV } from "@/config/env";
 import { apiClient } from "@/lib/http/apiClient";
 import { BusinessListing, FollowUpEntry, LeadStatus, ListingStatus } from "@/types";
+import { normalizeCreatedBy, resolveLegacyBusinessLogo } from "@/lib/listingRoles";
 import { MOCK_BUSINESS_LISTINGS, MOCK_CATEGORIES, MOCK_PLANS } from "@/data/mock";
 
 let businessStore: BusinessListing[] = [...MOCK_BUSINESS_LISTINGS];
@@ -107,7 +108,8 @@ export function normalizeBusinessRow(item: any): BusinessListing {
     paymentModeIds,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
     faqs: Array.isArray(item.faqs) ? item.faqs : [],
-    logo: item.logo || "",
+    logo: resolveLegacyBusinessLogo(item),
+    createdBy: normalizeCreatedBy(item.createdBy),
     websiteLink: item.websiteLink || undefined,
     socialLinks: item.socialLinks || undefined,
     planAccess: item.planAccess || undefined,
@@ -481,6 +483,18 @@ export const businessService = {
       updatedAt: new Date().toISOString(),
     };
     return { ...businessStore[idx] };
+  },
+
+  async saveBusinessStep(
+    idOrSlug: string,
+    step: number,
+    payload: Record<string, unknown>
+  ): Promise<BusinessListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      const updated = await apiClient.put<any>(`/businesses/${idOrSlug}/steps/${step}`, payload);
+      return updated ? normalizeBusinessRow(updated) : null;
+    }
+    return this.updateListing(idOrSlug, payload as Partial<BusinessListing>);
   },
 
   async updateListingStatus(

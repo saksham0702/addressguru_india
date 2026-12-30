@@ -1,6 +1,7 @@
 import { ENV } from "@/config/env";
 import { apiClient } from "@/lib/http/apiClient";
 import { ListingStatus, MarketplaceListing } from "@/types";
+import { normalizeCreatedBy } from "@/lib/listingRoles";
 import { MOCK_MARKETPLACE } from "@/data/mock";
 
 let marketStore: MarketplaceListing[] = [...MOCK_MARKETPLACE];
@@ -54,6 +55,7 @@ function normalizeMarketplaceRow(item: any): MarketplaceListing {
     countryCode: item.countryCode || "+91",
     views: Number(item.views ?? 0) || 0,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
+    createdBy: normalizeCreatedBy(item.createdBy),
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
   };
 }
@@ -250,6 +252,18 @@ export const marketplaceService = {
     if (idx === -1) return null;
     marketStore[idx] = { ...marketStore[idx], ...updates, updatedAt: new Date().toISOString() };
     return marketStore[idx];
+  },
+
+  async saveItemStep(
+    idOrSlug: string,
+    step: number,
+    payload: Record<string, unknown>
+  ): Promise<MarketplaceListing | null> {
+    if (!ENV.USE_MOCK_DATA) {
+      const updated = await apiClient.put<any>(`/marketplace/${idOrSlug}/step/${step}`, payload);
+      return updated ? normalizeMarketplaceRow(updated) : null;
+    }
+    return this.updateItem(idOrSlug, payload as Partial<MarketplaceListing>);
   },
 
   async updateItemStatus(
