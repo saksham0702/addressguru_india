@@ -54,6 +54,12 @@ const STATUS_OPTIONS = [
   "rejected",
 ];
 
+function formatCleanLeadPhone(raw?: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "—";
+  return s.replace(/^(\+\d{1,4})\s+\1\s*/i, "$1 ").replace(/\s{2,}/g, " ");
+}
+
 export default function AdminLeadsPage() {
   const { authReady } = useAuth();
   const { showToast } = useToast();
@@ -322,16 +328,16 @@ export default function AdminLeadsPage() {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto shadow-2xs">
-          <table className="w-full text-left text-xs border-collapse min-w-[900px]">
+          <table className="w-full table-fixed text-left text-xs border-collapse min-w-[1000px]">
             <thead>
               <tr className="bg-gradient-to-r from-orange-500 to-orange-600 text-white font-bold">
-                <th className="py-3 px-4">#</th>
-                <th className="py-3 px-4">Listing / Target</th>
-                <th className="py-3 px-4">Customer / Lead</th>
-                <th className="py-3 px-4">Customer Contact</th>
-                <th className="py-3 px-4">Message</th>
-                <th className="py-3 px-4">Status &amp; Date</th>
-                <th className="py-3 px-4">Actions</th>
+                <th className="py-3 px-4 w-[5%]">#</th>
+                <th className="py-3 px-4 w-[20%]">Listing / Target</th>
+                <th className="py-3 px-4 w-[16%]">Customer / Lead</th>
+                <th className="py-3 px-4 w-[13%]">Customer Contact</th>
+                <th className="py-3 px-4 w-[22%]">Message</th>
+                <th className="py-3 px-4 w-[12%]">Status &amp; Date</th>
+                <th className="py-3 px-4 w-[12%]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
@@ -340,41 +346,56 @@ export default function AdminLeadsPage() {
               ) : enquiries.length === 0 ? (
                 <tr><td colSpan={7} className="py-10 text-center text-gray-400">No enquiries found.</td></tr>
               ) : (
-                enquiries.map((lead, i) => (
-                  <tr key={lead.id} className="hover:bg-orange-50/30">
+                enquiries.map((lead, i) => {
+                  const cleanPhone = formatCleanLeadPhone(lead.senderPhone);
+                  return (
+                  <tr key={lead.id} className="hover:bg-orange-50/30 align-top">
                     <td className="py-3 px-4 font-mono text-gray-400">
                       {String((page - 1) * PAGE_SIZE + i + 1).padStart(2, "0")}
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                    <td className="py-3 px-4 overflow-hidden">
+                      <div className="flex items-start gap-1.5 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
                         <Link
                           href={lead.listingPublicPath || `/${lead.listingSlug || ""}`}
                           target="_blank"
-                          className="font-bold text-blue-700 hover:text-orange-600 hover:underline inline-flex items-center gap-1"
+                          title={lead.listingTitle}
+                          className="font-bold text-blue-700 hover:text-orange-600 hover:underline flex items-start gap-1 min-w-0"
                         >
-                          <span>{lead.listingTitle}</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <span className="line-clamp-2 break-words">{lead.listingTitle}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0 mt-0.5" />
                         </Link>
                       </div>
                       <span className="inline-block mt-1 px-2 py-0.5 rounded bg-orange-50 text-orange-700 text-[10px] font-bold uppercase">
                         {lead.listingType}
                       </span>
                     </td>
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-gray-900">{lead.senderName}</p>
-                      <p className="text-[11px] text-gray-500">{lead.senderEmail}</p>
+                    <td className="py-3 px-4 overflow-hidden">
+                      <p className="font-bold text-gray-900 truncate" title={lead.senderName}>{lead.senderName}</p>
+                      <p className="text-[11px] text-gray-500 truncate" title={lead.senderEmail}>{lead.senderEmail}</p>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-3 px-4 whitespace-nowrap overflow-hidden">
                       <a
-                        href={`tel:${lead.senderPhone}`}
-                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                        href={`tel:${cleanPhone}`}
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline max-w-full"
                       >
-                        <PhoneCall className="w-3 h-3" /> {lead.senderPhone}
+                        <PhoneCall className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{cleanPhone}</span>
                       </a>
                     </td>
-                    <td className="py-3 px-4 max-w-xs text-gray-700 line-clamp-2">
-                      {lead.message}
+                    <td className="py-3 px-4 text-gray-700 overflow-hidden">
+                      <p className="line-clamp-2 break-words whitespace-normal">
+                        {lead.message || "—"}
+                      </p>
+                      {(lead.message || "").length > 70 && (
+                        <button
+                          type="button"
+                          onClick={() => setViewLead(lead)}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF6E04] hover:underline cursor-pointer"
+                        >
+                          <Eye className="w-3 h-3" /> Read full message
+                        </button>
+                      )}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap space-y-1">
                       <select
@@ -410,7 +431,8 @@ export default function AdminLeadsPage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -449,9 +471,19 @@ export default function AdminLeadsPage() {
         {viewLead && (
           <div className="space-y-3.5 text-xs text-gray-700">
             <div className="bg-orange-50/70 border border-orange-200 rounded-xl p-3.5 space-y-1">
-              <p className="font-bold text-gray-900">Target: {viewLead.listingTitle}</p>
-              <p>Customer: {viewLead.senderName} ({viewLead.senderPhone})</p>
+              <p className="font-bold text-gray-900 flex items-center gap-1.5 flex-wrap">
+                <span>Target:</span>
+                <Link
+                  href={viewLead.listingPublicPath || `/${viewLead.listingSlug || ""}`}
+                  target="_blank"
+                  className="text-blue-700 hover:text-[#FF6E04] hover:underline inline-flex items-center gap-1"
+                >
+                  {viewLead.listingTitle} <ExternalLink className="w-3 h-3 shrink-0" />
+                </Link>
+              </p>
+              <p>Customer: {viewLead.senderName} ({formatCleanLeadPhone(viewLead.senderPhone)})</p>
               <p>Email: {viewLead.senderEmail}</p>
+              <p className="text-[11px] text-gray-500">Received: {fmtDate(viewLead.createdAt)}</p>
               {viewLead.listingOwner && (
                 <p>Owner: {viewLead.listingOwner.name} ({viewLead.listingOwner.phone || viewLead.listingOwner.email})</p>
               )}
@@ -467,9 +499,12 @@ export default function AdminLeadsPage() {
                 )}
               </div>
             </div>
-            <p className="leading-relaxed bg-gray-50 p-3.5 rounded-xl border border-gray-200">
-              {viewLead.message}
-            </p>
+            <div>
+              <p className="font-bold text-gray-800 mb-1.5">Full Message</p>
+              <p className="leading-relaxed bg-gray-50 p-3.5 rounded-xl border border-gray-200 whitespace-pre-wrap break-words max-h-[45vh] overflow-y-auto">
+                {viewLead.message || "—"}
+              </p>
+            </div>
           </div>
         )}
       </Modal>

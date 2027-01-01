@@ -52,13 +52,12 @@ export class ReviewRepository {
   }
 
   async findExistingReview(listingId: number, listingModel: string, email: string) {
-    return prisma.listingReview.findUnique({
+    const cleanEmail = email.trim().toLowerCase();
+    return prisma.listingReview.findFirst({
       where: {
-        listingId_listingModel_email: {
-          listingId,
-          listingModel,
-          email: email.trim().toLowerCase(),
-        },
+        listingId,
+        listingModel,
+        email: { equals: cleanEmail, mode: "insensitive" },
       },
     });
   }

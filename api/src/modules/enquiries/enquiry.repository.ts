@@ -20,10 +20,14 @@ export class EnquiryRepository {
     data: SendEnquiryInput
   ) {
     const cleanCc = (data.countryCode || "+91").trim();
-    const formattedCountryCode = cleanCc.startsWith("+")
-      ? cleanCc
-      : `+${cleanCc.replace(/\D/g, "")}`;
-    const cleanMobile = String(data.mobileNumber).replace(/[^\d]/g, "") || String(data.mobileNumber).trim();
+    const ccDigits = cleanCc.replace(/\D/g, "") || "91";
+    const formattedCountryCode = `+${ccDigits}`;
+    let digits = String(data.mobileNumber).replace(/[^\d]/g, "");
+    // Strip leading country code if caller accidentally sent "+91 7017690266" or "917017690266" (when > 10 digits)
+    if (digits.length > 10 && digits.startsWith(ccDigits)) {
+      digits = digits.slice(ccDigits.length);
+    }
+    const cleanMobile = digits || String(data.mobileNumber).replace(/^\+\d+\s*/, "").trim();
 
     return prisma.$transaction(async (tx) => {
       const enquiry = await tx.listingEnquiry.create({

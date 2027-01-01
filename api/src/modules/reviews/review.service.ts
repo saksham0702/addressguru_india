@@ -14,7 +14,9 @@ export class ReviewService {
     const { listing, modelName } = resolved;
     const existing = await this.repo.findExistingReview(listing.id, modelName, data.email);
     if (existing && !existing.isDeleted) {
-      throw new ConflictError("You have already submitted a review for this listing.");
+      throw new ConflictError(
+        "You have already submitted a review for this listing using this email address. Only one review is allowed per email."
+      );
     }
 
     return this.repo.createOrRestoreReview(

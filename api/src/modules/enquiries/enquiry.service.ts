@@ -71,8 +71,23 @@ export class EnquiryService {
       const leadNumber = rankMap.get(enq.id) || 1;
       // Paid plan listings or Admin/Editor unlock all leads; free listings unlock first 7 chronological leads
       const isUnlocked = isAdminOrEditor || isPaidPlan || leadNumber <= 7;
-      const cc = enq.countryCode || "+91";
-      const rawPhone = enq.mobileNumber || "";
+      const cc = (enq.countryCode || "+91").trim().startsWith("+")
+        ? (enq.countryCode || "+91").trim()
+        : `+${(enq.countryCode || "91").replace(/\D/g, "") || "91"}`;
+      const ccDigits = cc.replace(/\D/g, "");
+      let rawPhone = String(enq.mobileNumber || "").trim();
+      // Defensively strip accidental duplicate country code (e.g. "+91 7017690266")
+      if (rawPhone.startsWith(cc)) {
+        rawPhone = rawPhone.slice(cc.length).trim();
+      } else if (rawPhone.startsWith(`+${ccDigits}`)) {
+        rawPhone = rawPhone.slice(ccDigits.length + 1).trim();
+      } else if (rawPhone.startsWith("+")) {
+        rawPhone = rawPhone.replace(/^\+\d+\s*/, "").trim();
+      }
+      const cleanDigits = rawPhone.replace(/[^\d]/g, "");
+      if (cleanDigits.length > 10 && ccDigits && cleanDigits.startsWith(ccDigits)) {
+        rawPhone = cleanDigits.slice(ccDigits.length);
+      }
 
       return {
         id: enq.id,

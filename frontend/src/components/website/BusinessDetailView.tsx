@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Check, CircleCheck, Eye, Globe, Share2, ShieldCheck, Star, X } from "lucide-react";
+import { Check, CircleCheck, ExternalLink, Eye, Globe, Share2, ShieldCheck, Star, X } from "lucide-react";
 import { BusinessListing, Review } from "@/types";
 import { ClaimModal, ReportModal, ShareModal } from "@/components/common/Modals";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
@@ -176,7 +176,15 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [ratePopOpen, setRatePopOpen] = useState(false);
+  const [externalUrl, setExternalUrl] = useState<string | null>(null);
   const [thanksType, setThanksType] = useState<"claim" | "report" | "rate" | "enquiry" | null>(null);
+
+  const openWebsitePopup = (rawUrl: string) => {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed) return;
+    const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    setExternalUrl(normalized);
+  };
   const [showStickyBar, setShowStickyBar] = useState(false);
   const desktopTitleRef = useRef<HTMLDivElement>(null);
   const mobileTitleRef = useRef<HTMLDivElement>(null);
@@ -941,16 +949,15 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                     </a>
 
                     {listing.websiteLink && (
-                      <a
-                        href={listing.websiteLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => statService.trackEvent("business", listing.slug, "website_visit")}
-                        className="border border-[#EEEEEE] text-[#838383] px-2 h-[35px] rounded flex items-center justify-center hover:bg-gray-50 transition shrink-0"
+                      <button
+                        type="button"
+                        onClick={() => openWebsitePopup(listing.websiteLink!)}
+                        className="border border-[#EEEEEE] text-[#838383] px-2 h-[35px] rounded flex items-center justify-center hover:bg-gray-50 transition shrink-0 cursor-pointer"
                         title="Visit Website"
+                        aria-label="Visit Website"
                       >
                         <Globe className="w-4 h-4 text-[#838383]" />
-                      </a>
+                      </button>
                     )}
                   </div>
 
@@ -1135,15 +1142,13 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
                   <div className="flex flex-wrap justify-between items-center bg-white p-2 px-3 border-t border-gray-200 gap-2 rounded-b-[7px]">
                     {listing.websiteLink && (
-                      <a
-                        href={listing.websiteLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => statService.trackEvent("business", listing.slug, "website_visit")}
-                        className="bg-white border border-gray-300 text-black px-3 py-1.5 text-xs font-semibold rounded hover:bg-gray-50 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => openWebsitePopup(listing.websiteLink!)}
+                        className="bg-white border border-gray-300 text-black px-3 py-1.5 text-xs font-semibold rounded hover:bg-gray-50 transition-colors cursor-pointer"
                       >
                         Visit Website
-                      </a>
+                      </button>
                     )}
                     <button
                       type="button"
@@ -1434,6 +1439,55 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
             >
               Done
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* External Website Redirect Confirmation Popup (AE parity) */}
+      {externalUrl && (
+        <div
+          className="fixed inset-0 z-[1000] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setExternalUrl(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-full bg-orange-50 border border-orange-200 text-[#FF6E04] flex items-center justify-center mx-auto">
+              <ExternalLink className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-gray-900">
+                Leaving AddressGuru India
+              </h3>
+              <p className="text-xs text-gray-600 leading-relaxed">
+                You are visiting an external website outside AddressGuru India. Please verify the link before sharing any personal information.
+              </p>
+            </div>
+            <div className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-[11px] font-mono text-gray-700 break-all">
+              {externalUrl}
+            </div>
+            <div className="flex items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setExternalUrl(null)}
+                className="flex-1 py-2.5 px-4 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 cursor-pointer transition"
+              >
+                Stay Here
+              </button>
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  statService.trackEvent("business", listing.slug, "website_visit");
+                  setExternalUrl(null);
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg bg-[#FF6E04] hover:bg-orange-600 text-xs font-bold text-white shadow-xs transition"
+              >
+                Continue <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           </div>
         </div>
       )}
