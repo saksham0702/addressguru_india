@@ -181,12 +181,13 @@ surlRouter.get(
                       { name: { startsWith: filterToken, mode: "insensitive" } },
                     ],
                   },
-                  select: { id: true, type: true, name: true },
+                  select: { id: true, type: true, name: true, slug: true },
                 });
                 if (featHit) {
-                  if (featHit.type === "COURSE") filters["courses"] = [featHit.id];
-                  else if (featHit.type === "SERVICE") filters["services"] = [featHit.id];
-                  else if (featHit.type === "FACILITY") filters["facilities"] = [featHit.id];
+                  const cleanSlug = featHit.slug.replace(/-(course|facility|service|payment[_-]mode)$/i, "");
+                  if (featHit.type === "COURSE") filters["courses"] = [cleanSlug];
+                  else if (featHit.type === "SERVICE") filters["services"] = [cleanSlug];
+                  else if (featHit.type === "FACILITY") filters["facilities"] = [cleanSlug];
                   else filters["search"] = filterToken;
                 } else if (ftLower) {
                   filters["search"] = filterToken;

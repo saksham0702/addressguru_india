@@ -215,17 +215,15 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
   return result;
 }
 
-function parseArrayQueryParam(val: any): number[] | undefined {
+function parseArrayQueryParam(val: any): Array<number | string> | undefined {
   if (!val) return undefined;
-  if (Array.isArray(val)) {
-    const nums = val.map(Number).filter((n) => Number.isFinite(n) && n > 0);
-    return nums.length > 0 ? nums : undefined;
-  }
-  if (typeof val === "string") {
-    const nums = val.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
-    return nums.length > 0 ? nums : undefined;
-  }
-  return undefined;
+  const rawItems = Array.isArray(val)
+    ? val.map((x) => String(x).trim())
+    : String(val).split(",").map((s) => s.trim());
+  const out = rawItems
+    .filter(Boolean)
+    .map((s) => (/^\d+$/.test(s) ? Number(s) : s));
+  return out.length > 0 ? out : undefined;
 }
 
 function parseStringArrayQueryParam(val: any): string[] | undefined {

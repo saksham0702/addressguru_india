@@ -142,17 +142,63 @@ export class BusinessRepository {
     if (query.leadStatus) where.leadStatus = query.leadStatus;
     if (query.provider) where.provider = query.provider;
 
-    if (query.facilities && query.facilities.length > 0) {
-      where.facilities = { hasSome: query.facilities };
+    const resolveFeatureIds = async (
+      tokens: Array<number | string> | undefined,
+      featureType: "FACILITY" | "SERVICE" | "COURSE" | "PAYMENT_MODE"
+    ): Promise<number[] | undefined> => {
+      if (!tokens || tokens.length === 0) return undefined;
+      const numericIds: number[] = [];
+      const slugCandidates: string[] = [];
+      const suffix = featureType.toLowerCase();
+      for (const t of tokens) {
+        if (typeof t === "number" && Number.isInteger(t) && t > 0) {
+          numericIds.push(t);
+        } else if (typeof t === "string") {
+          const clean = t.trim().toLowerCase();
+          if (!clean) continue;
+          if (/^\d+$/.test(clean)) {
+            numericIds.push(Number(clean));
+          } else {
+            slugCandidates.push(clean);
+            if (!clean.endsWith(`-${suffix}`)) {
+              slugCandidates.push(`${clean}-${suffix}`);
+            }
+          }
+        }
+      }
+      if (slugCandidates.length > 0) {
+        const matched = await prisma.feature.findMany({
+          where: {
+            isDeleted: false,
+            type: featureType,
+            slug: { in: Array.from(new Set(slugCandidates)) },
+          },
+          select: { id: true },
+        });
+        for (const m of matched) numericIds.push(m.id);
+      }
+      const unique = Array.from(new Set(numericIds));
+      return unique.length > 0 ? unique : [-1];
+    };
+
+    const [facIds, svcIds, crsIds, payIds] = await Promise.all([
+      resolveFeatureIds(query.facilities, "FACILITY"),
+      resolveFeatureIds(query.services, "SERVICE"),
+      resolveFeatureIds(query.courses, "COURSE"),
+      resolveFeatureIds(query.paymentModes, "PAYMENT_MODE"),
+    ]);
+
+    if (facIds) {
+      where.facilities = { hasSome: facIds };
     }
-    if (query.services && query.services.length > 0) {
-      where.services = { hasSome: query.services };
+    if (svcIds) {
+      where.services = { hasSome: svcIds };
     }
-    if (query.courses && query.courses.length > 0) {
-      where.courses = { hasSome: query.courses };
+    if (crsIds) {
+      where.courses = { hasSome: crsIds };
     }
-    if (query.paymentModes && query.paymentModes.length > 0) {
-      where.paymentModes = { hasSome: query.paymentModes };
+    if (payIds) {
+      where.paymentModes = { hasSome: payIds };
     }
     if (query.onlyFor && query.onlyFor.length > 0) {
       const onlyForOr: any[] = [];

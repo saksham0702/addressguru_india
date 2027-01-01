@@ -129,10 +129,10 @@ export interface BusinessListingFilterQuery {
   paid?: boolean | undefined;
   search?: string | undefined;
   sort?: "newest" | "oldest" | "popular" | "rating" | "rent_asc" | "rent_desc" | string | undefined;
-  facilities?: number[] | undefined;
-  services?: number[] | undefined;
-  courses?: number[] | undefined;
-  paymentModes?: number[] | undefined;
+  facilities?: Array<number | string> | undefined;
+  services?: Array<number | string> | undefined;
+  courses?: Array<number | string> | undefined;
+  paymentModes?: Array<number | string> | undefined;
   rType?: string | undefined;
   hStar?: number | undefined;
   rentMin?: number | undefined;

@@ -656,25 +656,45 @@ export function CategoryDirectoryView({
   const [verifiedOnly, setVerifiedOnly] = useState(Boolean(initialFilters?.verifiedOnly));
   const [minRating, setMinRating] = useState<number>(0);
 
+  const toCleanFeatureSlug = (f: FeatureFilterItem): string => {
+    const raw = (f.slug || f.name || String(f.id))
+      .toLowerCase()
+      .trim()
+      .replace(/-(course|facility|service|payment[_-]mode)$/i, "")
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    return raw || String(f.id);
+  };
+
+  const buildTokenToNameMap = (items: FeatureFilterItem[] | undefined) => {
+    const m = new Map<string, string>();
+    (items || []).forEach((f) => {
+      m.set(String(f.id), f.name);
+      if (f.slug) m.set(f.slug.toLowerCase(), f.name);
+      m.set(toCleanFeatureSlug(f), f.name);
+    });
+    return m;
+  };
+
   const facilityIdToName = useMemo(
-    () => new Map((categoryFeatures?.facilities || []).map((f) => [String(f.id), f.name])),
+    () => buildTokenToNameMap(categoryFeatures?.facilities),
     [categoryFeatures?.facilities]
   );
   const serviceIdToName = useMemo(
-    () => new Map((categoryFeatures?.services || []).map((s) => [String(s.id), s.name])),
+    () => buildTokenToNameMap(categoryFeatures?.services),
     [categoryFeatures?.services]
   );
   const courseIdToName = useMemo(
-    () => new Map((categoryFeatures?.courses || []).map((c) => [String(c.id), c.name])),
+    () => buildTokenToNameMap(categoryFeatures?.courses),
     [categoryFeatures?.courses]
   );
   const paymentIdToName = useMemo(
-    () => new Map((categoryFeatures?.paymentModes || []).map((p) => [String(p.id), p.name])),
+    () => buildTokenToNameMap(categoryFeatures?.paymentModes),
     [categoryFeatures?.paymentModes]
   );
 
   const resolveInitialNames = (raw: string[] | undefined, map: Map<string, string>) =>
-    (raw || []).map((token) => map.get(token) || token).filter(Boolean);
+    (raw || []).map((token) => map.get(token.toLowerCase()) || map.get(token) || token).filter(Boolean);
 
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>(() =>
     resolveInitialNames(initialFilters?.facilities, facilityIdToName)
@@ -795,10 +815,12 @@ export function CategoryDirectoryView({
       const nextSort = overrides.sort !== undefined ? overrides.sort : initialFilters?.sort || "";
       const nextPage = overrides.page !== undefined ? overrides.page : 1;
 
-      const mapNamesToIds = (names: string[], items: FeatureFilterItem[] | undefined) => {
+      const mapNamesToSlugs = (names: string[], items: FeatureFilterItem[] | undefined) => {
         if (!items || items.length === 0) return [];
-        const byName = new Map(items.map((x) => [x.name.toLowerCase(), String(x.id)]));
-        return names.map((n) => byName.get(n.toLowerCase())).filter((id): id is string => Boolean(id));
+        const byName = new Map(items.map((x) => [x.name.toLowerCase(), toCleanFeatureSlug(x)]));
+        return names
+          .map((n) => byName.get(n.toLowerCase()))
+          .filter((slug): slug is string => Boolean(slug));
       };
 
       if (nextSearch.trim()) params.set("search", nextSearch.trim());
@@ -809,14 +831,14 @@ export function CategoryDirectoryView({
       if (nextSeats > 0) params.set("minSeats", String(nextSeats));
       if (nextRoomPrice > 0) params.set("maxRoomPrice", String(nextRoomPrice));
       if (nextSharing) params.set("roomSharing", nextSharing);
-      const facIds = mapNamesToIds(nextFac, categoryFeatures?.facilities);
-      const srvIds = mapNamesToIds(nextSrv, categoryFeatures?.services);
-      const crsIds = mapNamesToIds(nextCrs, categoryFeatures?.courses);
-      const payIds = mapNamesToIds(nextPay, categoryFeatures?.paymentModes);
-      if (facIds.length > 0) params.set("facilities", facIds.join(","));
-      if (srvIds.length > 0) params.set("services", srvIds.join(","));
-      if (crsIds.length > 0) params.set("courses", crsIds.join(","));
-      if (payIds.length > 0) params.set("paymentModes", payIds.join(","));
+      const facSlugs = mapNamesToSlugs(nextFac, categoryFeatures?.facilities);
+      const srvSlugs = mapNamesToSlugs(nextSrv, categoryFeatures?.services);
+      const crsSlugs = mapNamesToSlugs(nextCrs, categoryFeatures?.courses);
+      const paySlugs = mapNamesToSlugs(nextPay, categoryFeatures?.paymentModes);
+      if (facSlugs.length > 0) params.set("facilities", facSlugs.join(","));
+      if (srvSlugs.length > 0) params.set("services", srvSlugs.join(","));
+      if (crsSlugs.length > 0) params.set("courses", crsSlugs.join(","));
+      if (paySlugs.length > 0) params.set("paymentModes", paySlugs.join(","));
       if (nextSort) params.set("sort_by", nextSort);
       if (nextPage > 1) params.set("page", String(nextPage));
 
