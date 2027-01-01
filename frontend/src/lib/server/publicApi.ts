@@ -4,11 +4,34 @@ import { normalizeBusinessRow } from "@/services/business.service";
 import type {
   BusinessListing,
   Category,
+  JobListing,
   ListingStatus,
   LocationCity,
   MarketplaceListing,
   PropertyListing,
 } from "@/types";
+
+export interface ResolvedSeoPage {
+  matched: boolean;
+  redirectTo?: string;
+  httpStatus?: number;
+  reason?: string;
+  source?: string;
+  module?: "business" | "property" | "marketplace" | "job" | string;
+  url?: string;
+  pattern?: string;
+  isLegacy?: boolean;
+  isCanonical?: boolean;
+  category?: Category;
+  city?: LocationCity & { id: string | number | null };
+  locality?: string | null;
+  limitCount?: number | null;
+  filterToken?: string | null;
+  filters?: Record<string, any>;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  canonicalPath?: string | null;
+}
 
 export interface FeatureOption {
   id: number;
@@ -265,6 +288,7 @@ export const fetchPublicCitiesSlim = cache(async (limit = 80): Promise<LocationC
 
 export async function fetchPropertiesList(params: {
   category?: string;
+  city?: string;
   purpose?: string;
   search?: string;
   page?: number;
@@ -278,6 +302,7 @@ export async function fetchPropertiesList(params: {
       status: "APPROVED",
       isPublished: true,
       category: params.category,
+      city: params.city,
       purpose: params.purpose,
       search: params.search,
       page,
@@ -311,6 +336,7 @@ export async function fetchPropertyBySlug(slug: string): Promise<PropertyListing
 
 export async function fetchMarketplaceList(params: {
   category?: string;
+  city?: string;
   condition?: string;
   search?: string;
   page?: number;
@@ -324,6 +350,7 @@ export async function fetchMarketplaceList(params: {
       status: "APPROVED",
       isPublished: true,
       category: params.category,
+      city: params.city,
       condition: params.condition,
       search: params.search,
       page,
@@ -379,11 +406,110 @@ export async function fetchBankMeta(): Promise<any | null> {
   return res.ok ? res.data : null;
 }
 
-export async function resolveLegacySurl(rawPath: string): Promise<any | null> {
-  const res = await serverGet<any>("/surls/resolve", { path: rawPath }, {
+function normalizeJob(item: any): JobListing {
+  return {
+    ...item,
+    id: String(item.id),
+    title: String(item.title || ""),
+    description: String(item.description || ""),
+    email: item.email || "",
+    countryCode: item.countryCode || "+91",
+    jobType: String(item.jobType || "full-time"),
+    workMode: item.workMode || "On-site",
+    city:
+      typeof item.city === "object" && item.city !== null
+        ? item.city.name || ""
+        : item.city || "",
+    category:
+      typeof item.category === "object" && item.category !== null
+        ? item.category.name || ""
+        : item.category || "",
+    subCategory:
+      typeof item.subCategory === "object" && item.subCategory !== null
+        ? item.subCategory.name || ""
+        : item.subCategory || "",
+    salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
+    salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
+    salaryPeriod: String(item.salaryPeriod || item.salary_period || "monthly").trim().toLowerCase(),
+    companyName: item.companyName || item.contactPersonName || "Employer",
+    companyLogo: item.companyLogo || item.company_logo || item.company?.logo || "",
+    applicantsCount: Number(item.applicantsCount ?? item.applications ?? item._count?.applications ?? 0) || 0,
+    views: Number(item.views ?? 0) || 0,
+    status: String(item.status || "approved").toLowerCase() as ListingStatus,
+  };
+}
+
+export async function fetchJobsList(params: {
+  category?: string;
+  city?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ jobs: JobListing[]; pagination: PaginationMeta }> {
+  const limit = params.limit || 20;
+  const page = params.page || 1;
+  const res = await serverGet<any>(
+    "/jobs",
+    {
+      status: "APPROVED",
+      isPublished: true,
+      category: params.category,
+      city: params.city,
+      search: params.search,
+      page,
+      limit,
+    },
+    { skipCookies: true }
+  );
+  const raw = Array.isArray(res.data?.jobs)
+    ? res.data.jobs
+    : Array.isArray(res.data?.listings)
+      ? res.data.listings
+      : [];
+  const p = res.data?.pagination || {};
+  const total = Number(res.data?.total ?? p.total ?? raw.length);
+  return {
+    jobs: raw.map(normalizeJob),
+    pagination: {
+      total,
+      page: Number(res.data?.page ?? p.page ?? page),
+      limit: Number(res.data?.limit ?? p.limit ?? limit),
+      totalPages: Math.max(1, Number(res.data?.totalPages ?? p.totalPages ?? Math.ceil(total / limit))),
+    },
+  };
+}
+
+export async function resolveLegacySurl(rawPath: string): Promise<ResolvedSeoPage | null> {
+  const res = await serverGet<ResolvedSeoPage>("/surls/resolve", { path: rawPath }, {
     skipCookies: true,
   });
   return res.ok ? res.data : null;
+}
+
+export async function fetchCanonicalUrl(
+  catSlug: string,
+  citySlug: string,
+  moduleKey = "business"
+): Promise<{
+  found: boolean;
+  canonicalPath: string | null;
+  pattern: string | null;
+  isLegacy: boolean;
+}> {
+  const res = await serverGet<any>(
+    "/surls/canonical",
+    { cat: catSlug, city: citySlug, module: moduleKey },
+    { revalidate: 60, skipCookies: true }
+  );
+  if (!res.ok || !res.data) {
+    return { found: false, canonicalPath: null, pattern: null, isLegacy: false };
+  }
+  return {
+    found: Boolean(res.data.found),
+    canonicalPath: res.data.canonicalPath || null,
+    pattern: res.data.pattern || null,
+    isLegacy: Boolean(res.data.isLegacy),
+  };
 }
 
 export async function fetchSeoContentLookup(categorySlug: string, citySlug: string): Promise<any | null> {

@@ -9,6 +9,7 @@ import { useToast } from "@/providers/ToastProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
 import { SafeMediaImage } from "@/components/common/SafeMediaImage";
+import { statService } from "@/services/stat.service";
 
 /* ─── Key-Value item styled identically to AE JobCard IconKeyValue ─── */
 function IconKeyValue({
@@ -72,6 +73,7 @@ export function AEJobCard({ data }: { data: JobListing }) {
   return (
     <Link
       href={slugController.getJobUrl(data.slug)}
+      onClick={() => statService.trackEvent("job", data.slug, "click")}
       className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 hover:border-orange-300 hover:shadow-md transition-all duration-200 group"
     >
       {/* Top header row: Title + Company on left, Star + 44x44 Logo on right */}
@@ -110,11 +112,11 @@ export function AEJobCard({ data }: { data: JobListing }) {
           >
             <Star className="w-4 h-4" fill={saved ? "currentColor" : "none"} />
           </button>
-          <div className="w-11 h-11 rounded-lg border border-gray-200 bg-white overflow-hidden flex items-center justify-center p-1 shrink-0">
+          <div className="w-11 h-11 rounded-lg border border-gray-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
             <SafeMediaImage
               src={data.companyLogo || data.images?.[0]}
               alt={data.companyName}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-cover"
               fallbackTextClassName="text-sm font-black text-orange-600 uppercase select-none"
             />
           </div>

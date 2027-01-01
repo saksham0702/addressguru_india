@@ -1,5 +1,7 @@
 import { enquiryRepository, EnquiryRepository } from "./enquiry.repository.js";
-import { NotFoundError } from "../../common/errors/app-error.js";
+import { NotFoundError, ForbiddenError, BadRequestError } from "../../common/errors/app-error.js";
+import { normalizeListingModel } from "../../common/utils/listing-resolver.js";
+import { sendEnquiryReceivedMail } from "../../lib/mailer.js";
 import type { SendEnquiryInput, MyLeadsQuery, AdminEnquiryQuery } from "./enquiry.types.js";
 
 function maskLeadEmail(email: string): string {
@@ -28,31 +30,47 @@ export class EnquiryService {
       throw new NotFoundError(`Listing '${slug}' of type '${type}' not found`);
     }
 
-    const { listing, modelName } = resolved;
-    const ownerId = (listing as any).createdById ?? null;
+    const { listing, modelName, title } = resolved;
+    const ownerId = listing.createdById ? Number(listing.createdById) : null;
 
-    return this.repo.createEnquiry(listing.id, modelName, listing.slug, ownerId, data);
+    const enquiry = await this.repo.createEnquiry(listing.id, modelName, listing.slug, ownerId, data);
+
+    const ownerEmail = listing.email || listing.createdBy?.email || "";
+    if (ownerEmail) {
+      sendEnquiryReceivedMail({
+        ownerEmail,
+        ownerName: listing.createdBy?.name || listing.contactPersonName || null,
+        listingTitle: title,
+        enquirerName: data.fullName,
+        message: data.message,
+      }).catch(() => {});
+    }
+
+    return enquiry;
   }
 
-  async getMyLeads(userId: number, userRoles: string[] = [], query: MyLeadsQuery) {
+  async getMyLeads(
+    userId: number,
+    userRoles: string[] = [],
+    query: MyLeadsQuery & { status?: string | undefined; search?: string | undefined }
+  ) {
+    const upperRoles = userRoles.map((r) => String(r).toUpperCase());
     const isAdminOrEditor =
-      userRoles.includes("ADMIN") ||
-      userRoles.includes("MODERATOR") ||
-      userRoles.includes("admin") ||
-      userRoles.includes("editor");
+      upperRoles.includes("ADMIN") ||
+      upperRoles.includes("SUPERADMIN") ||
+      upperRoles.includes("MODERATOR") ||
+      upperRoles.includes("EDITOR");
 
-    const { enquiries, total, page, limit, totalPages } = await this.repo.findByOwner(userId, query);
+    const { enquiries, rankMap, summaries, total, categoryCounts, page, limit, totalPages } =
+      await this.repo.findByOwner(userId, query);
 
-    const freeLeadCountsByListing: Record<string, number> = {};
-    const offset = (page - 1) * limit;
-
-    const result = enquiries.map((enq, idx) => {
-      const lidKey = `${enq.listingModel}_${enq.listingId}`;
-      freeLeadCountsByListing[lidKey] = (freeLeadCountsByListing[lidKey] || 0) + 1;
-      const leadIndex = offset + idx + 1;
-
-      // Free plan allows first 7 leads unlocked per owner query page offset; lead 8+ masked unless admin/editor
-      const isUnlocked = isAdminOrEditor || leadIndex <= 7;
+    const result = enquiries.map((enq) => {
+      const modelKey = normalizeListingModel(enq.listingModel) || "BusinessListing";
+      const summary = summaries.get(`${modelKey}:${enq.listingId}`);
+      const isPaidPlan = Boolean(summary?.isPaidPlan);
+      const leadNumber = rankMap.get(enq.id) || 1;
+      // Paid plan listings or Admin/Editor unlock all leads; free listings unlock first 7 chronological leads
+      const isUnlocked = isAdminOrEditor || isPaidPlan || leadNumber <= 7;
       const cc = enq.countryCode || "+91";
       const rawPhone = enq.mobileNumber || "";
 
@@ -61,17 +79,23 @@ export class EnquiryService {
         listingId: enq.listingId,
         listingModel: enq.listingModel,
         listingSlug: enq.listingSlug,
+        listingTitle: summary?.title || enq.listingSlug || "Listing",
+        listingPublicPath: summary?.publicPath || `/${enq.listingSlug || ""}`,
         fullName: enq.fullName,
         message: enq.message,
-        status: enq.status,
+        skills: enq.skills,
+        exp: enq.exp,
+        status: enq.status || "new",
         createdAt: enq.createdAt,
+        isPaidPlan,
         isUnlocked,
         isContactLocked: !isUnlocked,
         freeQuotaExceeded: !isUnlocked,
-        freeLeadNumber: leadIndex,
+        freeLeadNumber: leadNumber,
         countryCode: cc,
         email: isUnlocked ? enq.email : maskLeadEmail(enq.email),
         phone: isUnlocked ? `${cc} ${rawPhone}` : `${cc} ${maskLeadPhone(rawPhone)}`,
+        mobileNumber: isUnlocked ? rawPhone : null,
       };
     });
 
@@ -81,6 +105,7 @@ export class EnquiryService {
     return {
       result,
       total,
+      categoryCounts,
       summary: {
         total,
         paidCount,
@@ -95,10 +120,27 @@ export class EnquiryService {
     };
   }
 
-  async getListingEnquiries(type: string, slug: string, page = 1, limit = 20, status?: string) {
+  async getMyLeadsStats(userId: number) {
+    const data = await this.repo.findByOwner(userId, { page: 1, limit: 1 });
+    return { categoryCounts: data.categoryCounts, total: data.categoryCounts.all };
+  }
+
+  async getListingEnquiries(
+    type: string,
+    slug: string,
+    requesterId: number,
+    isAdmin: boolean,
+    page = 1,
+    limit = 20,
+    status?: string
+  ) {
     const resolved = await this.repo.resolveListing(type, slug);
     if (!resolved) {
       throw new NotFoundError(`Listing '${slug}' of type '${type}' not found`);
+    }
+
+    if (!isAdmin && Number(resolved.listing.createdById || 0) !== Number(requesterId)) {
+      throw new ForbiddenError("You are not authorized to view enquiries for this listing.");
     }
 
     return this.repo.findByListing(resolved.listing.id, resolved.modelName, page, limit, status);
@@ -108,7 +150,22 @@ export class EnquiryService {
     return this.repo.findAllAdmin(query);
   }
 
-  async updateEnquiryStatus(enquiryId: number, status: string) {
+  async updateEnquiryStatus(
+    enquiryId: number,
+    status: string,
+    requesterId: number,
+    isAdmin: boolean
+  ) {
+    if (!Number.isInteger(enquiryId) || enquiryId <= 0) {
+      throw new BadRequestError("Invalid enquiry ID");
+    }
+    const existing = await this.repo.findById(enquiryId);
+    if (!existing) {
+      throw new NotFoundError("Enquiry not found");
+    }
+    if (!isAdmin && Number(existing.listingOwnerId || 0) !== Number(requesterId)) {
+      throw new ForbiddenError("You are not authorized to update this enquiry.");
+    }
     return this.repo.updateStatus(enquiryId, status);
   }
 }

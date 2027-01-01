@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
@@ -45,6 +45,9 @@ import {
 } from "@/components/website/ListingDetailPrimitives";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { propertyService } from "@/services/property.service";
+import { catalogService } from "@/services/catalog.service";
+import { statService } from "@/services/stat.service";
+import { ListingReviewsSection } from "@/components/website/ListingReviewsSection";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
@@ -102,6 +105,7 @@ export default function PropertyDetailPage() {
       | (PropertyListing & { isClaimed?: boolean })
       | undefined;
   }, [properties, slug]);
+  const viewTrackedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!authReady || !slug) return;
@@ -109,7 +113,7 @@ export default function PropertyDetailPage() {
     let active = true;
     setFetchingPreview(true);
     propertyService
-      .getPropertyBySlug(slug, true)
+      .getPropertyBySlug(slug, isPreview)
       .then((res) => {
         if (active) setFetchedProperty(res ? (res as PropertyListing & { isClaimed?: boolean }) : null);
       })
@@ -125,6 +129,13 @@ export default function PropertyDetailPage() {
   }, [slug, cachedProperty, isPreview, authReady, user?.id]);
 
   const property = fetchedProperty || cachedProperty || undefined;
+
+  useEffect(() => {
+    if (property?.slug && !isPreview && viewTrackedRef.current !== property.slug) {
+      viewTrackedRef.current = property.slug;
+      statService.trackEvent("property", property.slug, "view");
+    }
+  }, [property?.slug, isPreview]);
 
   if ((!authReady || loading || fetchingPreview) && !property) {
     return (
@@ -184,6 +195,7 @@ export default function PropertyDetailPage() {
     }
     registerPhoneReveal();
     setPhoneRevealed(true);
+    if (property?.slug) statService.trackEvent("property", property.slug, "call");
   };
 
   const breadcrumbs = [
@@ -399,6 +411,17 @@ export default function PropertyDetailPage() {
               property specifications, location details, and connect directly with the owner
               or authorized representative via AddressGuru India.
             </p>
+
+            <div className="mt-6">
+              <ListingReviewsSection
+                listingType="property"
+                listingId={property.id}
+                listingSlug={property.slug}
+                listingTitle={property.title}
+                initialRating={property.rating}
+                initialReviewCount={property.reviewCount}
+              />
+            </div>
           </div>
 
           {/* Right Sidebar (34%) */}
@@ -464,6 +487,7 @@ export default function PropertyDetailPage() {
                     href={whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => statService.trackEvent("property", property.slug, "whatsapp")}
                     className="py-2 px-3 rounded-lg bg-[#EDFFE6] hover:bg-[#dcfce7] border border-[#25D366]/30 text-[#128C7E] font-bold text-center flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
@@ -567,7 +591,8 @@ export default function PropertyDetailPage() {
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
         listingTitle={property.title}
-        onSubmit={() => {
+        onSubmit={async (payload) => {
+          await catalogService.submitReport("property", property.slug, payload);
           showToast("Thank you. Our moderation team has received your report.");
         }}
       />
@@ -576,8 +601,21 @@ export default function PropertyDetailPage() {
         isOpen={claimOpen}
         onClose={() => setClaimOpen(false)}
         listingTitle={property.title}
-        onSubmit={() => {
-          showToast("Claim request submitted! We will verify your details shortly.");
+        onRequireLogin={openLoginModal}
+        onSubmit={async (data) => {
+          await catalogService.submitClaim({
+            listingId: property.id,
+            listingTitle: property.title,
+            listingSlug: property.slug,
+            listingModel: "Property",
+            claimantName: data.name,
+            claimantEmail: data.email,
+            countryCode: data.countryCode,
+            claimantPhone: data.phone,
+            verificationReason: data.reason,
+            idProofImage: data.idProofImage,
+          });
+          showToast("Claim submitted and pending review! Check your email for 2-step verification instructions.");
         }}
       />
     </>

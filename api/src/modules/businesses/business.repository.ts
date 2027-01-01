@@ -429,7 +429,6 @@ export class BusinessRepository {
       listingId: String(r.listingId),
       listingSlug: r.listingSlug,
       reviewerName: r.fullName,
-      reviewerEmail: r.email,
       rating: r.rating,
       comment: r.reviewText || "",
       status: r.status,

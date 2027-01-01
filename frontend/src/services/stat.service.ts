@@ -83,13 +83,41 @@ export const statService = {
     eventType: StatEventType
   ): Promise<void> {
     if (ENV.USE_MOCK_DATA || !slug) return;
+    if (eventType === "lead" || eventType === "review") return; // tracked server-side
     try {
-      await apiClient.post(`/stats/${type}/${encodeURIComponent(slug)}`, {
-        eventType,
-      });
+      await apiClient.post(
+        `/stats/${type}/${encodeURIComponent(slug)}`,
+        { eventType },
+        { keepalive: true }
+      );
     } catch {
       // Non-blocking analytics
     }
+  },
+
+  async getMyOverview(): Promise<{
+    totalViews: number;
+    totalCalls: number;
+    totalWhatsapp: number;
+    totalEnquiries: number;
+    totalLeads: number;
+    totalWebsiteVisits: number;
+    totalReviews: number;
+    avgRating: number;
+    totalApplications: number;
+    pendingClaims: number;
+    modules: Record<string, any>;
+    dailyTrend: Array<{ date: string; label: string; views: number; calls: number; whatsapp: number; leads: number }>;
+  }> {
+    return apiClient.get("/stats/my-overview");
+  },
+
+  async getAdminOverview(): Promise<any> {
+    return apiClient.get("/stats/admin/overview");
+  },
+
+  async getListingStats(type: "business" | "job" | "property" | "marketplace", slug: string) {
+    return apiClient.get<any>(`/stats/${type}/${encodeURIComponent(slug)}`);
   },
 
   async getCategoryListingCounts(type = "business"): Promise<CategoryListingCounts> {

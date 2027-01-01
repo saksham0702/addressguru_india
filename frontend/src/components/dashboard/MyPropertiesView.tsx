@@ -162,7 +162,16 @@ export function MyPropertiesView() {
                         <Maximize2 size={13} className="text-emerald-500" /> {prop.areaSqFt} sq.ft
                       </span>
                       <span className="flex items-center gap-1 text-blue-600 font-semibold">
-                        Views: {prop.views}
+                        Views: {prop.views || 0}
+                      </span>
+                      <span className="flex items-center gap-1 text-teal-700 font-semibold">
+                        Calls: {prop.callsCount || 0}
+                      </span>
+                      <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                        WA: {prop.whatsappCount || 0}
+                      </span>
+                      <span className="flex items-center gap-1 text-orange-700 font-semibold">
+                        Leads: {prop.enquiriesCount || 0}
                       </span>
                     </div>
 

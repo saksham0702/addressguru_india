@@ -1,6 +1,8 @@
 import { jobRepository, JobRepository } from "./job.repository.js";
 import { prisma } from "../../lib/prisma.js";
-import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
+import { NotFoundError, BadRequestError, ConflictError } from "../../common/errors/app-error.js";
+import { sendJobApplicationReceivedMail } from "../../lib/mailer.js";
+import { ensureSeoPageForListing } from "../surls/surl.service.js";
 import type {
   CreateJobListingInput,
   UpdateJobListingInput,
@@ -55,7 +57,11 @@ export class JobService {
     rejectionReason?: string,
   ) {
     const listing = await this.getJob(idOrSlug);
-    return this.repo.updateStatus(listing.id, status, adminId, rejectionReason);
+    const updated = await this.repo.updateStatus(listing.id, status, adminId, rejectionReason);
+    if (status === "APPROVED" && updated.categoryId && updated.cityId) {
+      ensureSeoPageForListing("job", updated.categoryId, updated.cityId).catch(() => {});
+    }
+    return updated;
   }
 
   async publishJob(identifier: string | number) {
@@ -73,17 +79,69 @@ export class JobService {
     return this.repo.softDelete(listing.id);
   }
 
-  async applyToJob(idOrSlug: string | number, applicationData: Omit<CreateJobApplicationInput, "jobId">) {
+  async applyToJob(
+    idOrSlug: string | number,
+    applicationData: Omit<CreateJobApplicationInput, "jobId"> & {
+      ipAddress?: string | null;
+      userAgent?: string | null;
+    }
+  ) {
     const listing = await this.getJob(idOrSlug);
-    return this.repo.createApplication({
+    if (listing.status !== "APPROVED" || !listing.isPublished) {
+      throw new BadRequestError("This job is not currently accepting applications.");
+    }
+    if (listing.applicationDeadline && new Date(listing.applicationDeadline).getTime() < Date.now()) {
+      throw new BadRequestError("The application deadline for this job has passed.");
+    }
+
+    const cleanEmail = String(applicationData.email || "").trim().toLowerCase();
+    const existing = await this.repo.findApplicationByJobAndEmail(listing.id, cleanEmail);
+    if (existing && !existing.isDeleted) {
+      throw new ConflictError("You have already applied for this job with this email address.");
+    }
+
+    const app = await this.repo.createApplicationWithParity(listing, {
       ...applicationData,
+      email: cleanEmail,
       jobId: listing.id,
-    });
+    }, existing?.isDeleted ? existing.id : undefined);
+
+    const ownerEmail = listing.email || listing.createdBy?.email || "";
+    if (ownerEmail) {
+      sendJobApplicationReceivedMail({
+        ownerEmail,
+        ownerName: listing.contactPersonName || listing.createdBy?.name || null,
+        jobTitle: listing.title,
+        applicantName: applicationData.fullName,
+      }).catch(() => {});
+    }
+
+    return app;
   }
 
-  async getJobApplications(idOrSlug: string | number, page = 1, limit = 20) {
+  async getJobApplications(idOrSlug: string | number, page = 1, limit = 20, status?: string, search?: string) {
     const listing = await this.getJob(idOrSlug);
-    return this.repo.findApplicationsByJob(listing.id, page, limit);
+    return this.repo.findApplicationsByJob(listing.id, page, limit, status, search);
+  }
+
+  async getMyApplications(userId: number, email?: string | null, page = 1, limit = 20) {
+    return this.repo.findApplicationsByApplicant(userId, email ?? null, page, limit);
+  }
+
+  async listAdminApplications(params: { page?: number | undefined; limit?: number | undefined; status?: string | undefined; search?: string | undefined }) {
+    return this.repo.findAllApplicationsAdmin(params);
+  }
+
+  async updateApplicationStatus(
+    idOrSlug: string | number,
+    appId: number,
+    body: { status?: string | undefined; adminNote?: string | null | undefined; isRead?: boolean | undefined }
+  ) {
+    if (!Number.isInteger(appId) || appId <= 0) throw new BadRequestError("Invalid application ID");
+    const listing = await this.getJob(idOrSlug);
+    const updated = await this.repo.updateApplicationStatus(listing.id, appId, body);
+    if (!updated) throw new NotFoundError("Application not found for this job");
+    return updated;
   }
 }
 

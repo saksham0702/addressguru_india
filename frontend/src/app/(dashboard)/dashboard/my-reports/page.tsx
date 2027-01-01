@@ -11,6 +11,7 @@ const PAGE_SIZE = 20;
 
 export default function MyReportsPage() {
   const { authReady, isAuthenticated } = useAuth();
+  const [scope, setScope] = useState<"my-listings" | "my-reports">("my-listings");
   const [reports, setReports] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -26,7 +27,7 @@ export default function MyReportsPage() {
         total: number;
         page: number;
         totalPages: number;
-      }>("/reports", { scope: "my-listings", page, limit: PAGE_SIZE });
+      }>("/reports", { scope, page, limit: PAGE_SIZE });
       setReports(Array.isArray(data?.reports) ? data.reports : []);
       setTotal(Number(data?.total || 0));
       setTotalPages(Math.max(1, Number(data?.totalPages || 1)));
@@ -35,7 +36,7 @@ export default function MyReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [authReady, isAuthenticated, page]);
+  }, [authReady, isAuthenticated, scope, page]);
 
   useEffect(() => {
     loadReports();
@@ -51,6 +52,37 @@ export default function MyReportsPage() {
         <p className="text-xs text-slate-500 mt-1">
           View reports filed against your listings or submitted by your account.
         </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setScope("my-listings");
+            setPage(1);
+          }}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            scope === "my-listings"
+              ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+              : "bg-white text-slate-700 border-slate-200 hover:border-orange-300"
+          }`}
+        >
+          Reports on My Listings
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setScope("my-reports");
+            setPage(1);
+          }}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            scope === "my-reports"
+              ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+              : "bg-white text-slate-700 border-slate-200 hover:border-orange-300"
+          }`}
+        >
+          Reports I Submitted
+        </button>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
@@ -78,16 +110,19 @@ export default function MyReportsPage() {
                     <td className="py-3 px-4 max-w-[200px] truncate">
                       <Link
                         href={
-                          rep.listingModel === "PropertyListing"
+                          rep.listingPublicPath ||
+                          (rep.listingModel === "PropertyListing"
                             ? `/properties/${rep.listingSlug}`
                             : rep.listingModel === "MarketplaceListing"
                               ? `/marketplace/${rep.listingSlug}`
-                              : `/${rep.listingSlug}`
+                              : rep.listingModel === "Job"
+                                ? `/jobs/${rep.listingSlug}`
+                                : `/${rep.listingSlug}`)
                         }
                         target="_blank"
                         className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
                       >
-                        {rep.listingSlug || rep.listingId} <ExternalLink className="w-3 h-3" />
+                        {rep.listingTitle || rep.listingSlug || rep.listingId} <ExternalLink className="w-3 h-3" />
                       </Link>
                     </td>
                     <td className="py-3 px-4 text-slate-600">{rep.listingModel}</td>

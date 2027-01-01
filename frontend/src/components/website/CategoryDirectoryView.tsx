@@ -13,6 +13,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { DEFAULT_COUNTRY_CODE, validatePhoneDigits } from "@/utils/phone";
 import { apiClient } from "@/lib/http/apiClient";
+import { useCanonicalCategoryMap } from "@/hooks/useCanonicalCategoryMap";
 import { ENV } from "@/config/env";
 
 /* ─── Inline Lead Card matching AE InlineLeadCard.js 1:1 ─── */
@@ -739,6 +740,7 @@ export function CategoryDirectoryView({
   const servicesLabel = isBanquetCategory ? "Event Type" : "Services";
   const cityName = city?.name || "India";
   const citySlug = (city?.slug || "delhi").toLowerCase();
+  const { getCanonicalCategoryUrl } = useCanonicalCategoryMap(city?.slug, "business");
 
   const subCategories = categoryFeatures?.subCategories || [];
   const onlyForOptions = categoryFeatures?.onlyForOptions || [];
@@ -1208,11 +1210,11 @@ export function CategoryDirectoryView({
         {/* Sticky Desktop Header + Filter Bar with whitish bottom fade */}
         <div className="md:sticky md:top-[70px] z-30 bg-white pt-1 relative">
           {/* BreadCrumbs */}
-          <div className="mt-2 px-2.5 md:px-0">
+          <div className="mt-2 px-0">
             <Breadcrumbs
               items={[
                 ...(category
-                  ? [{ label: category.name, href: `/${category.slug}/${citySlug}` }]
+                  ? [{ label: category.name, href: getCanonicalCategoryUrl(category.slug, city?.slug) }]
                   : []),
                 ...(city
                   ? [{ label: `${city.name} (${totalDisplayCount.toLocaleString("en-IN")} listings)` }]
@@ -1222,7 +1224,7 @@ export function CategoryDirectoryView({
           </div>
 
           {/* Heading — exact AE classes & sizing */}
-          <h1 className="font-semibold text-[15px] md:text-[20px] capitalize leading-tight mt-2 mb-1 px-2.5 md:px-0 text-black flex items-baseline gap-2 flex-wrap">
+          <h1 className="font-semibold text-[15px] md:text-[20px] capitalize leading-tight mt-2 mb-1 px-0 text-black flex items-baseline gap-2 flex-wrap">
             <span>{title}</span>
             {totalDisplayCount > 0 && (
               <span className="text-xs md:text-sm font-medium text-gray-500 normal-case">
@@ -1238,7 +1240,7 @@ export function CategoryDirectoryView({
             const visiblePills = quickPills.items.slice(0, 9);
             const extraPills = quickPills.items.slice(9);
             return (
-              <div className="relative px-2.5 md:px-0 pt-1.5 pb-1 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap hide-scroll">
+              <div className="relative px-0 pt-1.5 pb-1 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap hide-scroll">
                 <button
                   type="button"
                   onClick={() => applyQuickPill("")}
@@ -1315,7 +1317,7 @@ export function CategoryDirectoryView({
 
         {/* ─── DESKTOP FILTER BAR (exact AE FilterBar.js) ─── */}
         <div className="w-full border-b border-gray-200 md:border-b-0 pb-1">
-          <div className="max-md:hidden flex items-center md:w-full px-2 py-1.5 rounded-xl bg-white">
+          <div className="max-md:hidden flex items-center md:w-full px-0 py-1.5 rounded-xl bg-white">
             <div ref={filterRowRef} className="relative z-40 flex items-center gap-2 flex-wrap">
               {/* Search input */}
               <div className="relative flex items-center">
@@ -1862,7 +1864,7 @@ export function CategoryDirectoryView({
         {/* ─── RESULTS + RIGHT STICKY SIDEBAR (exact AE SearchResult.js layout) ─── */}
         <div className="flex w-full max-w-full gap-4 items-start">
           <div className="flex flex-col my-2 md:my-4 gap-2 w-full max-w-full min-w-0 max-md:mb-32">
-            <div className="bg-white w-full max-w-full rounded-lg md:pl-2">
+            <div className="bg-white w-full max-w-full rounded-lg md:pl-0">
               {filtered.length === 0 ? (
                 <div className="flex justify-center items-center py-12 px-4">
                   <div className="flex flex-col items-center text-center max-w-md w-full">

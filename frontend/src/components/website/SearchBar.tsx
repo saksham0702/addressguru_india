@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/providers/AuthProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { searchController } from "@/controllers/search.controller";
+import { useCanonicalCategoryMap } from "@/hooks/useCanonicalCategoryMap";
 import { SearchSuggestion } from "@/types";
 import { CityDropdown } from "./CityDropdown";
 
@@ -44,6 +45,7 @@ export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header
   const router = useRouter();
   const { city } = useAuth();
   const { categories, cities } = useClassifieds();
+  const { canonicalMap, getCanonicalCategoryUrl } = useCanonicalCategoryMap(city, "business");
 
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -60,13 +62,13 @@ export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header
       return;
     }
     const timer = setTimeout(async () => {
-      const res = await searchController.getSuggestions(q, city, categories);
+      const res = await searchController.getSuggestions(q, city, categories, canonicalMap);
       setSuggestions(res);
       setShowDropdown(res.length > 0);
       setActiveIndex(-1);
     }, 250);
     return () => clearTimeout(timer);
-  }, [query, city, categories]);
+  }, [query, city, categories, canonicalMap]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -85,10 +87,10 @@ export function SearchBar({ variant = "banner" }: { variant?: "banner" | "header
     const q = (raw ?? query).trim();
     setShowDropdown(false);
     if (!q) {
-      router.push(`/digital-marketing-agency/${city.toLowerCase().replace(/\s+/g, "-")}`);
+      router.push(getCanonicalCategoryUrl("digital-marketing-agency"));
       return;
     }
-    const res = await searchController.resolveQuery(q, city, categories, cities);
+    const res = await searchController.resolveQuery(q, city, categories, cities, canonicalMap);
     if (res.redirectUrl) {
       router.push(res.redirectUrl);
     } else {

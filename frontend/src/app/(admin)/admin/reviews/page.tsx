@@ -4,31 +4,55 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Star, CheckCircle2, Clock, MessageSquare, Eye, Trash2, XCircle } from "lucide-react";
 import { catalogService } from "@/services/catalog.service";
+import { apiClient } from "@/lib/http/apiClient";
+import { useAuth } from "@/providers/AuthProvider";
 import { Review, ListingStatus } from "@/types";
 import { useToast } from "@/providers/ToastProvider";
 import { fmtDate } from "@/utils/formatters";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 
+const PAGE_SIZE = 20;
+
 export default function AdminReviewsPage() {
+  const { authReady } = useAuth();
   const { showToast } = useToast();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [counts, setCounts] = useState({ total: 0, pending: 0, approved: 0, rejected: 0 });
+  const [avgRating, setAvgRating] = useState(0);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  const [moduleFilter, setModuleFilter] = useState("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [viewReview, setViewReview] = useState<Review | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Review | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
   const loadReviews = useCallback(async () => {
+    if (!authReady || !apiClient.hasAuthToken()) return;
     setLoading(true);
     try {
       const data = await catalogService.getAdminReviews({
-        limit: 100,
-        status: statusFilter === "all" ? undefined : statusFilter,
+        page,
+        limit: PAGE_SIZE,
+        ...(statusFilter !== "all" ? { status: statusFilter } : {}),
+        ...(moduleFilter !== "all" ? { listingModel: moduleFilter } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
       });
       setReviews(data.reviews);
+      setAvgRating(Number(data.averageRating || 0));
+      setTotalPages(Math.max(1, Number(data.totalPages || 1)));
       setCounts({
-        total: Number(data.counts?.total ?? data.total ?? data.reviews.length),
+        total: Number(data.counts?.total ?? data.total ?? 0),
         pending: Number(data.counts?.pending ?? 0),
         approved: Number(data.counts?.approved ?? 0),
         rejected: Number(data.counts?.rejected ?? 0),
@@ -38,31 +62,16 @@ export default function AdminReviewsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [authReady, page, statusFilter, moduleFilter, debouncedSearch]);
 
   useEffect(() => {
     loadReviews();
   }, [loadReviews]);
 
-  const avgRating =
-    reviews.length > 0
-      ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1)
-      : "0.0";
-
-  const filtered = reviews.filter((r) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      r.reviewerName.toLowerCase().includes(q) ||
-      (r.listingTitle || "").toLowerCase().includes(q) ||
-      r.comment.toLowerCase().includes(q)
-    );
-  });
-
   const setReviewStatus = async (id: string, status: ListingStatus) => {
     try {
       await catalogService.updateReviewStatus(id, status);
-      showToast(`Review marked as ${status}`);
+      showToast(`Review marked as ${status} & listing rating updated`);
       loadReviews();
     } catch (e: any) {
       showToast(e?.message || "Failed to update review status", "error");
@@ -73,7 +82,7 @@ export default function AdminReviewsPage() {
     if (!deleteTarget) return;
     try {
       await catalogService.deleteReview(deleteTarget.id);
-      showToast("Review deleted");
+      showToast("Review deleted & listing rating recalculated");
       setDeleteTarget(null);
       loadReviews();
     } catch (e: any) {
@@ -86,9 +95,9 @@ export default function AdminReviewsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {[
           { label: "Total Reviews", val: counts.total, icon: MessageSquare, cls: "bg-blue-50 text-blue-600" },
-          { label: "Sample Avg Rating", val: `${avgRating} ★`, icon: Star, cls: "bg-amber-50 text-amber-600" },
+          { label: "Avg Approved Rating", val: `${avgRating.toFixed(1)} ★`, icon: Star, cls: "bg-amber-50 text-amber-600" },
           { label: "Approved", val: counts.approved, icon: CheckCircle2, cls: "bg-emerald-50 text-emerald-600" },
-          { label: "Pending Review", val: counts.pending, icon: Clock, cls: "bg-orange-50 text-orange-600" },
+          { label: "Pending Approval", val: counts.pending, icon: Clock, cls: "bg-orange-50 text-orange-600" },
         ].map((s) => {
           const Icon = s.icon;
           return (
@@ -109,32 +118,66 @@ export default function AdminReviewsPage() {
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 shadow-2xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-base font-bold text-slate-900">
-            Customer Reviews Moderation ({filtered.length} shown)
-          </h1>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="px-5 py-4 border-b border-gray-200 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-base font-bold text-slate-900">
+              Reviews Moderation (All 4 Modules)
+            </h1>
             <input
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reviewer or business..."
-              className="px-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-52"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search reviewer, email or listing..."
+              className="px-3 py-1.5 text-xs rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-60"
             />
-            {["all", "approved", "pending", "rejected"].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
-                  statusFilter === st
-                    ? "bg-orange-500 border-orange-500 text-white"
-                    : "bg-gray-50 border-gray-200 text-gray-600"
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "all", label: "All Modules" },
+                { key: "BusinessListing", label: "Business" },
+                { key: "PropertyListing", label: "Properties" },
+                { key: "MarketplaceListing", label: "Marketplace" },
+                { key: "Job", label: "Jobs" },
+              ].map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => {
+                    setModuleFilter(m.key);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-lg font-bold border cursor-pointer ${
+                    moduleFilter === m.key
+                      ? "bg-slate-900 border-slate-900 text-white"
+                      : "bg-gray-50 border-gray-200 text-gray-600"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {["all", "pending", "approved", "rejected"].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
+                    statusFilter === st
+                      ? "bg-orange-500 border-orange-500 text-white"
+                      : "bg-gray-50 border-gray-200 text-gray-600"
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -154,21 +197,24 @@ export default function AdminReviewsPage() {
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr><td colSpan={7} className="py-10 text-center text-gray-400">Loading reviews...</td></tr>
-              ) : filtered.length === 0 ? (
+              ) : reviews.length === 0 ? (
                 <tr><td colSpan={7} className="py-10 text-center text-gray-400">No reviews found.</td></tr>
               ) : (
-                filtered.map((rev) => (
+                reviews.map((rev) => (
                   <tr key={rev.id} className="hover:bg-orange-50/20">
-                    <td className="py-3 px-4 font-bold text-gray-900">{rev.reviewerName}</td>
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-gray-900">{rev.reviewerName}</p>
+                      {rev.reviewerEmail && <p className="text-[11px] text-gray-400">{rev.reviewerEmail}</p>}
+                    </td>
                     <td className="py-3 px-4 font-bold text-amber-600">{rev.rating} ★</td>
                     <td className="py-3 px-4 max-w-[200px] truncate">
-                      {(rev as any).listingSlug ? (
-                        <Link href={`/${(rev as any).listingSlug}`} target="_blank" className="text-blue-600 hover:underline font-medium">
-                          {rev.listingTitle || (rev as any).listingSlug}
-                        </Link>
-                      ) : (
-                        rev.listingTitle
-                      )}
+                      <Link
+                        href={rev.listingPublicPath || `/${rev.listingSlug || ""}`}
+                        target="_blank"
+                        className="text-blue-600 hover:underline font-medium"
+                      >
+                        {rev.listingTitle || rev.listingSlug}
+                      </Link>
                     </td>
                     <td className="py-3 px-4 max-w-xs text-gray-600 truncate">{rev.comment}</td>
                     <td className="py-3 px-4">
@@ -203,6 +249,30 @@ export default function AdminReviewsPage() {
             </tbody>
           </table>
         </div>
+
+        {totalPages > 1 && (
+          <div className="px-5 py-3 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+            <span>Page {page} of {totalPages}</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {viewReview && (

@@ -49,6 +49,7 @@ const DASHBOARD_NAV = [
   { label: "Blogs", href: "/dashboard/blogs", icon: FileText },
   { label: "My leads", href: "/dashboard/my-leads", icon: Users },
   { label: "My Engagements", href: "/dashboard/my-engagements", icon: MessageSquare },
+  { label: "My Claims", href: "/dashboard/my-claims", icon: ShieldCheck },
   { label: "My Reviews", href: "/dashboard/my-reviews", icon: Star },
   { label: "My Reports", href: "/dashboard/my-reports", icon: ShieldAlert },
   { label: "Payment History", href: "/dashboard/payment-history", icon: CreditCard },
@@ -220,12 +221,12 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           {/* AE Bottom Dashed Need Help + Live Support */}
           <div className="border-t p-4 border-gray-200 flex flex-col items-center gap-3">
             <Link
-              href="/faq"
+              href="/contact-us"
               className="w-[88%] mx-auto bg-[#FFF8F3] text-center flex flex-col items-center justify-around p-3 border-orange-500 border-dashed border rounded-xl hover:bg-orange-50 transition"
             >
               <h4 className="font-semibold text-xs text-gray-900">Need Help</h4>
               <p className="text-[11px] font-medium tracking-tight text-gray-600">
-                Check our FAQ documentation
+                Contact our support team
               </p>
             </Link>
 

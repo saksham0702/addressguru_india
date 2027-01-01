@@ -1,6 +1,7 @@
 import { marketplaceRepository, MarketplaceRepository } from "./marketplace.repository.js";
 import { prisma } from "../../lib/prisma.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
+import { ensureSeoPageForListing } from "../surls/surl.service.js";
 import type {
   CreateMarketplaceListingInput,
   UpdateMarketplaceListingInput,
@@ -58,7 +59,11 @@ export class MarketplaceService {
     rejectionReason?: string,
   ) {
     const listing = await this.getMarketplaceItem(idOrSlug);
-    return this.repo.updateStatus(listing.id, status, adminId, rejectionReason);
+    const updated = await this.repo.updateStatus(listing.id, status, adminId, rejectionReason);
+    if (status === "APPROVED" && updated.categoryId && updated.cityId) {
+      ensureSeoPageForListing("marketplace", updated.categoryId, updated.cityId).catch(() => {});
+    }
+    return updated;
   }
 
   async markAsSold(idOrSlug: string | number) {

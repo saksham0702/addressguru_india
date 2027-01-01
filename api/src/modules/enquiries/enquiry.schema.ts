@@ -1,13 +1,32 @@
 import { z } from "zod";
 
+export const ALLOWED_ENQUIRY_STATUSES = [
+  "new",
+  "interested",
+  "by_mistake",
+  "not_interested",
+  "converted",
+  "fake",
+  "wrong_information",
+  "pending",
+  "reviewing",
+  "shortlisted",
+  "interview",
+  "offered",
+  "hired",
+  "accepted",
+  "rejected",
+  "withdrawn",
+] as const;
+
 export const sendEnquirySchema = z.object({
-  fullName: z.string().min(2, "Full name is required"),
-  email: z.string().email("Valid email is required"),
-  countryCode: z.string().optional(),
-  mobileNumber: z.string().min(6, "Valid mobile number is required"),
-  message: z.string().max(2000).optional().nullable(),
-  skills: z.string().max(500).optional().nullable(),
-  exp: z.string().max(100).optional().nullable(),
+  fullName: z.string().trim().min(2, "Full name is required").max(120),
+  email: z.string().trim().email("Valid email is required").max(150),
+  countryCode: z.string().trim().max(10).optional(),
+  mobileNumber: z.string().trim().min(6, "Valid mobile number is required").max(20),
+  message: z.string().trim().max(2000).optional().nullable(),
+  skills: z.string().trim().max(500).optional().nullable(),
+  exp: z.string().trim().max(100).optional().nullable(),
 });
 
 export const enquiryParamsSchema = z.object({
@@ -16,5 +35,5 @@ export const enquiryParamsSchema = z.object({
 });
 
 export const updateEnquiryStatusSchema = z.object({
-  status: z.string().min(1, "Status is required"),
+  status: z.enum(ALLOWED_ENQUIRY_STATUSES),
 });

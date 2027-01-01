@@ -154,7 +154,9 @@ export interface BusinessListing {
   reviewCount: number;
   views: number;
   callsCount?: number;
+  whatsappCount?: number;
   enquiriesCount?: number;
+  websiteVisitsCount?: number;
   isVerified: boolean;
   isTrusted: boolean;
   isClaimed?: boolean;
@@ -232,6 +234,13 @@ export interface PropertyListing {
   phone: string;
   email: string;
   views: number;
+  callsCount?: number;
+  whatsappCount?: number;
+  enquiriesCount?: number;
+  websiteVisitsCount?: number;
+  rating?: number;
+  reviewCount?: number;
+  isClaimed?: boolean;
   featured?: boolean;
   isVerified?: boolean;
   isSold?: boolean;
@@ -270,6 +279,13 @@ export interface MarketplaceListing {
   phone: string;
   email: string;
   views: number;
+  callsCount?: number;
+  whatsappCount?: number;
+  enquiriesCount?: number;
+  websiteVisitsCount?: number;
+  rating?: number;
+  reviewCount?: number;
+  isClaimed?: boolean;
   isVerified?: boolean;
   isSold?: boolean;
   rejectionReason?: string;
@@ -315,8 +331,16 @@ export interface JobListing {
   email: string;
   applicantsCount: number;
   views: number;
+  callsCount?: number;
+  whatsappCount?: number;
+  enquiriesCount?: number;
+  websiteVisitsCount?: number;
+  rating?: number;
+  reviewCount?: number;
+  isClaimed?: boolean;
   impressions?: number;
   clicks?: number;
+  applicationClicks?: number;
   plan?: Plan;
   rejectionReason?: string;
   approvedByName?: string;
@@ -334,12 +358,24 @@ export interface Enquiry {
   listingId: string;
   listingTitle: string;
   listingSlug?: string;
+  listingModel?: string;
+  listingPublicPath?: string;
   listingType: "business" | "property" | "marketplace" | "job";
   senderName: string;
   senderEmail: string;
   senderPhone: string;
+  countryCode?: string;
+  mobileNumber?: string | null;
   message: string;
-  status: "new" | "contacted" | "converted" | "closed";
+  skills?: string | null;
+  exp?: string | null;
+  status: string;
+  isPaidPlan?: boolean;
+  isUnlocked?: boolean;
+  isContactLocked?: boolean;
+  freeQuotaExceeded?: boolean;
+  freeLeadNumber?: number;
+  listingOwner?: { id?: number | string; name?: string; email?: string; phone?: string } | null;
   createdAt: string;
 }
 
@@ -347,7 +383,12 @@ export interface Review {
   id: string;
   listingId: string;
   listingTitle?: string;
+  listingSlug?: string;
+  listingModel?: string;
+  listingPublicPath?: string;
+  listingType?: "business" | "property" | "marketplace" | "job";
   reviewerName: string;
+  reviewerEmail?: string;
   reviewerAvatar?: string;
   rating: number;
   comment: string;
@@ -361,13 +402,20 @@ export interface ClaimRequest {
   listingId: string;
   listingTitle: string;
   listingSlug: string;
-  listingModel: "Business" | "Property" | "Marketplace" | "Job";
+  listingModel: "Business" | "Property" | "Marketplace" | "Job" | "BusinessListing" | "PropertyListing" | "MarketplaceListing";
+  listingPublicPath?: string;
+  listingIsClaimed?: boolean;
   claimantName: string;
   claimantEmail: string;
   claimantPhone: string;
+  countryCode?: string;
   verificationReason: string;
   proofDocumentUrl?: string;
+  proofDocument?: string;
+  adminNote?: string;
+  currentOwner?: { id?: number | string; name?: string; email?: string } | null;
   status: ListingStatus;
+  reviewedAt?: string;
   createdAt: string;
 }
 

@@ -19,6 +19,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, formatDeduplicatedAddress } from "@/utils/formatters";
+import { statService } from "@/services/stat.service";
 import { resolveMediaUrl } from "@/config/env";
 
 export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
@@ -65,6 +66,7 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
     }
     registerPhoneReveal();
     setShowNumber(true);
+    statService.trackEvent("property", data.slug, "call");
   };
 
   const waDigits = `${data.countryCode || "+91"}${data.phone || ""}`.replace(/[^0-9]/g, "");
@@ -226,6 +228,10 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
               href={whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                statService.trackEvent("property", data.slug, "whatsapp");
+              }}
               className="flex items-center justify-center w-8 h-8 rounded-md bg-[#25D366] text-white hover:bg-[#20bd5b] transition shrink-0 font-bold text-xs"
               title="WhatsApp"
             >

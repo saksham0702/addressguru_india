@@ -21,7 +21,9 @@ import {
 import { JobListing } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useAuth } from "@/providers/AuthProvider";
+import { useToast } from "@/providers/ToastProvider";
 import { jobService } from "@/services/job.service";
+import { ENV } from "@/config/env";
 import { slugController } from "@/controllers/slug.controller";
 import { formatCurrency, fmtDate } from "@/utils/formatters";
 import { SafeMediaImage } from "@/components/common/SafeMediaImage";
@@ -33,14 +35,73 @@ import { PostAdsModal } from "./PostAdsModal";
 /* ─── Exact AE MyJobListings Port ─── */
 export function MyJobsView() {
   const { user, authReady } = useAuth();
-  const { myJobs: contextJobs, enquiries, deleteJob } = useClassifieds();
+  const { showToast } = useToast();
+  const { myJobs: contextJobs, deleteJob } = useClassifieds();
   const [freshJobs, setFreshJobs] = useState<JobListing[] | null>(null);
   const [search, setSearch] = useState("");
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const [applicantsJob, setApplicantsJob] = useState<JobListing | null>(null);
+  const [jobApps, setJobApps] = useState<any[]>([]);
+  const [appsLoading, setAppsLoading] = useState(false);
   const [upgradeTarget, setUpgradeTarget] = useState<JobListing | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobListing | null>(null);
+
+  useEffect(() => {
+    if (!applicantsJob) {
+      setJobApps([]);
+      return;
+    }
+    let active = true;
+    setAppsLoading(true);
+    jobService
+      .getJobApplications(applicantsJob.slug, { limit: 100 })
+      .then((res) => {
+        if (active) setJobApps(res.applications);
+      })
+      .catch(() => {
+        if (active) setJobApps([]);
+      })
+      .finally(() => {
+        if (active) setAppsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [applicantsJob]);
+
+  const handleUpdateAppStatus = async (slug: string, appId: number | string, status: string) => {
+    try {
+      await jobService.updateApplicationStatus(slug, appId, { status });
+      setJobApps((prev) => prev.map((a) => (a.id === appId ? { ...a, status } : a)));
+      showToast(`Applicant marked as ${status}`);
+    } catch (err: any) {
+      showToast(err?.message || "Failed to update applicant status", "error");
+    }
+  };
+
+  const handleDownloadResume = async (downloadUrl: string) => {
+    try {
+      const base = ENV.API_URL.replace(/\/api\/v1\/?$/, "");
+      const fullUrl = downloadUrl.startsWith("http") ? downloadUrl : `${base}${downloadUrl}`;
+      const token =
+        typeof window !== "undefined"
+          ? sessionStorage.getItem("impersonationToken") ||
+            localStorage.getItem("ag_token") ||
+            localStorage.getItem("authToken") ||
+            localStorage.getItem("token")
+          : null;
+      const res = await fetch(fullUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Unable to download resume");
+      const blob = await res.blob();
+      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+    } catch (err: any) {
+      showToast(err?.message || "Failed to download resume", "error");
+    }
+  };
 
   useEffect(() => {
     if (!authReady || !user?.id) return;
@@ -182,8 +243,9 @@ export function MyJobsView() {
                   ? `Up to ${formatCurrency(job.salaryMax)}${periodSuffix}`
                   : "Best in Industry";
               const viewsCount = Number(job.views ?? 0) || 0;
-              const impressions = viewsCount;
-              const clicks = Number((job as unknown as Record<string, unknown>).clicks ?? 0) || 0;
+              const impressions = Number(job.impressions ?? 0) || 0;
+              const clicks = Number(job.clicks ?? 0) || 0;
+              const applyClicks = Number(job.applicationClicks ?? 0) || 0;
               const applicantsCount = Number(job.applicantsCount ?? 0) || 0;
 
               return (
@@ -283,7 +345,7 @@ export function MyJobsView() {
                               Apply Clicks
                             </span>
                             <span className="text-xs lg:text-sm font-bold text-emerald-600">
-                              {applicantsCount}
+                              {applyClicks}
                             </span>
                           </div>
                           <button
@@ -392,25 +454,50 @@ export function MyJobsView() {
         isOpen={Boolean(applicantsJob)}
         onClose={() => setApplicantsJob(null)}
         title={`Applicants — ${applicantsJob?.title || ""}`}
-        maxWidth="max-w-lg"
+        maxWidth="max-w-2xl"
       >
         {applicantsJob && (
-          <div className="space-y-3 text-xs">
-            {enquiries.filter((e) => e.listingType === "job").length === 0 ? (
-              <p className="text-gray-500 py-4 text-center">No applications logged yet.</p>
+          <div className="space-y-3 text-xs max-h-[65vh] overflow-y-auto pr-1">
+            {appsLoading ? (
+              <p className="text-gray-400 py-6 text-center">Loading applicants...</p>
+            ) : jobApps.length === 0 ? (
+              <p className="text-gray-500 py-6 text-center">No applications received for this job yet.</p>
             ) : (
-              enquiries
-                .filter((e) => e.listingType === "job")
-                .map((app) => (
-                  <div key={app.id} className="p-3 rounded-xl bg-gray-50 border border-gray-200 space-y-1">
-                    <div className="flex justify-between font-bold text-gray-900">
-                      <span>{app.senderName}</span>
-                      <span className="text-blue-600">{app.senderPhone}</span>
+              jobApps.map((app) => (
+                <div key={app.id} className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-gray-900">{app.fullName}</p>
+                      <p className="text-gray-500">{app.email} {app.phone ? `· ${app.phone}` : ""}</p>
                     </div>
-                    <p className="text-gray-500">{app.senderEmail}</p>
-                    <p className="text-gray-700">{app.message}</p>
+                    <select
+                      value={app.status || "pending"}
+                      onChange={(e) => handleUpdateAppStatus(applicantsJob.slug, app.id, e.target.value)}
+                      className="px-2 py-1 rounded-lg border border-gray-300 bg-white text-[11px] font-semibold capitalize"
+                    >
+                      {["pending", "reviewing", "shortlisted", "interview", "offered", "hired", "rejected"].map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
                   </div>
-                ))
+                  {(app.totalExperience !== null && app.totalExperience !== undefined) && (
+                    <p className="text-[11px] text-gray-600 font-medium">Experience: {app.totalExperience} yrs</p>
+                  )}
+                  {app.coverLetter && <p className="text-gray-700 leading-relaxed">{app.coverLetter}</p>}
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] text-gray-400">{fmtDate(app.createdAt)}</span>
+                    {app.resumeDownloadUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadResume(app.resumeDownloadUrl)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        <FileText size={12} /> Download Resume
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
             )}
           </div>
         )}

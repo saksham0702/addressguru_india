@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -33,8 +33,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
-import { useListings } from "@/providers/ListingsProvider";
-import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import { cn } from "@/utils/cn";
 
 interface NavItem {
@@ -48,9 +47,18 @@ interface NavItem {
 export default function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
-  const { pendingCount } = useListings();
-  const { claims, enquiries } = useClassifieds();
+  const { user, authReady, logout } = useAuth();
+  const [badges, setBadges] = useState({
+    businesses: 0,
+    properties: 0,
+    marketplace: 0,
+    jobs: 0,
+    claims: 0,
+    reviews: 0,
+    reports: 0,
+    enquiries: 0,
+    contacts: 0,
+  });
   const [collapsed, setCollapsed] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     Listings: true,
@@ -59,8 +67,41 @@ export default function AdminSidebar() {
     Engagement: true,
   });
 
-  const pendingClaims = claims.filter((c) => c.status === "pending").length;
-  const openLeads = enquiries.filter((e) => e.status === "new").length;
+  useEffect(() => {
+    if (!authReady || !apiClient.hasAuthToken()) return;
+    let active = true;
+    const loadBadges = () => {
+      apiClient
+        .get<any>("/admin-notifications/badge-counts")
+        .then((res) => {
+          if (active && res) {
+            setBadges({
+              businesses: Number(res.businesses || 0),
+              properties: Number(res.properties || 0),
+              marketplace: Number(res.marketplace || 0),
+              jobs: Number(res.jobs || 0),
+              claims: Number(res.claims || 0),
+              reviews: Number(res.reviews || 0),
+              reports: Number(res.reports || 0),
+              enquiries: Number(res.enquiries || 0),
+              contacts: Number(res.contacts || 0),
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    loadBadges();
+    const timer = setInterval(loadBadges, 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [authReady, pathname]);
+
+  const totalPendingListings =
+    badges.businesses + badges.jobs + badges.marketplace + badges.properties;
+  const totalEngagementPending =
+    badges.claims + badges.reviews + badges.reports + badges.contacts;
 
   const toggleSection = (title: string) => {
     setOpenSections((prev) => ({ ...prev, [title]: !prev[title] }));
@@ -82,6 +123,7 @@ export default function AdminSidebar() {
       icon: Layers2,
       children: [
         { title: "All Categories", href: "/admin/categories" },
+        { title: "SEO Pages", href: "/admin/pages" },
         { title: "Customization", href: "/admin/customization" },
         { title: "SEO Content", href: "/admin/categories/seo-content" },
         { title: "Bulk Features", href: "/admin/categories/bulk-features" },
@@ -120,36 +162,60 @@ export default function AdminSidebar() {
       title: "Leads & CRM",
       href: "/admin/leads",
       icon: Headphones,
-      badge: openLeads > 0 ? openLeads : undefined,
+      badge: badges.enquiries > 0 ? badges.enquiries : undefined,
     },
     {
       title: "Listings",
       icon: ShoppingBag,
-      badge: pendingCount > 0 ? pendingCount : undefined,
+      badge: totalPendingListings > 0 ? totalPendingListings : undefined,
       children: [
         {
           title: "Business Listings",
           href: "/admin/business-listings",
-          badge: pendingCount > 0 ? pendingCount : undefined,
+          badge: badges.businesses > 0 ? badges.businesses : undefined,
         },
-        { title: "Jobs Listings", href: "/admin/jobs-listings" },
-        { title: "Marketplace Listings", href: "/admin/marketplace-listings" },
-        { title: "Property Listings", href: "/admin/property-listings" },
+        {
+          title: "Jobs Listings",
+          href: "/admin/jobs-listings",
+          badge: badges.jobs > 0 ? badges.jobs : undefined,
+        },
+        {
+          title: "Marketplace Listings",
+          href: "/admin/marketplace-listings",
+          badge: badges.marketplace > 0 ? badges.marketplace : undefined,
+        },
+        {
+          title: "Property Listings",
+          href: "/admin/property-listings",
+          badge: badges.properties > 0 ? badges.properties : undefined,
+        },
       ],
     },
     {
       title: "Engagement",
       icon: MessageSquareQuote,
-      badge: pendingClaims > 0 ? pendingClaims : undefined,
+      badge: totalEngagementPending > 0 ? totalEngagementPending : undefined,
       children: [
-        { title: "Reviews", href: "/admin/reviews" },
+        {
+          title: "Reviews",
+          href: "/admin/reviews",
+          badge: badges.reviews > 0 ? badges.reviews : undefined,
+        },
         {
           title: "Claims",
           href: "/admin/claims",
-          badge: pendingClaims > 0 ? pendingClaims : undefined,
+          badge: badges.claims > 0 ? badges.claims : undefined,
         },
-        { title: "Reported Listings", href: "/admin/reports" },
-        { title: "Contact Inquiries", href: "/admin/contacts" },
+        {
+          title: "Reported Listings",
+          href: "/admin/reports",
+          badge: badges.reports > 0 ? badges.reports : undefined,
+        },
+        {
+          title: "Contact Inquiries",
+          href: "/admin/contacts",
+          badge: badges.contacts > 0 ? badges.contacts : undefined,
+        },
       ],
     },
     {

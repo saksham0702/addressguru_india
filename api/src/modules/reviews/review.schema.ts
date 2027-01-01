@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 export const submitReviewSchema = z.object({
-  fullName: z.string().min(2, "Full name is required"),
-  email: z.string().email("Valid email is required"),
-  rating: z.number().int().min(1, "Minimum rating is 1").max(5, "Maximum rating is 5"),
-  reviewText: z.string().max(2000).optional(),
+  fullName: z.string().trim().min(2, "Full name is required").max(120),
+  email: z.string().trim().email("Valid email is required").max(150),
+  rating: z.coerce.number().int().min(1, "Minimum rating is 1").max(5, "Maximum rating is 5"),
+  reviewText: z.string().trim().max(2000).optional().nullable(),
 });
 
 export const reviewParamsSchema = z.object({

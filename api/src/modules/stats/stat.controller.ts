@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { statService } from "./stat.service.js";
 import { sendSuccess } from "../../common/utils/response.js";
+import { getRequiredUserId, hasAdminRole } from "../../common/utils/listing-auth.js";
 import { prisma } from "../../lib/prisma.js";
 import type { RecordStatInput } from "./stat.types.js";
 
@@ -44,6 +45,12 @@ export async function getPublicLiveCounts(_req: Request, res: Response): Promise
   sendSuccess(res, data, "Live listing counts retrieved successfully");
 }
 
+export async function getMyOverviewStats(req: Request, res: Response): Promise<void> {
+  const userId = getRequiredUserId(req);
+  const data = await statService.getUserOverview(userId);
+  sendSuccess(res, data, "Dashboard overview stats retrieved successfully");
+}
+
 export async function getAdminOverviewCounts(_req: Request, res: Response): Promise<void> {
   const [
     bizTotal,
@@ -65,11 +72,16 @@ export async function getAdminOverviewCounts(_req: Request, res: Response): Prom
     usersTotal,
     claimsPending,
     reviewsTotal,
+    reviewsPending,
     enquiriesTotal,
     reportsPending,
+    applicationsTotal,
     plansTotal,
     paymentsTotal,
-    bizViewsAgg,
+    bizAgg,
+    propAgg,
+    mktAgg,
+    jobAgg,
   ] = await Promise.all([
     prisma.businessListing.count({ where: { isDeleted: false } }),
     prisma.businessListing.count({ where: { isDeleted: false, status: "PENDING" } }),
@@ -90,16 +102,31 @@ export async function getAdminOverviewCounts(_req: Request, res: Response): Prom
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.listingClaim.count({ where: { isDeleted: false, status: "pending" } }),
     prisma.listingReview.count({ where: { isDeleted: false } }),
+    prisma.listingReview.count({ where: { isDeleted: false, status: "pending" } }),
     prisma.listingEnquiry.count({ where: { isDeleted: false } }),
-    prisma.reportedListing.count({ where: { status: "pending" } }),
+    prisma.reportedListing.count({ where: { isDeleted: false, status: "pending" } }),
+    prisma.jobApplication.count({ where: { isDeleted: false } }),
     prisma.plan.count({ where: { isActive: true } }),
     prisma.payment.count(),
     prisma.businessListing.aggregate({
       where: { isDeleted: false },
-      _sum: { views: true },
+      _sum: { views: true, callCount: true, whatsappCount: true, websiteVisitCount: true },
+    }),
+    prisma.propertyListing.aggregate({
+      where: { isDeleted: false },
+      _sum: { views: true, callCount: true, whatsappCount: true, websiteVisitCount: true },
+    }),
+    prisma.marketplaceListing.aggregate({
+      where: { isDeleted: false },
+      _sum: { views: true, callCount: true, whatsappCount: true, websiteVisitCount: true },
+    }),
+    prisma.jobListing.aggregate({
+      where: { isDeleted: false },
+      _sum: { views: true, callCount: true, whatsappCount: true, websiteVisitCount: true },
     }),
   ]);
 
+  const num = (v: unknown) => Number(v ?? 0);
   sendSuccess(
     res,
     {
@@ -110,11 +137,20 @@ export async function getAdminOverviewCounts(_req: Request, res: Response): Prom
       users: usersTotal,
       claimsPending,
       reviews: reviewsTotal,
+      reviewsPending,
       enquiries: enquiriesTotal,
+      applicationsTotal,
       reportsPending,
       plans: plansTotal,
       payments: paymentsTotal,
-      totalViews: Number(bizViewsAgg._sum.views ?? 0),
+      totalViews: num(bizAgg._sum.views) + num(propAgg._sum.views) + num(mktAgg._sum.views) + num(jobAgg._sum.views),
+      totalCalls: num(bizAgg._sum.callCount) + num(propAgg._sum.callCount) + num(mktAgg._sum.callCount) + num(jobAgg._sum.callCount),
+      totalWhatsapp: num(bizAgg._sum.whatsappCount) + num(propAgg._sum.whatsappCount) + num(mktAgg._sum.whatsappCount) + num(jobAgg._sum.whatsappCount),
+      totalWebsiteVisits:
+        num(bizAgg._sum.websiteVisitCount) +
+        num(propAgg._sum.websiteVisitCount) +
+        num(mktAgg._sum.websiteVisitCount) +
+        num(jobAgg._sum.websiteVisitCount),
     },
     "Admin overview counts retrieved successfully"
   );
@@ -124,7 +160,7 @@ export async function recordStatEvent(req: Request, res: Response): Promise<void
   const type = req.params["type"] as string;
   const slug = req.params["slug"] as string;
   const { eventType } = req.body;
-  const userId = (req as any).user?.id || null;
+  const userId = req.user?.id ? Number(req.user.id) : null;
 
   const result = await statService.recordEvent(type, slug, {
     listingType: type,
@@ -141,8 +177,18 @@ export async function recordStatEvent(req: Request, res: Response): Promise<void
 export async function getListingStats(req: Request, res: Response): Promise<void> {
   const type = req.params["type"] as string;
   const slug = req.params["slug"] as string;
+  const requesterId = getRequiredUserId(req);
+  const dateFrom = req.query["dateFrom"] as string | undefined;
+  const dateTo = req.query["dateTo"] as string | undefined;
 
-  const data = await statService.getListingStats(type, slug);
+  const data = await statService.getListingStats(
+    type,
+    slug,
+    requesterId,
+    hasAdminRole(req),
+    dateFrom,
+    dateTo
+  );
   sendSuccess(res, data, "Listing stats retrieved successfully");
 }
 

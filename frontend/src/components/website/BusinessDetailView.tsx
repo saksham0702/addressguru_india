@@ -21,6 +21,7 @@ import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { catalogService } from "@/services/catalog.service";
 import { statService } from "@/services/stat.service";
 import { slugController } from "@/controllers/slug.controller";
+import { useCanonicalCategoryMap } from "@/hooks/useCanonicalCategoryMap";
 import { resolveMediaUrl } from "@/config/env";
 import { generateBusinessFAQs } from "@/lib/seo/structuredData";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
@@ -248,6 +249,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
       ? listing.subCategory?.name
       : listing.subCategory;
   const citySlug = listing.city.toLowerCase().replace(/\s+/g, "-");
+  const { getCanonicalCategoryUrl } = useCanonicalCategoryMap(citySlug, "business");
   const isTrusted = isTrustedListing(listing);
 
   const phoneFull = `${listing.countryCode || "+91"} ${listing.mobileNumber}`;
@@ -332,47 +334,62 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
       showToast("Please enter your full name.", "error");
       return;
     }
+    if (!popEmail.trim()) {
+      showToast("Please enter your email address.", "error");
+      return;
+    }
     if (phoneErr) {
       showToast(phoneErr, "error");
       return;
     }
-    await submitEnquiry({
-      listingId: listing.id,
-      listingTitle: listing.businessName,
-      listingSlug: listing.slug,
-      listingType: "business",
-      senderName: popName.trim(),
-      senderEmail: popEmail.trim(),
-      senderPhone: `${popCountryCode} ${popPhone}`,
-      message: popMsg.trim(),
-    });
-    setEnquirePopOpen(false);
-    setPopName("");
-    setPopEmail("");
-    setPopPhone("");
-    setThanksType("enquiry");
+    try {
+      await submitEnquiry({
+        listingId: listing.id,
+        listingTitle: listing.businessName,
+        listingSlug: listing.slug,
+        listingType: "business",
+        senderName: popName.trim(),
+        senderEmail: popEmail.trim(),
+        senderPhone: `${popCountryCode} ${popPhone}`,
+        message: popMsg.trim(),
+      });
+      setEnquirePopOpen(false);
+      setPopName("");
+      setPopEmail("");
+      setPopPhone("");
+      setThanksType("enquiry");
+    } catch (err: any) {
+      showToast(err?.message || "Failed to send enquiry.", "error");
+    }
   };
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!revName.trim() || !revComment.trim()) {
-      showToast("Please fill in your name and review comment.", "error");
+    if (!revName.trim() || !revEmail.trim() || !revComment.trim()) {
+      showToast("Please fill in your name, email, and review comment.", "error");
       return;
     }
-    const created = await catalogService.submitReview({
-      listingId: listing.id,
-      listingTitle: listing.businessName,
-      reviewerName: revName.trim(),
-      rating: revRating,
-      comment: revComment.trim(),
-    });
-    setReviews((prev) => [created, ...prev]);
-    setRatePopOpen(false);
-    setRevName("");
-    setRevEmail("");
-    setRevComment("");
-    setRevRating(5);
-    setThanksType("rate");
+    try {
+      await catalogService.submitReview({
+        listingId: listing.id,
+        listingSlug: listing.slug,
+        listingType: "business",
+        listingTitle: listing.businessName,
+        reviewerName: revName.trim(),
+        reviewerEmail: revEmail.trim(),
+        rating: revRating,
+        comment: revComment.trim(),
+      });
+      setRatePopOpen(false);
+      setRevName("");
+      setRevEmail("");
+      setRevComment("");
+      setRevRating(5);
+      setThanksType("rate");
+      showToast("Review submitted! It will appear publicly after admin approval.", "success");
+    } catch (err: any) {
+      showToast(err?.message || "Failed to submit review.", "error");
+    }
   };
 
   return (
@@ -386,7 +403,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
         <Breadcrumbs
           items={[
             { label: listing.city, href: `/${citySlug}` },
-            { label: catName, href: slugController.getCategoryUrl(catSlug, citySlug) },
+            { label: catName, href: getCanonicalCategoryUrl(catSlug, citySlug) },
             { label: listing.businessName },
           ]}
         />
@@ -440,7 +457,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
             <Breadcrumbs
               items={[
                 { label: listing.city, href: `/${citySlug}` },
-                { label: catName, href: slugController.getCategoryUrl(catSlug, citySlug) },
+                { label: catName, href: getCanonicalCategoryUrl(catSlug, citySlug) },
                 { label: listing.businessName },
               ]}
             />
@@ -450,11 +467,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
           <div ref={desktopTitleRef} className="max-md:hidden w-full mb-1">
             <div className="flex gap-4 md:gap-5 items-start">
               {/* LOGO */}
-              <div className="w-[110px] h-[110px] md:w-[132px] md:h-[132px] border border-gray-200 flex-shrink-0 rounded-lg overflow-hidden bg-white p-1.5 shadow-2xs">
+              <div className="w-[110px] h-[110px] md:w-[132px] md:h-[132px] border border-gray-200 flex-shrink-0 rounded-lg overflow-hidden bg-white shadow-2xs">
                 <img
                   src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
                   alt={listing.businessName}
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                 />
               </div>
 
@@ -572,7 +589,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                   </button>
 
                   <a
-                    href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                    href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
@@ -913,7 +930,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                     </button>
 
                     <a
-                      href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                      href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
@@ -1236,11 +1253,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
 
             <div className="hidden md:flex md:w-[38%] bg-gradient-to-b from-orange-50/70 via-white to-gray-50 p-6 flex-col justify-between border-r border-gray-100">
               <div>
-                <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-orange-100 bg-white mb-4 shadow-xs flex items-center justify-center p-1">
+                <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-orange-100 bg-white mb-4 shadow-xs flex items-center justify-center">
                   <img
                     src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
                     alt={listing.businessName}
-                    className="object-contain w-full h-full"
+                    className="object-cover w-full h-full"
                   />
                 </div>
                 <h2 className="font-bold text-lg text-gray-900 leading-tight">
@@ -1402,7 +1419,13 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                     : "Report Submitted"}
             </h3>
             <p className="text-xs text-gray-600">
-              Your {thanksType} for {listing.businessName} has been recorded.
+              {thanksType === "claim"
+                ? `Your claim request for ${listing.businessName} is now pending review. Check your email for 2-step verification instructions (reply from the listing email or WhatsApp from the listing phone).`
+                : thanksType === "rate"
+                  ? `Your review for ${listing.businessName} has been submitted and will appear after admin approval.`
+                  : thanksType === "report"
+                    ? `Your report for ${listing.businessName} has been sent to our moderation team for review.`
+                    : `Your enquiry for ${listing.businessName} has been sent to the listing owner.`}
             </p>
             <button
               type="button"
@@ -1419,6 +1442,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
         isOpen={claimOpen}
         onClose={() => setClaimOpen(false)}
         listingTitle={listing.businessName}
+        onRequireLogin={openLoginModal}
         onSubmit={async (data) => {
           await catalogService.submitClaim({
             listingId: listing.id,
@@ -1427,8 +1451,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
             listingModel: "Business",
             claimantName: data.name,
             claimantEmail: data.email,
+            countryCode: data.countryCode,
             claimantPhone: data.phone,
             verificationReason: data.reason,
+            idProofImage: data.idProofImage,
           });
           setThanksType("claim");
         }}
@@ -1438,7 +1464,10 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
         listingTitle={listing.businessName}
-        onSubmit={() => setThanksType("report")}
+        onSubmit={async (payload) => {
+          await catalogService.submitReport("business", listing.slug, payload);
+          setThanksType("report");
+        }}
       />
 
       <ShareModal
@@ -1461,11 +1490,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
             <div className="hidden md:flex items-center justify-between gap-6">
               {/* Left: Logo + Title + Trust/Rating Badges */}
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-14 h-14 rounded-xl border border-gray-200/90 bg-white/90 p-1 shrink-0 overflow-hidden shadow-2xs">
+                <div className="w-14 h-14 rounded-xl border border-gray-200/90 bg-white shrink-0 overflow-hidden shadow-2xs">
                   <img
                     src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
                     alt={listing.businessName}
-                    className="w-full h-full object-contain"
+                    className="w-full h-full object-cover"
                   />
                 </div>
                 <div className="min-w-0">
@@ -1538,7 +1567,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                 </button>
 
                 <a
-                  href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                  href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}
@@ -1574,11 +1603,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
             <div className="flex md:hidden flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg border border-gray-200 bg-white/90 p-0.5 shrink-0 overflow-hidden">
+                  <div className="w-9 h-9 rounded-lg border border-gray-200 bg-white shrink-0 overflow-hidden">
                     <img
                       src={resolveMediaUrl(listing.logo || listing.images?.[0], "/assets/bannerImg.png")}
                       alt={listing.businessName}
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-cover"
                     />
                   </div>
                   <span className="text-sm font-bold text-gray-900 truncate capitalize">
@@ -1617,7 +1646,7 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                 </button>
 
                 <a
-                  href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                  href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}

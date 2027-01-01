@@ -2,10 +2,12 @@ import { Router, type Request, type Response } from "express";
 import { asyncHandler } from "../../middleware/async-handler.js";
 import { sendSuccess } from "../../common/utils/response.js";
 import { BadRequestError, NotFoundError } from "../../common/errors/app-error.js";
-import { requireAuth } from "../../middleware/auth.js";
+import { requireAuth, requireRoles } from "../../middleware/auth.js";
+import { createRateLimiter } from "../../middleware/rate-limit.js";
 import { prisma } from "../../lib/prisma.js";
 
 export const contactRouter = Router();
+const submitLimiter = createRateLimiter("submission");
 
 function formatContact(c: any) {
   return {
@@ -25,6 +27,7 @@ function formatContact(c: any) {
 contactRouter.get(
   "/",
   requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   asyncHandler(async (req: Request, res: Response) => {
     const where: any = { isDeleted: false };
     if (req.query["status"] && req.query["status"] !== "all") {
@@ -39,10 +42,13 @@ contactRouter.get(
         { message: { contains: q, mode: "insensitive" } },
       ];
     }
+    const page = Math.max(1, Number(req.query["page"]) || 1);
+    const limit = Math.min(300, Math.max(1, Number(req.query["limit"]) || 100));
     const rows = await prisma.contactInquiry.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: 300,
+      skip: (page - 1) * limit,
+      take: limit,
     });
     sendSuccess(res, rows.map(formatContact), "Contact inquiries fetched successfully");
   })
@@ -50,6 +56,7 @@ contactRouter.get(
 
 contactRouter.post(
   "/",
+  submitLimiter,
   asyncHandler(async (req: Request, res: Response) => {
     const { name, email, countryCode = "+91", mobileNumber, phone, subject, message } = req.body || {};
     const mobile = String(mobileNumber || phone || "").trim();
@@ -76,8 +83,10 @@ contactRouter.post(
 contactRouter.patch(
   "/:id",
   requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   asyncHandler(async (req: Request, res: Response) => {
     const id = Number(req.params["id"]);
+    if (!Number.isInteger(id) || id <= 0) throw new BadRequestError("Invalid inquiry ID");
     const existing = await prisma.contactInquiry.findFirst({ where: { id, isDeleted: false } });
     if (!existing) throw new NotFoundError("Contact inquiry not found");
 
@@ -95,8 +104,12 @@ contactRouter.patch(
 contactRouter.delete(
   "/:id",
   requireAuth,
+  requireRoles("ADMIN", "MODERATOR"),
   asyncHandler(async (req: Request, res: Response) => {
     const id = Number(req.params["id"]);
+    if (!Number.isInteger(id) || id <= 0) throw new BadRequestError("Invalid inquiry ID");
+    const existing = await prisma.contactInquiry.findFirst({ where: { id, isDeleted: false } });
+    if (!existing) throw new NotFoundError("Contact inquiry not found");
     await prisma.contactInquiry.update({
       where: { id },
       data: { isDeleted: true },

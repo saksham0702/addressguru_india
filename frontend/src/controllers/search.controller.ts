@@ -26,7 +26,8 @@ export const searchController = {
   async getSuggestions(
     rawQuery: string,
     selectedCity?: string,
-    liveCategories: Category[] = []
+    liveCategories: Category[] = [],
+    canonicalMap: Record<string, string> = {}
   ): Promise<SearchSuggestion[]> {
     const q = rawQuery.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -34,16 +35,19 @@ export const searchController = {
     const suggestions: SearchSuggestion[] = [];
     const citySlug = selectedCity ? selectedCity.toLowerCase().replace(/\s+/g, "-") : "";
 
-    // 1. Live category matches (zero network cost)
+    // 1. Live category matches (zero network cost; uses ranked canonical surl if available)
     liveCategories
       .filter((c) => c.name.toLowerCase().includes(q) || c.slug.includes(q))
       .slice(0, 4)
       .forEach((cat) => {
+        const directUrl =
+          (citySlug && canonicalMap[cat.slug.toLowerCase()]) ||
+          slugController.getCategoryUrl(cat.slug, citySlug || undefined);
         suggestions.push({
           type: citySlug ? "category_city" : "category",
           label: selectedCity ? `${cat.name} in ${selectedCity}` : cat.name,
           subLabel: cat.description,
-          redirectUrl: slugController.getCategoryUrl(cat.slug, citySlug || undefined),
+          redirectUrl: directUrl,
         });
       });
 
@@ -105,7 +109,8 @@ export const searchController = {
     rawQuery: string,
     selectedCity?: string,
     liveCategories: Category[] = [],
-    liveCities: LocationCity[] = []
+    liveCities: LocationCity[] = [],
+    canonicalMap: Record<string, string> = {}
   ): Promise<SearchResolutionResult> {
     const q = rawQuery.trim().toLowerCase();
     if (!q) {
@@ -124,9 +129,15 @@ export const searchController = {
         (c) => c.name.toLowerCase().includes(cityPart) || c.slug.includes(cityPart.replace(/\s+/g, "-"))
       );
       if (matchedCat && matchedCity) {
+        const useMap =
+          selectedCity &&
+          matchedCity.slug.toLowerCase() === selectedCity.toLowerCase().replace(/\s+/g, "-");
+        const directUrl =
+          (useMap && canonicalMap[matchedCat.slug.toLowerCase()]) ||
+          slugController.getCategoryUrl(matchedCat.slug, matchedCity.slug);
         return {
           intent: "category_city",
-          redirectUrl: slugController.getCategoryUrl(matchedCat.slug, matchedCity.slug),
+          redirectUrl: directUrl,
           listings: [],
           total: 0,
         };
@@ -138,12 +149,13 @@ export const searchController = {
       (c) => c.name.toLowerCase() === q || c.slug === q.replace(/\s+/g, "-")
     );
     if (exactCategory) {
+      const cSlug = selectedCity ? selectedCity.toLowerCase().replace(/\s+/g, "-") : "";
+      const directUrl =
+        (cSlug && canonicalMap[exactCategory.slug.toLowerCase()]) ||
+        slugController.getCategoryUrl(exactCategory.slug, cSlug || undefined);
       return {
         intent: "category",
-        redirectUrl: slugController.getCategoryUrl(
-          exactCategory.slug,
-          selectedCity ? selectedCity.toLowerCase().replace(/\s+/g, "-") : undefined
-        ),
+        redirectUrl: directUrl,
         listings: [],
         total: 0,
       };

@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { X, Copy, Check, ShieldCheck, Flag } from "lucide-react";
+import { X, Copy, Check, ShieldCheck, Flag, Upload, FileText } from "lucide-react";
 import { InputWithTitle, PhoneInputField } from "./FormInputs";
+import { validatePhoneDigits } from "@/utils/phone";
+import { catalogService } from "@/services/catalog.service";
 
 export function Modal({
   isOpen,
@@ -115,7 +117,7 @@ export function EnquiryModal({
   isOpen: boolean;
   onClose: () => void;
   listingTitle: string;
-  onSubmit: (data: { name: string; email: string; phone: string; message: string }) => void;
+  onSubmit: (data: { name: string; email: string; phone: string; countryCode?: string; message: string }) => void | Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -124,19 +126,45 @@ export function EnquiryModal({
   const [message, setMessage] = useState(
     "I am interested in your services. Please share more details and pricing."
   );
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({ name, email, phone: `${countryCode} ${phone}`, message });
-    setName("");
-    setEmail("");
-    setPhone("");
-    onClose();
+    setError("");
+    if (!name.trim()) return setError("Please enter your full name.");
+    if (!email.trim()) return setError("Please enter a valid email address.");
+    const phoneErr = validatePhoneDigits(phone, countryCode, "Phone number");
+    if (phoneErr) return setError(phoneErr);
+
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        name: name.trim(),
+        email: email.trim(),
+        countryCode,
+        phone: `${countryCode} ${phone.replace(/\D/g, "")}`,
+        message: message.trim(),
+      });
+      setName("");
+      setEmail("");
+      setPhone("");
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || "Failed to send enquiry.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Send Enquiry to ${listingTitle}`} maxWidth="max-w-lg">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {error && (
+          <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            {error}
+          </div>
+        )}
         <InputWithTitle
           title="Your Full Name"
           placeholder="e.g. Rahul Sharma"
@@ -178,9 +206,10 @@ export function EnquiryModal({
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-xs font-bold text-white bg-[#ff6e04] hover:bg-[#ea580c] rounded-lg shadow-sm transition-colors"
+            disabled={submitting}
+            className="px-5 py-2 text-xs font-bold text-white bg-[#ff6e04] hover:bg-[#ea580c] disabled:opacity-60 rounded-lg shadow-sm transition-colors"
           >
-            Submit Enquiry
+            {submitting ? "Sending..." : "Submit Enquiry"}
           </button>
         </div>
       </form>
@@ -193,35 +222,109 @@ export function ClaimModal({
   onClose,
   listingTitle,
   onSubmit,
+  onRequireLogin,
 }: {
   isOpen: boolean;
   onClose: () => void;
   listingTitle: string;
-  onSubmit: (data: { name: string; email: string; phone: string; reason: string }) => void;
+  onSubmit: (data: {
+    name: string;
+    email: string;
+    countryCode: string;
+    phone: string;
+    reason: string;
+    idProofImage: string;
+  }) => void | Promise<void>;
+  onRequireLogin?: () => void;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
   const [reason, setReason] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError("ID proof document must be 5 MB or smaller (JPG, PNG, WEBP, or PDF).");
+      return;
+    }
+    setError("");
+    setProofFile(file);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({ name, email, phone: `${countryCode} ${phone}`, reason });
-    setName("");
-    setEmail("");
-    setPhone("");
-    setReason("");
-    onClose();
+    setError("");
+    if (!name.trim()) return setError("Please enter your full name.");
+    if (!email.trim()) return setError("Please enter a valid email address.");
+    const phoneErr = validatePhoneDigits(phone, countryCode, "Phone number");
+    if (phoneErr) return setError(phoneErr);
+    if (!reason.trim() || reason.trim().length < 5) {
+      return setError("Please explain your ownership relationship with this listing.");
+    }
+    if (!proofFile) {
+      return setError("Please upload an ID or business ownership proof document (JPG, PNG, WEBP, or PDF).");
+    }
+    if (!agreeTerms) {
+      return setError("Please confirm the ownership declaration checkbox.");
+    }
+
+    setSubmitting(true);
+    try {
+      const uploaded = await catalogService.uploadClaimProof(proofFile);
+      await onSubmit({
+        name: name.trim(),
+        email: email.trim(),
+        countryCode,
+        phone: `${countryCode} ${phone.replace(/\D/g, "")}`,
+        reason: reason.trim(),
+        idProofImage: uploaded.key || uploaded.url,
+      });
+      setName("");
+      setEmail("");
+      setPhone("");
+      setReason("");
+      setProofFile(null);
+      onClose();
+    } catch (err: any) {
+      const msg = String(err?.message || "Failed to submit claim.");
+      if (err?.status === 401 || /log in|register/i.test(msg)) {
+        setError("Please log in or register first to submit a claim.");
+        if (onRequireLogin) {
+          onClose();
+          onRequireLogin();
+        }
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Claim Ownership: ${listingTitle}`} maxWidth="max-w-lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-800">
+      <form onSubmit={handleSubmit} className="space-y-3.5 max-h-[80vh] overflow-y-auto pr-1">
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
           <ShieldCheck className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-          <p>Verify ownership to unlock edit controls, analytics dashboard, and direct lead responses.</p>
+          <div>
+            <p className="font-bold">2-Step Ownership Verification</p>
+            <p className="text-[11px] text-amber-800 mt-0.5">
+              Submit proof below. Our team reviews every claim and verifies ownership via the email or phone number registered on this listing before transferring access.
+            </p>
+          </div>
         </div>
+        {error && (
+          <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            {error}
+          </div>
+        )}
         <InputWithTitle
           title="Owner / Authorized Manager Name"
           required
@@ -230,7 +333,7 @@ export function ClaimModal({
           onChange={(e) => setName(e.target.value)}
         />
         <InputWithTitle
-          title="Official Business Email"
+          title="Official Account / Business Email"
           type="email"
           required
           placeholder="e.g. founder@company.in"
@@ -245,6 +348,31 @@ export function ClaimModal({
           value={phone}
           onChange={(val) => setPhone(val)}
         />
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            ID / Business Proof Document <span className="text-red-500">*</span>
+          </label>
+          <label className="flex items-center justify-center gap-2 w-full px-3 py-3 border-2 border-dashed border-slate-300 hover:border-[#ff6e04] rounded-xl cursor-pointer bg-slate-50 transition-colors">
+            {proofFile ? (
+              <div className="flex items-center gap-2 text-xs text-emerald-700 font-semibold">
+                <FileText className="w-4 h-4" />
+                <span className="truncate max-w-[260px]">{proofFile.name}</span>
+                <span className="text-[10px] text-slate-500">({Math.ceil(proofFile.size / 1024)} KB)</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <Upload className="w-4 h-4 text-[#ff6e04]" />
+                <span>Upload GST / Visiting Card / Govt ID (JPG, PNG, WEBP, PDF — max 5MB)</span>
+              </div>
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+          </label>
+        </div>
         <InputWithTitle
           title="Ownership Verification Note"
           isTextarea
@@ -253,18 +381,43 @@ export function ClaimModal({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
-        <div className="flex justify-end gap-2">
+        <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={agreeTerms}
+            onChange={(e) => setAgreeTerms(e.target.checked)}
+            className="mt-0.5 rounded border-slate-300 accent-[#ff6e04]"
+          />
+          <span>
+            I confirm that I am the authorized owner or representative of this listing and the uploaded proof is genuine.
+          </span>
+        </label>
+        <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 text-xs font-bold text-white bg-[#ff6e04] hover:bg-[#ea580c] rounded-lg">
-            Submit Claim Request
+          <button
+            type="submit"
+            disabled={submitting}
+            className="px-5 py-2 text-xs font-bold text-white bg-[#ff6e04] hover:bg-[#ea580c] disabled:opacity-60 rounded-lg"
+          >
+            {submitting ? "Uploading & Submitting..." : "Submit Claim Request"}
           </button>
         </div>
       </form>
     </Modal>
   );
 }
+
+const DEFAULT_REPORT_REASONS = [
+  "Illegal/Fraudulent",
+  "Spam Ad",
+  "Duplicate Ad",
+  "Ad is in the wrong category",
+  "Against Posting Rules",
+  "Adult Content",
+  "Other",
+];
 
 export function ReportModal({
   isOpen,
@@ -275,16 +428,50 @@ export function ReportModal({
   isOpen: boolean;
   onClose: () => void;
   listingTitle: string;
-  onSubmit: (reason: string) => void;
+  onSubmit: (payload: { reason: string; description: string; email?: string }) => void | Promise<void>;
 }) {
-  const [selectedReason, setSelectedReason] = useState("Incorrect phone number or address");
+  const [reasons, setReasons] = useState<string[]>(DEFAULT_REPORT_REASONS);
+  const [selectedReason, setSelectedReason] = useState(DEFAULT_REPORT_REASONS[0]);
   const [details, setDetails] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    catalogService
+      .getReportReasons()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setReasons(list);
+          setSelectedReason((prev) => (list.includes(prev) ? prev : list[0]));
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(details ? `${selectedReason}: ${details}` : selectedReason);
-    setDetails("");
-    onClose();
+    setError("");
+    if (!selectedReason) return setError("Please choose a reason.");
+    if (selectedReason === "Other" && !details.trim()) {
+      return setError("Please describe the issue when selecting Other.");
+    }
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        reason: selectedReason,
+        description: details.trim(),
+        ...(email.trim() ? { email: email.trim() } : {}),
+      });
+      setDetails("");
+      setEmail("");
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || "Could not submit report.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -292,34 +479,55 @@ export function ReportModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-center gap-2 text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-100">
           <Flag className="w-4 h-4 flex-shrink-0" />
-          <span>Help us keep AddressGuru India verified and spam-free.</span>
+          <span>Help us keep AddressGuru India verified and spam-free. All reports are reviewed by admin.</span>
         </div>
+        {error && (
+          <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            {error}
+          </div>
+        )}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Issue Type</label>
-          <select
-            value={selectedReason}
-            onChange={(e) => setSelectedReason(e.target.value)}
-            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-[#ff6e04]"
-          >
-            <option>Incorrect phone number or address</option>
-            <option>Business permanently closed</option>
-            <option>Duplicate or spam listing</option>
-            <option>Fraudulent / Misleading information</option>
-          </select>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Reason for Report</label>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {reasons.map((r) => (
+              <label key={r} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="radio"
+                  name="reportReason"
+                  value={r}
+                  checked={selectedReason === r}
+                  onChange={() => setSelectedReason(r)}
+                  className="accent-red-600"
+                />
+                <span>{r}</span>
+              </label>
+            ))}
+          </div>
         </div>
         <InputWithTitle
-          title="Additional Comments"
+          title={selectedReason === "Other" ? "Describe the Issue *" : "Additional Details (Optional)"}
           isTextarea
           placeholder="Tell us more details..."
           value={details}
           onChange={(e) => setDetails(e.target.value)}
         />
+        <InputWithTitle
+          title="Your Email (Optional)"
+          type="email"
+          placeholder="For follow-up if needed"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200">
             Cancel
           </button>
-          <button type="submit" className="px-5 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg">
-            Submit Report
+          <button
+            type="submit"
+            disabled={submitting}
+            className="px-5 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg"
+          >
+            {submitting ? "Submitting..." : "Submit Report"}
           </button>
         </div>
       </form>

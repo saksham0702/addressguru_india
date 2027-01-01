@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -15,18 +15,23 @@ import {
   Clock,
   Send,
   ShieldAlert,
+  ShieldCheck,
+  Upload,
 } from "lucide-react";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
 import { jobService } from "@/services/job.service";
+import { catalogService } from "@/services/catalog.service";
+import { statService } from "@/services/stat.service";
+import { ListingReviewsSection } from "@/components/website/ListingReviewsSection";
 import { formatCurrency, daysAgo } from "@/utils/formatters";
 import { SafeMediaImage } from "@/components/common/SafeMediaImage";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { validatePhoneDigits } from "@/utils/phone";
 import { Breadcrumbs } from "@/components/common/Breadcrumbs";
-import { ShareModal, ReportModal, Modal } from "@/components/common/Modals";
+import { ShareModal, ReportModal, ClaimModal, Modal } from "@/components/common/Modals";
 
 /* ─── AE 4-Col StatCell Highlight ─── */
 function StatCell({
@@ -60,13 +65,14 @@ export default function JobDetailPage({
   const { slug } = use(params);
   const searchParams = useSearchParams();
   const isPreview = searchParams.get("preview") === "true";
-  const { jobs, loading: classifiedsLoading, submitEnquiry } = useClassifieds();
-  const { authReady, user, canRevealPhone, registerPhoneReveal } = useAuth();
+  const { jobs, loading: classifiedsLoading } = useClassifieds();
+  const { authReady, user, canRevealPhone, registerPhoneReveal, openLoginModal } = useAuth();
   const { showToast } = useToast();
 
   const cachedJob = jobs.find((j) => j.slug === slug || j.id === slug);
   const [fetchedJob, setFetchedJob] = useState<typeof cachedJob>(undefined);
   const [fetchingPreview, setFetchingPreview] = useState(false);
+  const viewTrackedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!authReady || !slug) return;
@@ -74,7 +80,7 @@ export default function JobDetailPage({
     let active = true;
     setFetchingPreview(true);
     jobService
-      .getJobBySlug(slug, true)
+      .getJobBySlug(slug, isPreview)
       .then((res) => {
         if (active) setFetchedJob(res || undefined);
       })
@@ -91,10 +97,18 @@ export default function JobDetailPage({
 
   const job = fetchedJob || cachedJob;
 
+  useEffect(() => {
+    if (job?.slug && !isPreview && viewTrackedRef.current !== job.slug) {
+      viewTrackedRef.current = job.slug;
+      statService.trackEvent("job", job.slug, "view");
+    }
+  }, [job?.slug, isPreview]);
+
   const [saved, setSaved] = useState(false);
   const [showPhone, setShowPhone] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [applied, setApplied] = useState(false);
 
@@ -105,6 +119,7 @@ export default function JobDetailPage({
   const [phone, setPhone] = useState("");
   const [experience, setExperience] = useState("");
   const [coverNote, setCoverNote] = useState("");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   if ((!authReady || classifiedsLoading || fetchingPreview) && !job) {
@@ -154,27 +169,32 @@ export default function JobDetailPage({
       showToast("Please enter your full name", "error");
       return;
     }
+    if (!email.trim()) {
+      showToast("Please enter a valid email address", "error");
+      return;
+    }
     if (phoneErr) {
       showToast(phoneErr, "error");
       return;
     }
     setSubmitting(true);
+    statService.trackEvent("job", job.slug, "application_click");
     try {
-      await jobService.applyToJob(job.id, {
+      let uploadedResume: { key: string; originalName: string } | null = null;
+      if (resumeFile) {
+        const res = await jobService.uploadResume(resumeFile);
+        uploadedResume = { key: res.key, originalName: res.originalName };
+      }
+      const expNum = Number.parseFloat(experience);
+      await jobService.applyToJob(job.slug, {
         fullName: fullName.trim(),
-        email: email.trim(),
-        phone: `${countryCode} ${phone}`,
-        coverLetter: `Experience: ${experience || "Not specified"} — ${coverNote || "Interested in this position."}`,
-      });
-      await submitEnquiry({
-        listingId: job.id,
-        listingTitle: job.title,
-        listingSlug: job.slug,
-        listingType: "job",
-        senderName: fullName,
-        senderEmail: email,
-        senderPhone: `${countryCode} ${phone}`,
-        message: `Experience: ${experience || "Not specified"} — ${coverNote || "Interested in this position."}`,
+        email: email.trim().toLowerCase(),
+        phone: `${countryCode} ${phone.replace(/\D/g, "")}`,
+        ...(Number.isFinite(expNum) && expNum >= 0 ? { totalExperience: expNum } : {}),
+        coverLetter: `${experience ? `Experience: ${experience} — ` : ""}${coverNote.trim() || "Interested in this position."}`,
+        ...(uploadedResume
+          ? { resumeUrl: uploadedResume.key, resumeOriginalName: uploadedResume.originalName }
+          : {}),
       });
       setApplied(true);
       setSuccessOpen(true);
@@ -183,6 +203,9 @@ export default function JobDetailPage({
       setPhone("");
       setExperience("");
       setCoverNote("");
+      setResumeFile(null);
+    } catch (err: any) {
+      showToast(err?.message || "Could not submit your application.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -357,6 +380,17 @@ export default function JobDetailPage({
                 </div>
               )}
             </div>
+
+            <div className="mt-4">
+              <ListingReviewsSection
+                listingType="job"
+                listingId={job.id}
+                listingSlug={job.slug}
+                listingTitle={job.title}
+                initialRating={job.rating}
+                initialReviewCount={job.reviewCount}
+              />
+            </div>
           </div>
 
           {/* RIGHT SIDEBAR (AE ApplyForJob Inline Card + Company Card) */}
@@ -447,6 +481,30 @@ export default function JobDetailPage({
                     />
                   </div>
 
+                  <div>
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                      Resume / CV (Optional — PDF/DOC/DOCX, max 5MB)
+                    </label>
+                    <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-gray-300 hover:border-[#FF6E04] bg-gray-50 text-xs text-gray-600 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-[#FF6E04] shrink-0" />
+                      <span className="truncate">{resumeFile ? resumeFile.name : "Attach Resume"}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          if (f.size > 5 * 1024 * 1024) {
+                            showToast("Resume file must be 5 MB or smaller.", "error");
+                            return;
+                          }
+                          setResumeFile(f);
+                        }}
+                      />
+                    </label>
+                  </div>
+
                   <button
                     type="submit"
                     disabled={submitting}
@@ -480,10 +538,12 @@ export default function JobDetailPage({
                       onClick={() => {
                         if (!canRevealPhone()) {
                           showToast("Sign in to reveal HR contact", "error");
+                          openLoginModal();
                           return;
                         }
                         registerPhoneReveal();
                         setShowPhone(true);
+                        statService.trackEvent("job", job.slug, "call");
                       }}
                       className="text-xs font-bold text-[#1861BF] hover:underline cursor-pointer"
                     >
@@ -492,10 +552,20 @@ export default function JobDetailPage({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                  <span className="flex items-center gap-1 text-gray-500">
-                    <GraduationCap className="w-3.5 h-3.5" /> Verified Recruiter
-                  </span>
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs gap-2">
+                  {!job.isClaimed ? (
+                    <button
+                      type="button"
+                      onClick={() => setClaimOpen(true)}
+                      className="text-gray-600 hover:text-[#FF6E04] font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" /> Claim Job
+                    </button>
+                  ) : (
+                    <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Claimed
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => setReportOpen(true)}
@@ -558,7 +628,31 @@ export default function JobDetailPage({
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
         listingTitle={job.title}
-        onSubmit={() => showToast("Report submitted to moderation team.")}
+        onSubmit={async (payload) => {
+          await catalogService.submitReport("job", job.slug, payload);
+          showToast("Report submitted to moderation team for review.");
+        }}
+      />
+      <ClaimModal
+        isOpen={claimOpen}
+        onClose={() => setClaimOpen(false)}
+        listingTitle={job.title}
+        onRequireLogin={openLoginModal}
+        onSubmit={async (data) => {
+          await catalogService.submitClaim({
+            listingId: job.id,
+            listingTitle: job.title,
+            listingSlug: job.slug,
+            listingModel: "Job",
+            claimantName: data.name,
+            claimantEmail: data.email,
+            countryCode: data.countryCode,
+            claimantPhone: data.phone,
+            verificationReason: data.reason,
+            idProofImage: data.idProofImage,
+          });
+          showToast("Claim submitted and pending review! Check your email for 2-step verification instructions.");
+        }}
       />
     </div>
   );

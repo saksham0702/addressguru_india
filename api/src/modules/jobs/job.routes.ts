@@ -4,6 +4,8 @@ import {
   listAdminJobs,
   getJobMeta,
   getMyJobs,
+  getMyApplications,
+  listAdminApplications,
   getJobBySlug,
   createJobListing,
   updateJobListing,
@@ -14,7 +16,9 @@ import {
   deleteJob,
   applyJob,
   getJobApplications,
+  updateJobApplicationStatus,
 } from "./job.controller.js";
+import { createRateLimiter } from "../../middleware/rate-limit.js";
 import { validateRequest } from "../../middleware/validate-request.js";
 import {
   createJobListingSchema,
@@ -28,12 +32,15 @@ import { asyncHandler } from "../../middleware/async-handler.js";
 import { requireAuth, optionalAuth, requireRoles } from "../../middleware/auth.js";
 
 export const jobRouter = Router();
+const submitLimiter = createRateLimiter("submission");
 
 // ─── Static / Dashboard / Public Routes ──────────────────────────────────────
 jobRouter.get("/", optionalAuth, asyncHandler(listJobs));
 jobRouter.get("/admin", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(listAdminJobs));
+jobRouter.get("/admin/applications", requireAuth, requireRoles("ADMIN", "MODERATOR"), asyncHandler(listAdminApplications));
 jobRouter.get("/meta", asyncHandler(getJobMeta));
 jobRouter.get("/user/me", requireAuth, asyncHandler(getMyJobs));
+jobRouter.get("/my-applications", requireAuth, asyncHandler(getMyApplications));
 
 // ─── Creation & Updation ─────────────────────────────────────────────────────
 jobRouter.post(
@@ -66,6 +73,8 @@ jobRouter.put(
 // ─── Applications ────────────────────────────────────────────────────────────
 jobRouter.post(
   "/:slug/apply",
+  submitLimiter,
+  optionalAuth,
   validateRequest({ params: jobSlugParamsSchema, body: applyJobSchema }),
   asyncHandler(applyJob)
 );
@@ -75,6 +84,13 @@ jobRouter.get(
   requireAuth,
   validateRequest({ params: jobSlugParamsSchema }),
   asyncHandler(getJobApplications)
+);
+
+jobRouter.patch(
+  "/:slug/applications/:appId/status",
+  requireAuth,
+  validateRequest({ params: jobSlugParamsSchema }),
+  asyncHandler(updateJobApplicationStatus)
 );
 
 // ─── Status & Lifecycle ──────────────────────────────────────────────────────

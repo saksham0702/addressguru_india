@@ -2,6 +2,7 @@ import { businessRepository, BusinessRepository } from "./business.repository.js
 import { prisma } from "../../lib/prisma.js";
 import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
+import { ensureSeoPageForListing } from "../surls/surl.service.js";
 import type {
   CreateBusinessListingInput,
   UpdateBusinessListingInput,
@@ -140,7 +141,11 @@ export class BusinessService {
       throw new BadRequestError(`Category with ID '${input.categoryId}' does not exist`);
     }
 
-    return this.repo.create(input);
+    const created = await this.repo.create(input);
+    if (created.status === "APPROVED" && created.isPublished) {
+      ensureSeoPageForListing("business", created.categoryId, created.cityId).catch(() => {});
+    }
+    return created;
   }
 
   async updateListing(id: number, input: UpdateBusinessListingInput) {
@@ -166,7 +171,11 @@ export class BusinessService {
     adminNote?: string,
   ) {
     await this.getListing(id);
-    return this.repo.updateStatus(id, status, adminId, rejectionReason, adminNote);
+    const updated = await this.repo.updateStatus(id, status, adminId, rejectionReason, adminNote);
+    if (status === "APPROVED" && updated.categoryId && updated.cityId) {
+      ensureSeoPageForListing("business", updated.categoryId, updated.cityId).catch(() => {});
+    }
+    return updated;
   }
 
   async updateLeadStatus(id: number, leadStatus: "HOT" | "WARM" | "COLD" | "NEW") {

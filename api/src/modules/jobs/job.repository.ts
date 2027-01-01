@@ -421,46 +421,200 @@ export class JobRepository {
   }
 
   // ─── Applications ────────────────────────────────────────────────────────
-  async createApplication(data: CreateJobApplicationInput) {
-    const app = await prisma.jobApplication.create({
-      data: {
+  async findApplicationByJobAndEmail(jobId: number, email: string) {
+    return prisma.jobApplication.findUnique({
+      where: {
+        jobId_email: { jobId, email: email.trim().toLowerCase() },
+      },
+    });
+  }
+
+  async createApplicationWithParity(
+    job: any,
+    data: CreateJobApplicationInput & { ipAddress?: string | null; userAgent?: string | null },
+    restoreId?: number
+  ) {
+    const cleanEmail = data.email.trim().toLowerCase();
+    const cleanPhone = String(data.phone || "").trim();
+    const messageParts = [
+      data.currentJobTitle ? `Role: ${data.currentJobTitle}` : null,
+      data.totalExperience !== null && data.totalExperience !== undefined
+        ? `Experience: ${data.totalExperience} yrs`
+        : null,
+      data.expectedSalary ? `Expected Salary: ₹${data.expectedSalary}` : null,
+      data.coverLetter ? data.coverLetter.trim() : null,
+      data.resumeUrl ? `Resume attached` : null,
+    ].filter(Boolean);
+
+    return prisma.$transaction(async (tx) => {
+      const appData = {
         jobId: data.jobId,
         applicantId: data.applicantId ?? null,
-        fullName: data.fullName,
-        email: data.email,
-        phone: data.phone ?? null,
+        fullName: data.fullName.trim(),
+        email: cleanEmail,
+        phone: cleanPhone || null,
         whatsapp: data.whatsapp ?? null,
-        coverLetter: data.coverLetter ?? null,
+        coverLetter: data.coverLetter?.trim() ?? null,
         expectedSalary: data.expectedSalary ?? null,
         availableFrom: data.availableFrom ? new Date(data.availableFrom) : null,
-        currentJobTitle: data.currentJobTitle ?? null,
-        currentCompany: data.currentCompany ?? null,
+        currentJobTitle: data.currentJobTitle?.trim() ?? null,
+        currentCompany: data.currentCompany?.trim() ?? null,
         totalExperience: data.totalExperience ?? null,
-        portfolioUrl: data.portfolioUrl ?? null,
-        linkedinUrl: data.linkedinUrl ?? null,
-        githubUrl: data.githubUrl ?? null,
+        portfolioUrl: data.portfolioUrl?.trim() ?? null,
+        linkedinUrl: data.linkedinUrl?.trim() ?? null,
+        githubUrl: data.githubUrl?.trim() ?? null,
         resumeUrl: data.resumeUrl ?? null,
         resumeOriginalName: data.resumeOriginalName ?? null,
         source: data.source || "website",
-      },
-    });
+        status: "pending",
+        isRead: false,
+        isDeleted: false,
+        deletedAt: null,
+      };
 
-    // Increment application count on Job
-    await prisma.jobListing.update({
-      where: { id: data.jobId },
-      data: { applications: { increment: 1 } },
-    });
+      const app = restoreId
+        ? await tx.jobApplication.update({ where: { id: restoreId }, data: appData })
+        : await tx.jobApplication.create({ data: appData });
 
-    return app;
+      await tx.jobListing.update({
+        where: { id: data.jobId },
+        data: {
+          applications: { increment: 1 },
+          enquiryCount: { increment: 1 },
+        },
+      });
+
+      // Mirror into ListingEnquiry so it also appears in User My-Leads & Admin Leads (AE parity)
+      await tx.listingEnquiry.create({
+        data: {
+          listingId: data.jobId,
+          listingModel: "Job",
+          listingSlug: job.slug,
+          listingOwnerId: job.createdById ?? null,
+          userId: data.applicantId ?? null,
+          jobId: data.jobId,
+          fullName: data.fullName.trim(),
+          email: cleanEmail,
+          countryCode: "+91",
+          mobileNumber: cleanPhone.replace(/[^\d]/g, "") || cleanPhone || "0",
+          message: messageParts.join(" | ") || "Job application submitted",
+          skills: data.currentJobTitle?.trim() ?? null,
+          exp:
+            data.totalExperience !== null && data.totalExperience !== undefined
+              ? `${data.totalExperience} yrs`
+              : null,
+          status: "pending",
+          ipAddress: data.ipAddress ?? null,
+          userAgent: data.userAgent ?? null,
+        },
+      });
+
+      await tx.listingStat.create({
+        data: {
+          listingId: data.jobId,
+          listingModel: "Job",
+          type: "lead",
+          userId: data.applicantId ?? null,
+          ipAddress: data.ipAddress || "Unknown",
+          userAgent: data.userAgent ?? null,
+        },
+      });
+
+      if (job.createdById) {
+        await tx.user
+          .update({
+            where: { id: Number(job.createdById) },
+            data: { statsTotalLeads: { increment: 1 } },
+          })
+          .catch(() => {});
+      }
+
+      return app;
+    });
   }
 
-  async findApplicationsByJob(jobId: number, page = 1, limit = 20) {
+  private formatResumeUrl(resumeUrl?: string | null): string | null {
+    const val = String(resumeUrl || "").trim();
+    if (!val) return null;
+    if (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("/api/v1/media/")) {
+      return val;
+    }
+    if (val.startsWith("jobs/")) return `/api/v1/media/private/${val}`;
+    if (val.startsWith("uploads/jobs/")) return `/api/v1/media/private/${val.slice("uploads/".length)}`;
+    return val;
+  }
+
+  async findApplicationsByJob(jobId: number, page = 1, limit = 20, status?: string, search?: string) {
     const skip = (page - 1) * limit;
-    const where = { jobId, isDeleted: false };
+    const baseWhere: any = { jobId, isDeleted: false };
+    const where: any = { ...baseWhere };
+    if (status && status !== "all") where.status = status.toLowerCase();
+    if (search?.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { fullName: { contains: q, mode: "insensitive" } },
+        { email: { contains: q, mode: "insensitive" } },
+        { phone: { contains: q, mode: "insensitive" } },
+        { currentJobTitle: { contains: q, mode: "insensitive" } },
+      ];
+    }
+
+    const [applications, total, allCount, pendingCount, shortlistedCount, hiredCount, rejectedCount] =
+      await Promise.all([
+        prisma.jobApplication.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.jobApplication.count({ where }),
+        prisma.jobApplication.count({ where: baseWhere }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "pending" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "shortlisted" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "hired" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "rejected" } }),
+      ]);
+
+    return {
+      applications: applications.map((a) => ({
+        ...a,
+        resumeDownloadUrl: this.formatResumeUrl(a.resumeUrl),
+      })),
+      total,
+      counts: {
+        all: allCount,
+        pending: pendingCount,
+        shortlisted: shortlistedCount,
+        hired: hiredCount,
+        rejected: rejectedCount,
+      },
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async findApplicationsByApplicant(userId: number, email: string | null, page = 1, limit = 20) {
+    const skip = (page - 1) * limit;
+    const orClauses: any[] = [{ applicantId: userId }];
+    if (email) orClauses.push({ email: { equals: email.trim().toLowerCase(), mode: "insensitive" } });
+    const where = { isDeleted: false, OR: orClauses };
 
     const [applications, total] = await Promise.all([
       prisma.jobApplication.findMany({
         where,
+        include: {
+          job: {
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              companyName: true,
+              companyLogo: true,
+              city: { select: { name: true } },
+            },
+          },
+        },
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
@@ -469,11 +623,119 @@ export class JobRepository {
     ]);
 
     return {
-      applications,
+      applications: applications.map((a) => ({
+        ...a,
+        resumeDownloadUrl: this.formatResumeUrl(a.resumeUrl),
+      })),
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async findAllApplicationsAdmin(params: { page?: number | undefined; limit?: number | undefined; status?: string | undefined; search?: string | undefined }) {
+    const page = Math.max(1, params.page || 1);
+    const limit = Math.min(100, Math.max(1, params.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const baseWhere: any = { isDeleted: false };
+    const where: any = { ...baseWhere };
+    if (params.status && params.status !== "all") where.status = params.status.toLowerCase();
+    if (params.search?.trim()) {
+      const q = params.search.trim();
+      where.OR = [
+        { fullName: { contains: q, mode: "insensitive" } },
+        { email: { contains: q, mode: "insensitive" } },
+        { phone: { contains: q, mode: "insensitive" } },
+        { job: { title: { contains: q, mode: "insensitive" } } },
+        { job: { companyName: { contains: q, mode: "insensitive" } } },
+      ];
+    }
+
+    const [applications, total, allCount, pendingCount, shortlistedCount, hiredCount, rejectedCount] =
+      await Promise.all([
+        prisma.jobApplication.findMany({
+          where,
+          include: {
+            job: {
+              select: {
+                id: true,
+                title: true,
+                slug: true,
+                companyName: true,
+                createdBy: { select: { id: true, name: true, email: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.jobApplication.count({ where }),
+        prisma.jobApplication.count({ where: baseWhere }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "pending" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "shortlisted" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "hired" } }),
+        prisma.jobApplication.count({ where: { ...baseWhere, status: "rejected" } }),
+      ]);
+
+    return {
+      applications: applications.map((a) => ({
+        ...a,
+        resumeDownloadUrl: this.formatResumeUrl(a.resumeUrl),
+      })),
+      total,
+      counts: {
+        all: allCount,
+        pending: pendingCount,
+        shortlisted: shortlistedCount,
+        hired: hiredCount,
+        rejected: rejectedCount,
+      },
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async updateApplicationStatus(
+    jobId: number,
+    appId: number,
+    body: { status?: string | undefined; adminNote?: string | null | undefined; isRead?: boolean | undefined }
+  ) {
+    const existing = await prisma.jobApplication.findFirst({
+      where: { id: appId, jobId, isDeleted: false },
+    });
+    if (!existing) return null;
+
+    const updated = await prisma.jobApplication.update({
+      where: { id: appId },
+      data: {
+        ...(body.status ? { status: body.status.toLowerCase() } : {}),
+        ...(body.adminNote !== undefined ? { adminNote: body.adminNote } : {}),
+        ...(body.isRead !== undefined ? { isRead: Boolean(body.isRead) } : { isRead: true }),
+      },
+    });
+
+    // Mirror status onto ListingEnquiry
+    if (body.status) {
+      await prisma.listingEnquiry
+        .updateMany({
+          where: {
+            listingModel: "Job",
+            listingId: jobId,
+            email: { equals: existing.email, mode: "insensitive" },
+            isDeleted: false,
+          },
+          data: { status: body.status.toLowerCase() },
+        })
+        .catch(() => {});
+    }
+
+    return {
+      ...updated,
+      resumeDownloadUrl: this.formatResumeUrl(updated.resumeUrl),
     };
   }
 }

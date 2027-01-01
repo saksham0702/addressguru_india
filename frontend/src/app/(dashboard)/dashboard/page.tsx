@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Building2, Home, Briefcase, ShoppingBag, ArrowRight } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useListings } from "@/providers/ListingsProvider";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { statService } from "@/services/stat.service";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 import { DashboardGraph } from "@/components/dashboard/DashboardGraph";
 import { CountCard } from "@/components/dashboard/CountCard";
@@ -48,22 +49,53 @@ const MODULE_CARDS = [
 ] as const;
 
 export default function DashboardOverviewPage() {
-  const { user } = useAuth();
+  const { user, authReady, isAuthenticated } = useAuth();
   const { myListings } = useListings();
   const { myProperties, myMarketplaceItems, myJobs, enquiries, categories } = useClassifieds();
   const [postAdsOpen, setPostAdsOpen] = useState(false);
   const [postAdsModule, setPostAdsModule] = useState<PostAdModuleType | undefined>(undefined);
+  const [overview, setOverview] = useState<{
+    totalViews: number;
+    totalCalls: number;
+    totalWhatsapp: number;
+    totalEnquiries: number;
+    totalWebsiteVisits: number;
+    totalReviews: number;
+    totalApplications: number;
+    pendingClaims: number;
+    dailyTrend: Array<{ date: string; label: string; views: number; calls: number; whatsapp: number; leads: number }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!authReady || !isAuthenticated) return;
+    let active = true;
+    statService
+      .getMyOverview()
+      .then((res) => {
+        if (active && res) setOverview(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authReady, isAuthenticated]);
 
   const openPostAds = (mod?: PostAdModuleType) => {
     setPostAdsModule(mod);
     setPostAdsOpen(true);
   };
 
-  const totalViews = myListings.reduce((acc, l) => acc + (l.views || 0), 0);
-  const totalCalls = myListings.reduce((acc, l) => acc + (l.callsCount || 0), 0);
-  const totalLeads = enquiries.length;
-  const totalReviews = 0;
-  const websiteVisits = myListings.reduce((acc, l) => acc + (l.enquiriesCount || 0), 0);
+  const totalViews =
+    overview?.totalViews ??
+    myListings.reduce((acc, l) => acc + (l.views || 0), 0) +
+      myProperties.reduce((acc, l) => acc + (l.views || 0), 0) +
+      myMarketplaceItems.reduce((acc, l) => acc + (l.views || 0), 0) +
+      myJobs.reduce((acc, l) => acc + (l.views || 0), 0);
+  const totalCalls = overview?.totalCalls ?? myListings.reduce((acc, l) => acc + (l.callsCount || 0), 0);
+  const totalWhatsapp = overview?.totalWhatsapp ?? 0;
+  const totalLeads = overview?.totalEnquiries ?? enquiries.length;
+  const totalReviews = overview?.totalReviews ?? 0;
+  const websiteVisits = overview?.totalWebsiteVisits ?? 0;
 
   const totalMyItems =
     myListings.length + myProperties.length + myMarketplaceItems.length + myJobs.length;
@@ -171,6 +203,7 @@ export default function DashboardOverviewPage() {
       <DashboardOverview
         totalViews={totalViews}
         totalCalls={totalCalls}
+        totalWhatsapp={totalWhatsapp}
         totalLeads={totalLeads}
         totalReviews={totalReviews}
         websiteVisits={websiteVisits}
@@ -178,6 +211,7 @@ export default function DashboardOverviewPage() {
 
       {/* User-Scoped Graph Card */}
       <DashboardGraph
+        dailyTrend={overview?.dailyTrend || []}
         totalViews={totalViews}
         totalCalls={totalCalls}
         totalLeads={totalLeads}

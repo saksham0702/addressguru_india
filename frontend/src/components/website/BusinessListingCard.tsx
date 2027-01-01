@@ -110,7 +110,7 @@ function MobileMiniSlider({
         className="relative w-full h-full min-h-[160px] bg-gray-100 flex items-center justify-center overflow-hidden block"
       >
         {resolvedLogo ? (
-          <img src={resolvedLogo} alt={businessName} className="w-full h-full object-contain p-2" />
+          <img src={resolvedLogo} alt={businessName} className="w-full h-full object-cover" />
         ) : (
           <Building2 size={28} className="text-gray-300" />
         )}
@@ -376,7 +376,7 @@ export function BusinessListingCard({
             </button>
 
             <a
-              href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+              href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => {
@@ -405,11 +405,7 @@ export function BusinessListingCard({
                 <img
                   src={cardImage}
                   alt={`${listing.businessName} logo`}
-                  className={
-                    rawLogo
-                      ? "w-full h-full object-contain p-2 bg-white"
-                      : "w-full h-full object-cover"
-                  }
+                  className="w-full h-full object-cover"
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-orange-50 to-slate-100 text-slate-600 px-3 text-center">
@@ -545,7 +541,7 @@ export function BusinessListingCard({
                 </button>
 
                 <a
-                  href={`https://wa.me/${(listing.countryCode || "+91").replace("+", "")}${listing.mobileNumber || ""}?text=${waMsg}`}
+                  href={`https://wa.me/${`${listing.countryCode || "+91"}${listing.mobileNumber || ""}`.replace(/\D/g, "")}?text=${waMsg}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => statService.trackEvent("business", listing.slug, "whatsapp")}

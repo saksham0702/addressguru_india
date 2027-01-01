@@ -1,9 +1,11 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { permanentRedirect } from "next/navigation";
 import {
   fetchBusinessesByCategoryAndCity,
   fetchBusinessesList,
+  fetchCanonicalUrl,
   fetchCategoryFeaturesAndFields,
   fetchPublicCategories,
 } from "@/lib/server/publicApi";
@@ -29,10 +31,16 @@ export async function generateMetadata({
   const { slug, city } = await params;
   const catLabel = slug.replace(/-/g, " ");
   const cityLabel = city.toLowerCase() === "india" ? "India" : city.replace(/-/g, " ");
+  const canonicalRes =
+    city.toLowerCase() !== "india" ? await fetchCanonicalUrl(slug, city, "business") : null;
+  const canonicalPath =
+    canonicalRes?.found && canonicalRes.canonicalPath
+      ? canonicalRes.canonicalPath
+      : `/${slug}/${city}`;
   return {
     title: `Best ${catLabel} in ${cityLabel} | AddressGuru India`,
     description: `Browse verified ${catLabel} listings in ${cityLabel}. Compare ratings, services, facilities, and contact businesses directly on AddressGuru India.`,
-    alternates: { canonical: `/${slug}/${city}` },
+    alternates: { canonical: canonicalPath },
   };
 }
 
@@ -45,6 +53,20 @@ export default async function CategoryInCityPage({
 }) {
   const { slug, city } = await params;
   const sp = await searchParams;
+
+  // SSR fallback redirect if request bypassed middleware (middleware emits true HTTP 301)
+  if (city.toLowerCase() !== "india" && city.toLowerCase() !== "all") {
+    const canon = await fetchCanonicalUrl(slug, city, "business");
+    if (canon.found && canon.canonicalPath && canon.canonicalPath !== `/${slug}/${city}`) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(sp)) {
+        if (typeof v === "string" && v) qs.set(k, v);
+        else if (Array.isArray(v) && v[0]) qs.set(k, v[0]);
+      }
+      const query = qs.toString();
+      permanentRedirect(query ? `${canon.canonicalPath}?${query}` : canon.canonicalPath);
+    }
+  }
 
   const page = Math.max(1, Number(readParam(sp, "page")) || 1);
   const search = readParam(sp, "search");

@@ -329,45 +329,110 @@ export const catalogService = {
   },
 
   // Enquiries / Leads
-  async getEnquiries(): Promise<Enquiry[]> {
-    if (!ENV.USE_MOCK_DATA) {
-      const res = await apiClient.get<{ enquiries?: any[]; result?: any[] } | any[]>("/enquiries/my-leads");
-      const list = Array.isArray(res) ? res : res?.enquiries || res?.result || [];
-      return list.map((e: any) => ({
-        id: String(e.id),
-        listingId: String(e.listingId || ""),
-        listingTitle: e.listingSlug || e.listingModel || "Listing",
-        listingSlug: e.listingSlug || "",
-        listingType:
-          e.listingModel === "PropertyListing"
-            ? "property"
-            : e.listingModel === "MarketplaceListing"
-              ? "marketplace"
-              : e.listingModel === "Job"
-                ? "job"
-                : "business",
-        senderName: e.senderName || e.fullName || "Customer",
-        senderEmail: e.senderEmail || e.email || "",
-        senderPhone: e.senderPhone || e.phone || `${e.countryCode || "+91"} ${e.mobileNumber || ""}`.trim(),
-        message: e.message || "",
-        status: e.status || "new",
-        createdAt: e.createdAt,
-      }));
-    }
-    return [...enquiryStore];
+  async getEnquiries(params?: {
+    page?: number;
+    limit?: number;
+    category?: string;
+    status?: string;
+    search?: string;
+  }): Promise<Enquiry[]> {
+    const res = await this.getMyLeads(params);
+    return res.enquiries;
   },
 
-  async getAdminEnquiries(params?: { page?: number; limit?: number; status?: string; listingModel?: string; search?: string }): Promise<{ enquiries: Enquiry[]; total: number; counts: any }> {
+  async getMyLeads(params?: {
+    page?: number;
+    limit?: number;
+    category?: string;
+    status?: string;
+    search?: string;
+  }): Promise<{
+    enquiries: Enquiry[];
+    total: number;
+    categoryCounts: { all: number; business: number; properties: number; jobs: number; marketplace: number };
+    summary: { total: number; paidCount: number; lockedCount: number };
+    pagination: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    if (!ENV.USE_MOCK_DATA) {
+      const res = await apiClient.get<any>("/enquiries/my-leads", params as Record<string, string | number>);
+      const list = Array.isArray(res) ? res : res?.enquiries || res?.result || [];
+      return {
+        enquiries: list.map((e: any) => ({
+          id: String(e.id),
+          listingId: String(e.listingId || ""),
+          listingModel: e.listingModel || "BusinessListing",
+          listingTitle: e.listingTitle || e.listingSlug || e.listingModel || "Listing",
+          listingSlug: e.listingSlug || "",
+          listingPublicPath: e.listingPublicPath || `/${e.listingSlug || ""}`,
+          listingType:
+            e.listingModel === "PropertyListing"
+              ? "property"
+              : e.listingModel === "MarketplaceListing"
+                ? "marketplace"
+                : e.listingModel === "Job"
+                  ? "job"
+                  : "business",
+          senderName: e.senderName || e.fullName || "Customer",
+          senderEmail: e.senderEmail || e.email || "",
+          senderPhone: e.senderPhone || e.phone || `${e.countryCode || "+91"} ${e.mobileNumber || ""}`.trim(),
+          countryCode: e.countryCode || "+91",
+          mobileNumber: e.mobileNumber ?? null,
+          message: e.message || "",
+          skills: e.skills || null,
+          exp: e.exp || null,
+          status: e.status || "new",
+          isPaidPlan: Boolean(e.isPaidPlan),
+          isUnlocked: e.isUnlocked !== false,
+          isContactLocked: Boolean(e.isContactLocked),
+          freeQuotaExceeded: Boolean(e.freeQuotaExceeded),
+          freeLeadNumber: Number(e.freeLeadNumber || 0),
+          createdAt: e.createdAt,
+        })),
+        total: Number(res?.total ?? list.length),
+        categoryCounts: res?.categoryCounts || {
+          all: list.length,
+          business: 0,
+          properties: 0,
+          jobs: 0,
+          marketplace: 0,
+        },
+        summary: res?.summary || { total: list.length, paidCount: list.length, lockedCount: 0 },
+        pagination: res?.pagination || { total: list.length, page: 1, limit: 25, totalPages: 1 },
+      };
+    }
+    return {
+      enquiries: [...enquiryStore],
+      total: enquiryStore.length,
+      categoryCounts: { all: enquiryStore.length, business: 0, properties: 0, jobs: 0, marketplace: 0 },
+      summary: { total: enquiryStore.length, paidCount: enquiryStore.length, lockedCount: 0 },
+      pagination: { total: enquiryStore.length, page: 1, limit: 25, totalPages: 1 },
+    };
+  },
+
+  async getAdminEnquiries(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    listingModel?: string;
+    type?: string;
+    search?: string;
+  }): Promise<{ enquiries: Enquiry[]; total: number; counts: any; pagination?: any }> {
+    if (ENV.USE_MOCK_DATA) {
+      return { enquiries: [...enquiryStore], total: enquiryStore.length, counts: { all: enquiryStore.length } };
+    }
     const res = await apiClient.get<any>("/enquiries/admin", params as Record<string, string | number>);
     const list = Array.isArray(res?.enquiries) ? res.enquiries : [];
     return {
       total: Number(res?.total || list.length),
       counts: res?.counts || {},
+      pagination: res?.pagination || { total: Number(res?.total || list.length), page: params?.page || 1, limit: params?.limit || 20, totalPages: Number(res?.totalPages || 1) },
       enquiries: list.map((e: any) => ({
         id: String(e.id),
         listingId: String(e.listingId || ""),
-        listingTitle: e.listingSlug || e.listingModel || "Listing",
+        listingModel: e.listingModel || "BusinessListing",
+        listingTitle: e.listingTitle || e.listingSlug || e.listingModel || "Listing",
         listingSlug: e.listingSlug || "",
+        listingPublicPath: e.listingPublicPath || `/${e.listingSlug || ""}`,
         listingType:
           e.listingModel === "PropertyListing"
             ? "property"
@@ -379,21 +444,34 @@ export const catalogService = {
         senderName: e.fullName || "Customer",
         senderEmail: e.email || "",
         senderPhone: `${e.countryCode || "+91"} ${e.mobileNumber || ""}`.trim(),
+        countryCode: e.countryCode || "+91",
+        mobileNumber: e.mobileNumber || "",
         message: e.message || "",
+        skills: e.skills || null,
+        exp: e.exp || null,
         status: e.status || "new",
+        isPaidPlan: Boolean(e.isPaidPlan),
+        listingOwner: e.listingOwner || null,
         createdAt: e.createdAt,
       })),
     };
   },
 
-  async submitEnquiry(payload: Omit<Enquiry, "id" | "status" | "createdAt">): Promise<Enquiry> {
+  async submitEnquiry(
+    payload: Omit<Enquiry, "id" | "status" | "createdAt"> & { countryCode?: string }
+  ): Promise<Enquiry> {
     if (!ENV.USE_MOCK_DATA) {
       const type = payload.listingType || "business";
       const slug = payload.listingSlug || payload.listingId;
+      const rawPhone = String(payload.senderPhone || "").trim();
+      const ccMatch = rawPhone.match(/^(\+\d{1,4})\s*(.+)$/);
+      const countryCode = payload.countryCode || ccMatch?.[1] || "+91";
+      const mobileNumber = (ccMatch?.[2] || rawPhone).replace(/[^\d]/g, "");
       return apiClient.post<Enquiry>(`/enquiries/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`, {
         fullName: payload.senderName,
         email: payload.senderEmail,
-        mobileNumber: payload.senderPhone,
+        countryCode,
+        mobileNumber,
         message: payload.message,
       });
     }
@@ -407,7 +485,7 @@ export const catalogService = {
     return newEnq;
   },
 
-  async updateEnquiryStatus(id: string, status: Enquiry["status"]): Promise<boolean> {
+  async updateEnquiryStatus(id: string, status: string): Promise<boolean> {
     if (!ENV.USE_MOCK_DATA) {
       await apiClient.patch(`/enquiries/${id}/status`, { status });
       return true;
@@ -417,47 +495,102 @@ export const catalogService = {
   },
 
   // Reviews
+  async getListingReviews(
+    type: "business" | "property" | "marketplace" | "job",
+    slug: string,
+    params?: { page?: number; limit?: number; sort?: string }
+  ): Promise<{ reviews: Review[]; total: number; averageRating: number; distribution: Record<string, number> }> {
+    if (ENV.USE_MOCK_DATA) {
+      return { reviews: [...reviewStore], total: reviewStore.length, averageRating: 0, distribution: {} };
+    }
+    const res = await apiClient.get<any>(
+      `/reviews/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`,
+      params as Record<string, string | number>
+    );
+    const list = Array.isArray(res?.reviews) ? res.reviews : [];
+    return {
+      total: Number(res?.total || list.length),
+      averageRating: Number(res?.averageRating || 0),
+      distribution: res?.distribution || {},
+      reviews: list.map((r: any) => ({
+        id: String(r.id),
+        listingId: String(r.listingId || ""),
+        listingSlug: r.listingSlug || slug,
+        listingModel: r.listingModel || "",
+        listingType: type,
+        reviewerName: r.reviewerName || r.fullName || "Customer",
+        rating: Number(r.rating || 5),
+        comment: r.comment || r.reviewText || "",
+        status: String(r.status || "approved").toLowerCase() as ListingStatus,
+        createdAt: r.createdAt,
+      })),
+    };
+  },
+
   async getReviews(listingId?: string, listingSlug?: string): Promise<Review[]> {
     if (!ENV.USE_MOCK_DATA) {
-      const res = listingSlug
-        ? await apiClient.get<any>(`/reviews/business/${encodeURIComponent(listingSlug)}`, {
-            limit: 100,
-          })
-        : await apiClient.get<any>("/reviews/admin", { limit: 100 });
-      const list = Array.isArray(res) ? res : res?.reviews || [];
-      return list
-        .map((r: any) => ({
-          id: String(r.id),
-          listingId: String(r.listingId || listingId || ""),
-          listingTitle: r.listingSlug || r.listingModel || "",
-          listingSlug: r.listingSlug || listingSlug || "",
-          reviewerName: r.reviewerName || r.fullName || "Customer",
-          reviewerEmail: r.reviewerEmail || r.email || "",
-          rating: Number(r.rating || 5),
-          comment: r.comment || r.reviewText || "",
-          status: String(r.status || "approved").toLowerCase() as ListingStatus,
-          createdAt: r.createdAt,
-        }))
-        .filter((r: Review) => (!listingId || listingSlug ? true : r.listingId === String(listingId)));
+      if (!listingSlug) return [];
+      const res = await this.getListingReviews("business", listingSlug, { limit: 100 });
+      return res.reviews;
     }
     return listingId ? reviewStore.filter((r) => r.listingId === listingId) : [...reviewStore];
   },
 
-  async getAdminReviews(params?: { page?: number; limit?: number; status?: string }): Promise<{ reviews: Review[]; total: number; counts: any }> {
+  async getMyReviews(params?: { page?: number; limit?: number; status?: string; listingModel?: string }) {
+    if (ENV.USE_MOCK_DATA) {
+      return { reviews: [...reviewStore], total: reviewStore.length, averageRating: 0, counts: {}, totalPages: 1 };
+    }
+    const res = await apiClient.get<any>("/reviews/my-reviews", params as Record<string, string | number>);
+    const list = Array.isArray(res?.reviews) ? res.reviews : [];
+    return {
+      reviews: list.map((r: any) => ({
+        id: String(r.id),
+        listingId: String(r.listingId || ""),
+        listingTitle: r.listingTitle || r.listingSlug || "",
+        listingSlug: r.listingSlug || "",
+        listingModel: r.listingModel || "",
+        listingPublicPath: r.listingPublicPath || `/${r.listingSlug || ""}`,
+        reviewerName: r.reviewerName || r.fullName || "Customer",
+        rating: Number(r.rating || 5),
+        comment: r.comment || r.reviewText || "",
+        status: String(r.status || "pending").toLowerCase() as ListingStatus,
+        createdAt: r.createdAt,
+      })),
+      total: Number(res?.total || list.length),
+      averageRating: Number(res?.averageRating || 0),
+      counts: res?.counts || {},
+      totalPages: Number(res?.totalPages || 1),
+    };
+  },
+
+  async getAdminReviews(params?: { page?: number; limit?: number; status?: string; listingModel?: string; search?: string }): Promise<{
+    reviews: Review[];
+    total: number;
+    averageRating?: number;
+    counts: any;
+    totalPages?: number;
+  }> {
+    if (ENV.USE_MOCK_DATA) {
+      return { reviews: [...reviewStore], total: reviewStore.length, counts: {} };
+    }
     const res = await apiClient.get<any>("/reviews/admin", params as Record<string, string | number>);
     const list = Array.isArray(res?.reviews) ? res.reviews : [];
     return {
       total: Number(res?.total || list.length),
+      averageRating: Number(res?.averageRating || 0),
       counts: res?.counts || {},
+      totalPages: Number(res?.totalPages || 1),
       reviews: list.map((r: any) => ({
         id: String(r.id),
         listingId: String(r.listingId || ""),
-        listingTitle: r.listingSlug || r.listingModel || "",
+        listingTitle: r.listingTitle || r.listingSlug || r.listingModel || "",
         listingSlug: r.listingSlug || "",
-        reviewerName: r.fullName || "Customer",
-        reviewerEmail: r.email || "",
+        listingModel: r.listingModel || "",
+        listingPublicPath: r.listingPublicPath || `/${r.listingSlug || ""}`,
+        reviewerName: r.fullName || r.reviewerName || "Customer",
+        reviewerEmail: r.email || r.reviewerEmail || "",
         rating: Number(r.rating || 5),
-        comment: r.reviewText || "",
+        comment: r.reviewText || r.comment || "",
         status: String(r.status || "pending").toLowerCase() as ListingStatus,
         createdAt: r.createdAt,
       })),
@@ -465,23 +598,25 @@ export const catalogService = {
   },
 
   async updateReviewStatus(id: string, status: ListingStatus): Promise<boolean> {
+    if (ENV.USE_MOCK_DATA) return true;
     await apiClient.patch(`/reviews/${id}/status`, { status });
     return true;
   },
 
   async submitReview(payload: Omit<Review, "id" | "status" | "createdAt">): Promise<Review> {
     if (!ENV.USE_MOCK_DATA) {
-      const slug = (payload as any).listingSlug || payload.listingId;
-      return apiClient.post<Review>(`/reviews/business/${encodeURIComponent(slug)}`, {
+      const type = payload.listingType || "business";
+      const slug = payload.listingSlug || payload.listingId;
+      return apiClient.post<Review>(`/reviews/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`, {
         fullName: payload.reviewerName,
-        email: (payload as any).reviewerEmail || "user@addressguru.in",
-        rating: payload.rating,
+        email: payload.reviewerEmail || "",
+        rating: Number(payload.rating),
         reviewText: payload.comment,
       });
     }
     const review: Review = {
       id: `rev-${Date.now()}`,
-      status: "approved",
+      status: "pending",
       createdAt: new Date().toISOString(),
       ...payload,
     };
@@ -499,57 +634,127 @@ export const catalogService = {
   },
 
   // Claims
-  async getClaims(): Promise<ClaimRequest[]> {
-    if (!ENV.USE_MOCK_DATA) {
-      const res = await apiClient.get<{ claims?: any[] } | any[]>("/claims/my-claims");
-      const list = Array.isArray(res) ? res : res?.claims || [];
-      return list.map((c: any) => ({
-        id: String(c.id),
-        listingId: String(c.listingId || ""),
-        listingModel: c.listingModel || "BusinessListing",
-        listingTitle: c.listingSlug || c.listingModel || "",
-        listingSlug: c.listingSlug || "",
-        claimantName: c.claimantName || c.fullName || "",
-        claimantEmail: c.claimantEmail || c.email || "",
-        claimantPhone: c.claimantPhone || `${c.countryCode || "+91"} ${c.mobileNumber || ""}`.trim(),
-        verificationReason: c.verificationReason || c.reasonForClaim || c.message || "",
-        proofDocument: c.idProofImage || undefined,
-        status: String(c.status || "pending").toLowerCase() as ListingStatus,
-        createdAt: c.createdAt,
-      }));
-    }
-    return [...claimStore];
+  async uploadClaimProof(file: File): Promise<{ key: string; url: string; originalName: string }> {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await apiClient.post<any>("/media/single?profile=claimProof", fd);
+    return {
+      key: res?.key || "",
+      url: res?.key ? `/api/v1/media/private/${res.key}` : res?.url || "",
+      originalName: res?.originalName || file.name,
+    };
   },
 
-  async getAdminClaims(params?: { page?: number; limit?: number; status?: string; search?: string }): Promise<{ claims: ClaimRequest[]; total: number }> {
+  async getClaims(): Promise<ClaimRequest[]> {
+    const res = await this.getMyClaims({ limit: 50 });
+    return res.claims;
+  },
+
+  async getMyClaims(params?: { page?: number; limit?: number; status?: string }): Promise<{
+    claims: ClaimRequest[];
+    total: number;
+    statistics: { total: number; pending: number; approved: number; rejected: number };
+    pagination: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    if (!ENV.USE_MOCK_DATA) {
+      const res = await apiClient.get<any>("/claims/my-claims", params as Record<string, string | number>);
+      const list = Array.isArray(res) ? res : res?.claims || [];
+      return {
+        claims: list.map((c: any) => ({
+          id: String(c.id),
+          listingId: String(c.listingId || ""),
+          listingModel: c.listingModel || "BusinessListing",
+          listingTitle: c.listingTitle || c.listingSlug || c.listingModel || "",
+          listingSlug: c.listingSlug || "",
+          listingPublicPath: c.listingPublicPath || `/${c.listingSlug || ""}`,
+          listingIsClaimed: Boolean(c.listingIsClaimed),
+          claimantName: c.claimantName || c.fullName || "",
+          claimantEmail: c.claimantEmail || c.email || "",
+          claimantPhone: c.claimantPhone || `${c.countryCode || "+91"} ${c.mobileNumber || ""}`.trim(),
+          countryCode: c.countryCode || "+91",
+          verificationReason: c.verificationReason || c.reasonForClaim || c.message || "",
+          proofDocumentUrl: c.proofDocumentUrl || c.proofDocument || undefined,
+          proofDocument: c.proofDocument || c.proofDocumentUrl || undefined,
+          adminNote: c.adminNote || "",
+          status: String(c.status || "pending").toLowerCase() as ListingStatus,
+          reviewedAt: c.reviewedAt || undefined,
+          createdAt: c.createdAt,
+        })),
+        total: Number(res?.total ?? list.length),
+        statistics: res?.statistics || { total: list.length, pending: 0, approved: 0, rejected: 0 },
+        pagination: res?.pagination || { total: list.length, page: 1, limit: 20, totalPages: 1 },
+      };
+    }
+    return {
+      claims: [...claimStore],
+      total: claimStore.length,
+      statistics: { total: claimStore.length, pending: 0, approved: 0, rejected: 0 },
+      pagination: { total: claimStore.length, page: 1, limit: 20, totalPages: 1 },
+    };
+  },
+
+  async getAdminClaims(params?: { page?: number; limit?: number; status?: string; listingModel?: string; search?: string }): Promise<{
+    claims: ClaimRequest[];
+    total: number;
+    statistics?: { total: number; pending: number; approved: number; rejected: number };
+    pagination?: { total: number; page: number; limit: number; totalPages: number };
+  }> {
+    if (ENV.USE_MOCK_DATA) {
+      return { claims: [...claimStore], total: claimStore.length };
+    }
     const res = await apiClient.get<any>("/claims/admin", params as Record<string, string | number>);
     const list = Array.isArray(res?.claims) ? res.claims : [];
     return {
       total: Number(res?.total || list.length),
+      statistics: res?.statistics || { total: list.length, pending: 0, approved: 0, rejected: 0 },
+      pagination: res?.pagination || { total: Number(res?.total || list.length), page: params?.page || 1, limit: params?.limit || 20, totalPages: 1 },
       claims: list.map((c: any) => ({
         id: String(c.id),
         listingId: String(c.listingId || ""),
         listingModel: c.listingModel || "BusinessListing",
-        listingTitle: c.listingSlug || c.listingModel || "",
+        listingTitle: c.listingTitle || c.listingSlug || c.listingModel || "",
         listingSlug: c.listingSlug || "",
+        listingPublicPath: c.listingPublicPath || `/${c.listingSlug || ""}`,
+        listingIsClaimed: Boolean(c.listingIsClaimed),
         claimantName: c.fullName || "",
         claimantEmail: c.email || "",
         claimantPhone: `${c.countryCode || "+91"} ${c.mobileNumber || ""}`.trim(),
+        countryCode: c.countryCode || "+91",
         verificationReason: c.reasonForClaim || c.message || "",
-        proofDocument: c.idProofImage || undefined,
+        proofDocumentUrl: c.proofDocumentUrl || c.proofDocument || undefined,
+        proofDocument: c.proofDocument || c.proofDocumentUrl || undefined,
+        adminNote: c.adminNote || "",
+        currentOwner: c.currentOwner || null,
         status: String(c.status || "pending").toLowerCase() as ListingStatus,
+        reviewedAt: c.reviewedAt || undefined,
         createdAt: c.createdAt,
       })),
     };
   },
 
-  async submitClaim(payload: Omit<ClaimRequest, "id" | "status" | "createdAt">): Promise<ClaimRequest> {
+  async submitClaim(
+    payload: Omit<ClaimRequest, "id" | "status" | "createdAt"> & { idProofImage?: string | null }
+  ): Promise<ClaimRequest> {
     if (!ENV.USE_MOCK_DATA) {
+      const m = String(payload.listingModel || "Business").toLowerCase();
+      const type = m.includes("prop")
+        ? "property"
+        : m.includes("market")
+          ? "marketplace"
+          : m.includes("job")
+            ? "job"
+            : "business";
       const slug = payload.listingSlug || payload.listingId;
-      return apiClient.post<ClaimRequest>(`/claims/business/${encodeURIComponent(slug)}`, {
+      const rawPhone = String(payload.claimantPhone || "").trim();
+      const ccMatch = rawPhone.match(/^(\+\d{1,4})\s*(.+)$/);
+      const countryCode = payload.countryCode || ccMatch?.[1] || "+91";
+      const mobileNumber = (ccMatch?.[2] || rawPhone).replace(/[^\d]/g, "");
+      return apiClient.post<ClaimRequest>(`/claims/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`, {
         fullName: payload.claimantName,
         email: payload.claimantEmail,
-        mobileNumber: payload.claimantPhone,
+        countryCode,
+        mobileNumber,
+        idProofImage: payload.idProofImage || payload.proofDocumentUrl || null,
         message: payload.verificationReason,
         reasonForClaim: payload.verificationReason,
       });
@@ -564,13 +769,22 @@ export const catalogService = {
     return newClaim;
   },
 
-  async updateClaimStatus(id: string, status: ListingStatus): Promise<boolean> {
+  async updateClaimStatus(id: string, status: ListingStatus, adminNote?: string): Promise<boolean> {
     if (!ENV.USE_MOCK_DATA) {
-      await apiClient.patch(`/claims/admin/${id}`, { status });
+      await apiClient.patch(`/claims/admin/${id}`, { status, ...(adminNote ? { adminNote } : {}) });
       return true;
     }
     claimStore = claimStore.map((c) => (c.id === id ? { ...c, status } : c));
     return true;
+  },
+
+  async transferClaimOwnership(id: string, adminNote?: string): Promise<boolean> {
+    await apiClient.patch(`/claims/admin/${id}/transfer`, { ...(adminNote ? { adminNote } : {}) });
+    return true;
+  },
+
+  async sendClaimVerificationMessage(id: string, message: string, channel: "email" | "whatsapp" | "note" = "note") {
+    return apiClient.post<any>(`/claims/admin/${id}/send-message`, { message, channel });
   },
 
   // Contacts
@@ -606,16 +820,71 @@ export const catalogService = {
   },
 
   // Reports
-  async getReports(params?: { page?: number; limit?: number; status?: string; search?: string }): Promise<{ reports: any[]; total: number }> {
-    const res = await apiClient.get<any>("/reports", params as Record<string, string | number>);
-    return { reports: Array.isArray(res?.reports) ? res.reports : [], total: Number(res?.total || 0) };
+  async getReportReasons(): Promise<string[]> {
+    if (ENV.USE_MOCK_DATA) {
+      return [
+        "Illegal/Fraudulent",
+        "Spam Ad",
+        "Duplicate Ad",
+        "Ad is in the wrong category",
+        "Against Posting Rules",
+        "Adult Content",
+        "Other",
+      ];
+    }
+    try {
+      const res = await apiClient.get<{ reasons?: string[] }>("/reports/reasons");
+      return Array.isArray(res?.reasons) && res.reasons.length > 0 ? res.reasons : [];
+    } catch {
+      return [
+        "Illegal/Fraudulent",
+        "Spam Ad",
+        "Duplicate Ad",
+        "Ad is in the wrong category",
+        "Against Posting Rules",
+        "Adult Content",
+        "Other",
+      ];
+    }
   },
 
-  async updateReport(id: string, updates: { status?: string; adminNote?: string }) {
+  async submitReport(
+    type: "business" | "property" | "marketplace" | "job",
+    slug: string,
+    payload: { reason: string; description?: string; email?: string }
+  ) {
+    if (ENV.USE_MOCK_DATA) return { id: `rep-${Date.now()}` };
+    return apiClient.post<any>(`/reports/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`, payload);
+  },
+
+  async getReports(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    listingModel?: string;
+    scope?: string;
+    search?: string;
+  }): Promise<{ reports: any[]; total: number; totalPages: number; counts?: any }> {
+    if (ENV.USE_MOCK_DATA) return { reports: [], total: 0, totalPages: 1 };
+    const res = await apiClient.get<any>("/reports", params as Record<string, string | number>);
+    return {
+      reports: Array.isArray(res?.reports) ? res.reports : [],
+      total: Number(res?.total || 0),
+      totalPages: Number(res?.totalPages || 1),
+      counts: res?.counts || {},
+    };
+  },
+
+  async updateReport(
+    id: string,
+    updates: { status?: string; adminNote?: string; listingAction?: "none" | "unpublish" | "reject" | "delete" }
+  ) {
+    if (ENV.USE_MOCK_DATA) return { id, ...updates };
     return apiClient.patch(`/reports/${id}`, updates);
   },
 
   async deleteReport(id: string) {
+    if (ENV.USE_MOCK_DATA) return { deleted: true };
     return apiClient.delete(`/reports/${id}`);
   },
 

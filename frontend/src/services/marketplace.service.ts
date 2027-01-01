@@ -12,6 +12,7 @@ export interface GetMarketplaceParams {
   category?: string;
   condition?: string;
   status?: string;
+  isPublished?: boolean;
   viewType?: "all" | "completed" | "incomplete" | "deleted";
   dateFilter?: "all" | "today";
   page?: number;
@@ -54,6 +55,13 @@ function normalizeMarketplaceRow(item: any): MarketplaceListing {
     email: item.email || "",
     countryCode: item.countryCode || "+91",
     views: Number(item.views ?? 0) || 0,
+    callsCount: Number(item.callsCount ?? item.callCount ?? 0) || 0,
+    whatsappCount: Number(item.whatsappCount ?? 0) || 0,
+    enquiriesCount: Number(item.enquiriesCount ?? item.enquiryCount ?? 0) || 0,
+    websiteVisitsCount: Number(item.websiteVisitsCount ?? item.websiteVisitCount ?? 0) || 0,
+    rating: Number(item.rating ?? 0) || 0,
+    reviewCount: Number(item.reviewCount ?? 0) || 0,
+    isClaimed: Boolean(item.isClaimed),
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
     createdBy: normalizeCreatedBy(item.createdBy),
     status: String(item.status || "pending").toLowerCase() as ListingStatus,
@@ -208,7 +216,7 @@ export const marketplaceService = {
       const raw = await apiClient.get<any>("/marketplace/admin", {
         ...params,
         limit: params.limit ?? 20,
-      } as Record<string, string | number>);
+      } as Record<string, string | number | boolean | undefined>);
       const rawList = Array.isArray(raw?.items)
         ? raw.items
         : Array.isArray(raw?.listings)

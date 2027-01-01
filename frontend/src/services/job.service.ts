@@ -52,6 +52,16 @@ function normalizeJobRow(item: any): JobListing {
         : item.subCategory || "",
     applicantsCount: Number(item.applicantsCount ?? item.applications ?? item._count?.applications ?? 0) || 0,
     views: Number(item.views ?? 0) || 0,
+    callsCount: Number(item.callsCount ?? item.callCount ?? 0) || 0,
+    whatsappCount: Number(item.whatsappCount ?? 0) || 0,
+    enquiriesCount: Number(item.enquiriesCount ?? item.enquiryCount ?? 0) || 0,
+    websiteVisitsCount: Number(item.websiteVisitsCount ?? item.websiteVisitCount ?? 0) || 0,
+    rating: Number(item.rating ?? 0) || 0,
+    reviewCount: Number(item.reviewCount ?? 0) || 0,
+    isClaimed: Boolean(item.isClaimed),
+    impressions: Number(item.impressions ?? 0) || 0,
+    clicks: Number(item.clicks ?? 0) || 0,
+    applicationClicks: Number(item.applicationClicks ?? 0) || 0,
     salaryMin: item.salaryMin ?? item.salaryFrom ?? undefined,
     salaryMax: item.salaryMax ?? item.salaryTo ?? undefined,
     salaryPeriod: String(item.salaryPeriod || item.salary_period || "monthly").trim().toLowerCase(),
@@ -210,15 +220,68 @@ export const jobService = {
     return newJob;
   },
 
-  async applyToJob(jobId: string, payload?: Record<string, unknown>): Promise<boolean> {
+  async applyToJob(jobIdOrSlug: string, payload?: Record<string, unknown>): Promise<any> {
     if (!ENV.USE_MOCK_DATA) {
-      await apiClient.post(`/jobs/${jobId}/apply`, payload);
-      return true;
+      return apiClient.post(`/jobs/${encodeURIComponent(jobIdOrSlug)}/apply`, payload);
     }
-    const job = jobStore.find((j) => j.id === jobId);
+    const job = jobStore.find((j) => j.id === jobIdOrSlug || j.slug === jobIdOrSlug);
     if (!job) return false;
     job.applicantsCount += 1;
     return true;
+  },
+
+  async uploadResume(file: File): Promise<{ key: string; originalName: string; url: string }> {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await apiClient.post<any>("/media/single?profile=jobDocument", fd);
+    return {
+      key: res?.key || "",
+      originalName: res?.originalName || file.name,
+      url: res?.key ? `/api/v1/media/private/${res.key}` : res?.url || "",
+    };
+  },
+
+  async getJobApplications(
+    slug: string,
+    params?: { page?: number; limit?: number; status?: string; search?: string }
+  ): Promise<{ applications: any[]; total: number; counts: any; page: number; totalPages: number }> {
+    const raw = await apiClient.get<any>(`/jobs/${encodeURIComponent(slug)}/applications`, params as any);
+    return {
+      applications: Array.isArray(raw?.applications) ? raw.applications : [],
+      total: Number(raw?.total || 0),
+      counts: raw?.counts || {},
+      page: Number(raw?.page || 1),
+      totalPages: Number(raw?.totalPages || 1),
+    };
+  },
+
+  async getMyApplications(params?: { page?: number; limit?: number }) {
+    const raw = await apiClient.get<any>("/jobs/my-applications", params as any);
+    return {
+      applications: Array.isArray(raw?.applications) ? raw.applications : [],
+      total: Number(raw?.total || 0),
+      page: Number(raw?.page || 1),
+      totalPages: Number(raw?.totalPages || 1),
+    };
+  },
+
+  async getAdminApplications(params?: { page?: number; limit?: number; status?: string; search?: string }) {
+    const raw = await apiClient.get<any>("/jobs/admin/applications", params as any);
+    return {
+      applications: Array.isArray(raw?.applications) ? raw.applications : [],
+      total: Number(raw?.total || 0),
+      counts: raw?.counts || {},
+      page: Number(raw?.page || 1),
+      totalPages: Number(raw?.totalPages || 1),
+    };
+  },
+
+  async updateApplicationStatus(
+    slug: string,
+    appId: string | number,
+    body: { status?: string; adminNote?: string; isRead?: boolean }
+  ) {
+    return apiClient.patch<any>(`/jobs/${encodeURIComponent(slug)}/applications/${appId}/status`, body);
   },
 
   async getMyJobs(page = 1, limit = 50, userId?: string) {

@@ -17,6 +17,8 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import {
   statService,
   type AdminModuleTrackingResponse,
@@ -52,6 +54,7 @@ function formatEventDate(value?: string | null) {
 }
 
 export default function AdminListingTrackingPage() {
+  const { authReady } = useAuth();
   const { categories, cities } = useClassifieds();
   const [activeModule, setActiveModule] = useState("business");
   const [sortBy, setSortBy] = useState("views");
@@ -79,6 +82,7 @@ export default function AdminListingTrackingPage() {
   );
 
   const fetchTracking = useCallback(async () => {
+    if (!authReady || !apiClient.hasAuthToken()) return;
     setLoading(true);
     try {
       const data = await statService.getAdminModuleTracking({
@@ -105,6 +109,7 @@ export default function AdminListingTrackingPage() {
       setLoading(false);
     }
   }, [
+    authReady,
     activeModule,
     page,
     searchQuery,

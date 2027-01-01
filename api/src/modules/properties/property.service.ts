@@ -1,6 +1,7 @@
 import { propertyRepository, PropertyRepository } from "./property.repository.js";
 import { prisma } from "../../lib/prisma.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
+import { ensureSeoPageForListing } from "../surls/surl.service.js";
 import type {
   CreatePropertyListingInput,
   UpdatePropertyListingInput,
@@ -68,7 +69,11 @@ export class PropertyService {
     adminNote?: string,
   ) {
     const listing = await this.getProperty(idOrSlug);
-    return this.repo.updateStatus(listing.id, status, adminId, rejectionReason, adminNote);
+    const updated = await this.repo.updateStatus(listing.id, status, adminId, rejectionReason, adminNote);
+    if (status === "APPROVED" && updated.categoryId && updated.cityId) {
+      ensureSeoPageForListing("property", updated.categoryId, updated.cityId).catch(() => {});
+    }
+    return updated;
   }
 
   async updateLeadStatus(idOrSlug: string | number, leadStatus: "HOT" | "WARM" | "COLD" | "NEW") {

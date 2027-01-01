@@ -1,16 +1,22 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   fetchBusinessBySlug,
+  fetchBusinessesByCategoryAndCity,
   fetchBusinessesList,
   fetchCategoryFeaturesAndFields,
+  fetchJobsList,
+  fetchMarketplaceList,
+  fetchPropertiesList,
   fetchPublicCategories,
   fetchPublicCities,
+  resolveLegacySurl,
 } from "@/lib/server/publicApi";
 import { BusinessDetailView } from "@/components/website/BusinessDetailView";
 import { CategoryDirectoryView } from "@/components/website/CategoryDirectoryView";
+import { SeoModuleDirectoryView } from "@/components/website/SeoModuleDirectoryView";
 import { BusinessClientPreview } from "@/components/website/BusinessClientPreview";
 import { ENV, resolveMediaUrl } from "@/config/env";
 import { buildBusinessSchemas, buildDirectorySchemas } from "@/lib/seo/structuredData";
@@ -47,6 +53,20 @@ export async function generateMetadata({
       description,
       openGraph: { title, description, images: [ogImg] },
       alternates: { canonical: `/${l.slug}` },
+    };
+  }
+
+  // Check SEO pages (auto /top-<cat>-in-<city> or custom edited 1-segment slugs across all 4 modules)
+  const resolvedSeo = await resolveLegacySurl(`/${slug}`);
+  if (resolvedSeo?.matched && !resolvedSeo.redirectTo && resolvedSeo.category) {
+    const catName = resolvedSeo.category.name;
+    const cityName = resolvedSeo.city?.name || "";
+    const defaultTitle = `Top ${catName}${cityName ? ` in ${cityName}` : " in India"} | AddressGuru India`;
+    const defaultDesc = `Browse verified ${catName} listings${cityName ? ` in ${cityName}` : " across India"} on AddressGuru India.`;
+    return {
+      title: resolvedSeo.metaTitle || defaultTitle,
+      description: resolvedSeo.metaDescription || defaultDesc,
+      alternates: { canonical: resolvedSeo.canonicalPath || resolvedSeo.url || `/${slug}` },
     };
   }
 
@@ -136,7 +156,233 @@ export default async function RootDynamicSlugPage({
     );
   }
 
-  // 2. Check category slug
+  // 2. Check SEO pages table (auto-generated /top-<cat>-in-<city> or custom edited 1-segment slugs across all 4 modules)
+  const resolvedSeo = await resolveLegacySurl(`/${slug}`);
+  if (resolvedSeo?.redirectTo) {
+    permanentRedirect(resolvedSeo.redirectTo);
+  }
+  // Fallback: if /top-<cat>-in-<city> was removed because a ranked legacy surl exists, redirect there directly
+  if (!resolvedSeo?.matched) {
+    const topMatch = /^top-(.+)-in-(.+)$/i.exec(slug);
+    if (topMatch && topMatch[1] && topMatch[2]) {
+      const { fetchCanonicalUrl } = await import("@/lib/server/publicApi");
+      const canon = await fetchCanonicalUrl(topMatch[1], topMatch[2], "business");
+      if (canon.found && canon.canonicalPath && canon.canonicalPath !== `/${slug}`) {
+        permanentRedirect(canon.canonicalPath);
+      }
+    }
+  }
+  if (resolvedSeo?.matched && resolvedSeo.category) {
+    const moduleKey = String(resolvedSeo.module || "business").toLowerCase();
+    const catSlug = resolvedSeo.category.slug;
+    const citySlug = resolvedSeo.city?.slug || "";
+    const cityName = resolvedSeo.city?.name || "";
+    const canonicalPath = resolvedSeo.canonicalPath || resolvedSeo.url || `/${slug}`;
+    const base = ENV.SITE_URL.replace(/\/+$/, "");
+    const heading = `Top ${resolvedSeo.category.name}${cityName ? ` in ${cityName}` : " in India"}`;
+    const desc =
+      resolvedSeo.metaDescription ||
+      `Browse verified ${resolvedSeo.category.name} listings${cityName ? ` in ${cityName}` : " across India"} on AddressGuru India.`;
+
+    if (moduleKey === "property") {
+      const { properties, pagination } = await fetchPropertiesList({
+        category: catSlug,
+        city: citySlug || undefined,
+        page,
+        limit: 12,
+      });
+      const schemas = buildDirectorySchemas({
+        title: resolvedSeo.metaTitle || heading,
+        description: desc,
+        path: canonicalPath,
+        breadcrumbs: [
+          { name: "Home", url: base },
+          { name: "Properties", url: `${base}/properties` },
+          { name: heading, url: `${base}${canonicalPath}` },
+        ],
+      });
+      return (
+        <>
+          {schemas.map((schema, idx) => (
+            <script key={idx} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+          ))}
+          <SeoModuleDirectoryView
+            moduleKey="property"
+            title={heading}
+            description={desc}
+            canonicalPath={canonicalPath}
+            categoryName={resolvedSeo.category.name}
+            cityName={cityName || undefined}
+            properties={properties}
+            pagination={pagination}
+          />
+        </>
+      );
+    }
+
+    if (moduleKey === "marketplace") {
+      const { items, pagination } = await fetchMarketplaceList({
+        category: catSlug,
+        city: citySlug || undefined,
+        page,
+        limit: 12,
+      });
+      const schemas = buildDirectorySchemas({
+        title: resolvedSeo.metaTitle || heading,
+        description: desc,
+        path: canonicalPath,
+        breadcrumbs: [
+          { name: "Home", url: base },
+          { name: "Marketplace", url: `${base}/marketplace` },
+          { name: heading, url: `${base}${canonicalPath}` },
+        ],
+      });
+      return (
+        <>
+          {schemas.map((schema, idx) => (
+            <script key={idx} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+          ))}
+          <SeoModuleDirectoryView
+            moduleKey="marketplace"
+            title={heading}
+            description={desc}
+            canonicalPath={canonicalPath}
+            categoryName={resolvedSeo.category.name}
+            cityName={cityName || undefined}
+            marketplaceItems={items}
+            pagination={pagination}
+          />
+        </>
+      );
+    }
+
+    if (moduleKey === "job") {
+      const { jobs, pagination } = await fetchJobsList({
+        category: catSlug,
+        city: citySlug || undefined,
+        page,
+        limit: 20,
+      });
+      const schemas = buildDirectorySchemas({
+        title: resolvedSeo.metaTitle || heading,
+        description: desc,
+        path: canonicalPath,
+        breadcrumbs: [
+          { name: "Home", url: base },
+          { name: "Jobs", url: `${base}/jobs` },
+          { name: heading, url: `${base}${canonicalPath}` },
+        ],
+      });
+      return (
+        <>
+          {schemas.map((schema, idx) => (
+            <script key={idx} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+          ))}
+          <SeoModuleDirectoryView
+            moduleKey="job"
+            title={heading}
+            description={desc}
+            canonicalPath={canonicalPath}
+            categoryName={resolvedSeo.category.name}
+            cityName={cityName || undefined}
+            jobs={jobs}
+            pagination={pagination}
+          />
+        </>
+      );
+    }
+
+    let bizListings: any[] = [];
+    let bizPagination = { total: 0, page, limit: 20, totalPages: 1 };
+    let bizCity = resolvedSeo.city || undefined;
+
+    if (citySlug && resolvedSeo.city?.id) {
+      const byCity = await fetchBusinessesByCategoryAndCity(catSlug, citySlug, {
+        subCategory: subCategory || undefined,
+        search: search || undefined,
+        ag_verified: verifiedOnly || undefined,
+        facilities: facilities || undefined,
+        services: services || undefined,
+        courses: courses || undefined,
+        paymentModes: paymentModes || undefined,
+        onlyFor: onlyFor || undefined,
+        foodType: foodType || undefined,
+        minSeats: minSeats > 0 ? minSeats : undefined,
+        maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+        roomSharing: roomSharing || undefined,
+        sort_by: sort || undefined,
+        page,
+        limit: 20,
+      });
+      if (byCity) {
+        bizListings = byCity.listings;
+        bizPagination = byCity.pagination;
+        bizCity = byCity.city;
+      }
+    }
+    if (bizListings.length === 0 && !subCategory && !onlyFor && !courses && !services && !facilities) {
+      const fallback = await fetchBusinessesList({
+        category: catSlug,
+        city: citySlug || undefined,
+        search: search || undefined,
+        isVerified: verifiedOnly || undefined,
+        sort: sort || undefined,
+        page,
+        limit: 20,
+      });
+      bizListings = fallback.listings;
+      bizPagination = fallback.pagination;
+    }
+
+    const categoryFeatures = await fetchCategoryFeaturesAndFields(catSlug);
+    const bizSchemas = buildDirectorySchemas({
+      title: resolvedSeo.metaTitle || heading,
+      description: desc,
+      path: canonicalPath,
+      breadcrumbs: [
+        { name: "Home", url: base },
+        { name: resolvedSeo.category.name, url: `${base}/${catSlug}` },
+        ...(bizCity?.name ? [{ name: bizCity.name, url: `${base}${canonicalPath}` }] : []),
+      ],
+    });
+
+    return (
+      <>
+        {bizSchemas.map((schema, idx) => (
+          <script
+            key={idx}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+          />
+        ))}
+        <CategoryDirectoryView
+          title={heading}
+          category={resolvedSeo.category}
+          city={bizCity?.id ? bizCity : undefined}
+          listings={bizListings}
+          pagination={bizPagination}
+          categoryFeatures={categoryFeatures}
+          initialFilters={{
+            search,
+            verifiedOnly,
+            facilities: facilities ? facilities.split(",").filter(Boolean) : [],
+            services: services ? services.split(",").filter(Boolean) : [],
+            courses: courses ? courses.split(",").filter(Boolean) : [],
+            paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
+            subCategory,
+            onlyFor,
+            foodType,
+            minSeats: minSeats > 0 ? minSeats : undefined,
+            maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+            roomSharing,
+            sort,
+          }}
+        />
+      </>
+    );
+  }
+
+  // 3. Check category slug
   const [categories, cities] = await Promise.all([
     fetchPublicCategories(),
     fetchPublicCities(),

@@ -14,6 +14,7 @@ import {
   FileText,
   Eye,
   RotateCcw,
+  Globe,
 } from "lucide-react";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { slugController } from "@/controllers/slug.controller";
@@ -152,6 +153,12 @@ export default function AdminCategoriesPage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold hover:bg-emerald-100"
           >
             <FileText size={13} /> City SEO Content
+          </Link>
+          <Link
+            href={`/admin/pages?module=${activeType}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-50 border border-purple-200 text-purple-700 font-bold hover:bg-purple-100"
+          >
+            <Globe size={13} /> SEO Pages
           </Link>
         </div>
 
@@ -411,6 +418,13 @@ export default function AdminCategoriesPage() {
                             title="Edit Category & Assigned Features"
                           >
                             <Edit2 size={15} />
+                          </Link>
+                          <Link
+                            href={`/admin/pages?module=${activeType}&categoryId=${cat.id}`}
+                            className="rounded-md border border-slate-200 p-2 hover:bg-purple-50 text-purple-600"
+                            title={`Manage SEO Pages for ${cat.name}`}
+                          >
+                            <Globe size={15} />
                           </Link>
                           <Link
                             href={slugController.getCategoryUrl(cat.slug)}

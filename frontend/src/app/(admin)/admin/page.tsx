@@ -21,11 +21,16 @@ interface AdminOverviewData {
   users: number;
   claimsPending: number;
   reviews: number;
+  reviewsPending?: number;
   enquiries: number;
+  applicationsTotal?: number;
   reportsPending: number;
   plans: number;
   payments: number;
   totalViews: number;
+  totalCalls?: number;
+  totalWhatsapp?: number;
+  totalWebsiteVisits?: number;
 }
 
 const EMPTY_OVERVIEW: AdminOverviewData = {
@@ -36,11 +41,16 @@ const EMPTY_OVERVIEW: AdminOverviewData = {
   users: 0,
   claimsPending: 0,
   reviews: 0,
+  reviewsPending: 0,
   enquiries: 0,
+  applicationsTotal: 0,
   reportsPending: 0,
   plans: 0,
   payments: 0,
   totalViews: 0,
+  totalCalls: 0,
+  totalWhatsapp: 0,
+  totalWebsiteVisits: 0,
 };
 
 export default function AdminDashboardOverviewPage() {
@@ -76,7 +86,7 @@ export default function AdminDashboardOverviewPage() {
   const pendingMkt = overview.marketplace.pending;
   const pendingJobs = overview.jobs.pending;
   const pendingClaims = overview.claimsPending;
-  const pendingReviews = overview.reviews;
+  const pendingReviews = overview.reviewsPending ?? 0;
 
   const totalAllListings =
     overview.businesses.total +
@@ -111,7 +121,7 @@ export default function AdminDashboardOverviewPage() {
             Live telemetry across India businesses, real estate, marketplace, jobs &amp; CRM pipelines
           </p>
         </div>
-        <TrendChip value="+18.4% Weekly Growth" />
+        <TrendChip value={`${overview.reportsPending} Pending Reports`} />
       </div>
 
       {/* Exact AE QuickLinksPanel */}
@@ -145,9 +155,9 @@ export default function AdminDashboardOverviewPage() {
             accent="red"
           />
           <AlertCard
-            title="Total Reviews"
+            title="Pending Reviews"
             count={pendingReviews}
-            subtitle="Moderation"
+            subtitle="Approval Queue"
             href="/admin/reviews"
             accent="stone"
           />
@@ -180,9 +190,9 @@ export default function AdminDashboardOverviewPage() {
           action={<TrendChip value="Live DB" />}
         >
           <div className="space-y-0.5 mb-3">
-            <StatRow label="Business Views" value={totalViews.toLocaleString("en-IN")} accent="orange" />
-            <StatRow label="Published Reviews" value={overview.reviews.toLocaleString("en-IN")} accent="blue" />
-            <StatRow label="Customer Enquiries" value={overview.enquiries.toLocaleString("en-IN")} accent="stone" />
+            <StatRow label="Total Views (All 4)" value={totalViews.toLocaleString("en-IN")} accent="orange" />
+            <StatRow label="Calls / WhatsApp" value={`${(overview.totalCalls || 0).toLocaleString("en-IN")} / ${(overview.totalWhatsapp || 0).toLocaleString("en-IN")}`} accent="blue" />
+            <StatRow label="Enquiries / Apps" value={`${overview.enquiries.toLocaleString("en-IN")} / ${(overview.applicationsTotal || 0).toLocaleString("en-IN")}`} accent="stone" />
           </div>
           <TrendAreaChart data={barBreakdown.map((b) => ({ label: b.name.slice(0, 4), value: b.count }))} stroke="#F97316" height={88} />
         </SectionCard>

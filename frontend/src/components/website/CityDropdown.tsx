@@ -95,7 +95,7 @@ export function CityDropdown({ variant = "banner", onCitySelect }: CityDropdownP
 
   const popularCities = cities.filter((c) => c.isPopular);
 
-  const handleSelect = (name: string) => {
+  const handleSelect = async (name: string) => {
     setCity(name);
     setOpen(false);
     setQuery("");
@@ -128,7 +128,49 @@ export function CityDropdown({ variant = "banner", onCitySelect }: CityDropdownP
     ]);
 
     if (segments.length === 2 && !nonCityFirstSegments.has(segments[0]!)) {
-      router.push(`/${segments[0]}/${newCitySlug}`);
+      try {
+        const res = await fetch(
+          `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1").replace(/\/+$/, "")}/surls/canonical?cat=${encodeURIComponent(segments[0]!)}&city=${encodeURIComponent(newCitySlug)}&module=business`
+        );
+        const json = await res.json().catch(() => null);
+        const target = json?.data?.found && json?.data?.canonicalPath ? json.data.canonicalPath : `/${segments[0]}/${newCitySlug}`;
+        router.push(target);
+      } catch {
+        router.push(`/${segments[0]}/${newCitySlug}`);
+      }
+    } else if (
+      segments.length === 3 &&
+      !nonCityFirstSegments.has(segments[0]!)
+    ) {
+      // Legacy /{Category}/{City}/{Base64} URL: switch directly to the new city's canonical URL
+      const catSlugGuess = segments[0]!.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      try {
+        const res = await fetch(
+          `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1").replace(/\/+$/, "")}/surls/canonical?cat=${encodeURIComponent(catSlugGuess)}&city=${encodeURIComponent(newCitySlug)}&module=business`
+        );
+        const json = await res.json().catch(() => null);
+        const target = json?.data?.found && json?.data?.canonicalPath ? json.data.canonicalPath : `/${catSlugGuess}/${newCitySlug}`;
+        router.push(target);
+      } catch {
+        router.push(`/${catSlugGuess}/${newCitySlug}`);
+      }
+    } else if (
+      segments.length === 1 &&
+      /^top-.+-in-.+$/i.test(segments[0]!)
+    ) {
+      const m = /^top-(.+)-in-(.+)$/i.exec(segments[0]!);
+      if (m && m[1]) {
+        try {
+          const res = await fetch(
+            `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1").replace(/\/+$/, "")}/surls/canonical?cat=${encodeURIComponent(m[1])}&city=${encodeURIComponent(newCitySlug)}&module=business`
+          );
+          const json = await res.json().catch(() => null);
+          const target = json?.data?.found && json?.data?.canonicalPath ? json.data.canonicalPath : `/${m[1]}/${newCitySlug}`;
+          router.push(target);
+        } catch {
+          router.push(`/${m[1]}/${newCitySlug}`);
+        }
+      }
     } else if (
       segments.length === 1 &&
       cities.some((c) => c.slug.toLowerCase() === segments[0]!.toLowerCase())

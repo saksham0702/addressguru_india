@@ -18,6 +18,7 @@ import {
 import { BusinessListing } from "@/types";
 import { useListings } from "@/providers/ListingsProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { apiClient } from "@/lib/http/apiClient";
 import { slugController } from "@/controllers/slug.controller";
 import { fmtDate } from "@/utils/formatters";
 import { SafeMediaImage } from "@/components/common/SafeMediaImage";
@@ -270,6 +271,13 @@ export function MyListingsView({
                               {listing.callsCount || 0}
                             </span>
                           </div>
+                          <div className="flex items-center gap-1.5">
+                            <MessageSquare size={13} className="text-emerald-600" />
+                            <span className="text-[11px] text-gray-600">WA:</span>
+                            <span className="text-xs font-bold text-emerald-700">
+                              {listing.whatsappCount || 0}
+                            </span>
+                          </div>
                           <Link
                             href="/dashboard/my-leads"
                             className="flex items-center gap-1.5 hover:underline"
@@ -318,15 +326,21 @@ export function MyListingsView({
 
                           <button
                             type="button"
-                            onClick={() => {
-                              setUnpublishedIds((prev) => ({
-                                ...prev,
-                                [listing.id]: !isUnpublished,
-                              }));
-                              showToast(
-                                isUnpublished ? "Listing republished!" : "Listing unpublished",
-                                isUnpublished ? "success" : "info"
-                              );
+                            onClick={async () => {
+                              const action = isUnpublished ? "publish" : "unpublish";
+                              try {
+                                await apiClient.patch(`/businesses/${listing.id}/${action}`, {});
+                                setUnpublishedIds((prev) => ({
+                                  ...prev,
+                                  [listing.id]: !isUnpublished,
+                                }));
+                                showToast(
+                                  isUnpublished ? "Listing published!" : "Listing unpublished",
+                                  isUnpublished ? "success" : "info"
+                                );
+                              } catch (err: any) {
+                                showToast(err?.message || `Failed to ${action} listing`, "error");
+                              }
                             }}
                             className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border-2 transition cursor-pointer ${
                               isUnpublished

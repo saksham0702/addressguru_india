@@ -23,6 +23,7 @@ import {
   PropertyListing,
 } from "@/types";
 import { slugController } from "@/controllers/slug.controller";
+import { useCanonicalCategoryMap } from "@/hooks/useCanonicalCategoryMap";
 import { formatCurrency } from "@/utils/formatters";
 import { resolveMediaUrl } from "@/config/env";
 import { catalogService } from "@/services/catalog.service";
@@ -46,6 +47,7 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
   const [drawerCategories, setDrawerCategories] = useState<Category[] | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const citySlug = (city || "Delhi").toLowerCase().replace(/\s+/g, "-");
+  const { getCanonicalCategoryUrl } = useCanonicalCategoryMap(citySlug, "business");
 
   useEffect(() => {
     if (!showAllCategory || drawerCategories) return;
@@ -109,7 +111,7 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
         {visibleCategories.map((cat) => (
           <Link
             key={cat.id}
-            href={slugController.getCategoryUrl(cat.slug, citySlug)}
+            href={getCanonicalCategoryUrl(cat.slug, citySlug)}
             className="flex flex-col items-center group"
           >
             <div className="flex flex-col items-center justify-center bg-white border border-gray-200/90 group-hover:border-[#FF6E04] w-full max-w-[132px] h-[96px] sm:h-[118px] lg:h-[126px] rounded-2xl px-1.5 sm:px-2 py-2 sm:py-2.5 shadow-xs group-hover:shadow-md transition-all">
@@ -230,7 +232,7 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
                 {filteredCategories.map((cat) => (
                   <Link
                     key={cat.id}
-                    href={slugController.getCategoryUrl(cat.slug, citySlug)}
+                    href={getCanonicalCategoryUrl(cat.slug, citySlug)}
                     onClick={() => setShowAllCategory(false)}
                   >
                     <div className="flex items-center justify-between max-w-60 gap-2 xl:gap-5 p-2 rounded-lg hover:bg-gray-50 transition-colors duration-200 hover:shadow-sm border border-gray-100 hover:border-gray-200 cursor-pointer">
@@ -284,7 +286,7 @@ const FEATURE_CARDS = [
     title: "Real Estate",
     desc: "Finest Agent",
     img: "dets2.png",
-    link: "/real-estate-company",
+    link: "/real-estate",
     color: "#E06C5E",
     buttonBgColor: "#FDF0ED",
   },
@@ -300,7 +302,7 @@ const FEATURE_CARDS = [
     title: "Women Beauty",
     desc: "Parlour Service",
     img: "dets4.png",
-    link: "/salon",
+    link: "/salons",
     color: "#89573D",
     buttonBgColor: "#F3EFEC",
   },
@@ -308,7 +310,7 @@ const FEATURE_CARDS = [
     title: "Car Rental",
     desc: "Best Dealers",
     img: "dets5.png",
-    link: "/car-rental",
+    link: "/bike-and-car-rental",
     color: "#0876FE",
     buttonBgColor: "#D5E7FE",
   },
@@ -317,6 +319,7 @@ const FEATURE_CARDS = [
 export function PopularServicesSection() {
   const { city } = useAuth();
   const citySlug = (city || "Delhi").toLowerCase().replace(/\s+/g, "-");
+  const { getCanonicalCategoryUrl } = useCanonicalCategoryMap(citySlug, "business");
 
   return (
     <div className="w-full flex flex-col gap-6 py-3 px-4">
@@ -340,7 +343,7 @@ export function PopularServicesSection() {
               </h3>
 
               <Link
-                href={`/home-services/${citySlug}`}
+                href={getCanonicalCategoryUrl("home-services", citySlug)}
                 className="bg-white px-4 sm:px-5 w-fit text-xs sm:text-sm whitespace-nowrap py-2 mt-2 sm:mt-3 rounded-md text-[#1B2134] font-bold tracking-wide text-center shadow-sm hover:bg-[#FF6E04] hover:text-white transition-colors"
               >
                 GET BEST DEALS
@@ -361,7 +364,7 @@ export function PopularServicesSection() {
             {HOME_SERVICES.map((item, index) => (
               <Link
                 key={index}
-                href={`${item.link}/${citySlug}`}
+                href={getCanonicalCategoryUrl(item.link.replace(/^\/+/, ""), citySlug)}
                 className="group flex flex-col gap-1.5 transition-transform duration-200 hover:-translate-y-0.5"
               >
                 <div className="relative w-full aspect-[16/10] lg:aspect-auto lg:h-[155px] xl:h-[168px] overflow-hidden rounded-xl bg-gray-100 border border-gray-200/70">
@@ -412,7 +415,7 @@ export function PopularServicesSection() {
                 className="py-3 text-xs text-center"
               >
                 <Link
-                  href={`${card.link}/${citySlug}`}
+                  href={getCanonicalCategoryUrl(card.link.replace(/^\/+/, ""), citySlug)}
                   className="px-4 py-1.5 bg-white font-semibold rounded-md cursor-pointer hover:bg-gray-100 text-gray-900 shadow-2xs inline-block transition-colors"
                 >
                   View Details

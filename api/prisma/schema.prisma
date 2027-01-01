@@ -645,8 +645,14 @@ model BusinessListing {
   googlePlaceId String?
   source        String  @default("user")
 
-  views        Int       @default(0)
-  isDeleted    Boolean   @default(false)
+  views             Int       @default(0)
+  callCount         Int       @default(0)
+  whatsappCount     Int       @default(0)
+  enquiryCount      Int       @default(0)
+  websiteVisitCount Int       @default(0)
+  rating            Float     @default(0)
+  reviewCount       Int       @default(0)
+  isDeleted         Boolean   @default(false)
   isLegacy     Boolean   @default(false)
   legacyPostId Int?
   deletedAt    DateTime? // Legacy: deleted_at
@@ -821,6 +827,12 @@ model JobListing {
 
   // Stats Counters
   views             Int     @default(0)
+  callCount         Int     @default(0)
+  whatsappCount     Int     @default(0)
+  enquiryCount      Int     @default(0)
+  websiteVisitCount Int     @default(0)
+  rating            Float   @default(0)
+  reviewCount       Int     @default(0)
   impressions       Int     @default(0)
   clicks            Int     @default(0)
   applications      Int     @default(0)
@@ -974,11 +986,17 @@ model PropertyListing {
   claimedById Int?
   claimedBy   User?   @relation("PropertyClaimedBy", fields: [claimedById], references: [id], onDelete: SetNull)
 
-  views         Int       @default(0)
-  isDeleted     Boolean   @default(false)
-  isLegacy      Boolean   @default(false)
-  legacyPostId  Int?
-  paid          Boolean   @default(false)
+  views             Int       @default(0)
+  callCount         Int       @default(0)
+  whatsappCount     Int       @default(0)
+  enquiryCount      Int       @default(0)
+  websiteVisitCount Int       @default(0)
+  rating            Float     @default(0)
+  reviewCount       Int       @default(0)
+  isDeleted         Boolean   @default(false)
+  isLegacy          Boolean   @default(false)
+  legacyPostId      Int?
+  paid              Boolean   @default(false)
   isFeatured    Boolean   @default(false)
   planStatus    PlanStatus @default(FREE)
   planExpiryDate DateTime?
@@ -1062,8 +1080,14 @@ model MarketplaceListing {
 
   isPublished    Boolean    @default(false)
   isSold         Boolean    @default(false)
-  views          Int        @default(0)
-  paid           Boolean    @default(false)
+  views             Int        @default(0)
+  callCount         Int        @default(0)
+  whatsappCount     Int        @default(0)
+  enquiryCount      Int        @default(0)
+  websiteVisitCount Int        @default(0)
+  rating            Float      @default(0)
+  reviewCount       Int        @default(0)
+  paid              Boolean    @default(false)
   isFeatured     Boolean    @default(false)
   planStatus     PlanStatus @default(FREE)
   planExpiryDate DateTime?
@@ -1610,7 +1634,9 @@ model SeoUrl {
   id               Int       @id @default(autoincrement())
   url              String    @unique
   normalizedPath   String
+  module           String    @default("business") // business, property, marketplace, job
   status           Boolean   @default(false)
+  isCanonical      Boolean   @default(true)
   legacyCategoryId Int?
   categoryId       Int?
   category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -1621,6 +1647,10 @@ model SeoUrl {
   locality         String?
   limitCount       Int?
   pattern          String?
+  metaTitle        String?
+  metaDescription  String?
+  redirectFrom     String[]  @default([])
+  listingCount     Int       @default(0)
   isValid          Boolean   @default(true)
   isLegacy         Boolean   @default(true)
   createdAt        DateTime  @default(now())
@@ -1629,6 +1659,7 @@ model SeoUrl {
   @@index([normalizedPath])
   @@index([status, isValid])
   @@index([categoryId, cityId])
+  @@index([module, categoryId, cityId, isCanonical])
   @@map("seo_urls")
 }
 

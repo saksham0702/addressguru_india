@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import {
@@ -41,6 +41,9 @@ import {
 } from "@/components/website/ListingDetailPrimitives";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { marketplaceService } from "@/services/marketplace.service";
+import { catalogService } from "@/services/catalog.service";
+import { statService } from "@/services/stat.service";
+import { ListingReviewsSection } from "@/components/website/ListingReviewsSection";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { SimpleNotFoundContent } from "@/components/common/SimpleNotFoundContent";
@@ -141,6 +144,7 @@ export default function MarketplaceDetailPage() {
   const [claimOpen, setClaimOpen] = useState(false);
   const [fetchedItem, setFetchedItem] = useState<(MarketplaceListing & { address?: string; isClaimed?: boolean }) | null>(null);
   const [fetchingPreview, setFetchingPreview] = useState(false);
+  const viewTrackedRef = useRef<string | null>(null);
 
   const cachedItem = useMemo(() => {
     if (!slug) return undefined;
@@ -155,7 +159,7 @@ export default function MarketplaceDetailPage() {
     let active = true;
     setFetchingPreview(true);
     marketplaceService
-      .getItemBySlug(slug, true)
+      .getItemBySlug(slug, isPreview)
       .then((res) => {
         if (active) {
           setFetchedItem(
@@ -175,6 +179,13 @@ export default function MarketplaceDetailPage() {
   }, [slug, cachedItem, isPreview, authReady, user?.id]);
 
   const item = fetchedItem || cachedItem || undefined;
+
+  useEffect(() => {
+    if (item?.slug && !isPreview && viewTrackedRef.current !== item.slug) {
+      viewTrackedRef.current = item.slug;
+      statService.trackEvent("marketplace", item.slug, "view");
+    }
+  }, [item?.slug, isPreview]);
 
   if ((!authReady || loading || fetchingPreview) && !item) {
     return (
@@ -224,6 +235,7 @@ export default function MarketplaceDetailPage() {
     }
     registerPhoneReveal();
     setPhoneRevealed(true);
+    if (item?.slug) statService.trackEvent("marketplace", item.slug, "call");
   };
 
   const breadcrumbs = [
@@ -416,6 +428,17 @@ export default function MarketplaceDetailPage() {
               . Inspect the product carefully and coordinate directly with the seller via
               AddressGuru India Marketplace.
             </p>
+
+            <div className="mt-6">
+              <ListingReviewsSection
+                listingType="marketplace"
+                listingId={item.id}
+                listingSlug={item.slug}
+                listingTitle={item.title}
+                initialRating={item.rating}
+                initialReviewCount={item.reviewCount}
+              />
+            </div>
           </div>
 
           {/* Right Sidebar (34%) */}
@@ -456,6 +479,7 @@ export default function MarketplaceDetailPage() {
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => statService.trackEvent("marketplace", item.slug, "whatsapp")}
                   aria-label="Chat on WhatsApp"
                   className="w-9 h-9 rounded-full bg-[#EDFFE6] text-[#25D366] flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
                 >
@@ -573,7 +597,8 @@ export default function MarketplaceDetailPage() {
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}
         listingTitle={item.title}
-        onSubmit={() => {
+        onSubmit={async (payload) => {
+          await catalogService.submitReport("marketplace", item.slug, payload);
           showToast("Thank you. Our moderation team has received your report.");
         }}
       />
@@ -582,8 +607,21 @@ export default function MarketplaceDetailPage() {
         isOpen={claimOpen}
         onClose={() => setClaimOpen(false)}
         listingTitle={item.title}
-        onSubmit={() => {
-          showToast("Claim request submitted! We will verify your details shortly.");
+        onRequireLogin={openLoginModal}
+        onSubmit={async (data) => {
+          await catalogService.submitClaim({
+            listingId: item.id,
+            listingTitle: item.title,
+            listingSlug: item.slug,
+            listingModel: "Marketplace",
+            claimantName: data.name,
+            claimantEmail: data.email,
+            countryCode: data.countryCode,
+            claimantPhone: data.phone,
+            verificationReason: data.reason,
+            idProofImage: data.idProofImage,
+          });
+          showToast("Claim submitted and pending review! Check your email for 2-step verification instructions.");
         }}
       />
     </>

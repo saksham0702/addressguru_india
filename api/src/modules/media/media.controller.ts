@@ -10,6 +10,8 @@ import {
 import { BadRequestError, ForbiddenError, NotFoundError } from "../../common/errors/app-error.js";
 import { sendSuccess } from "../../common/utils/response.js";
 import { isSafeSubPath } from "../../common/utils/path.js";
+import { hasAdminRole } from "../../common/utils/listing-auth.js";
+import { prisma } from "../../lib/prisma.js";
 
 /**
  * Handles single file upload according to the chosen upload profile.
@@ -76,8 +78,8 @@ export function servePublicMedia(req: Request, res: Response): void {
   const normalizedKey = requestedKey.replace(/\\/g, "/").replace(/^\/+/, "");
   const moduleSegment = normalizedKey.split("/")[0] ?? "";
 
-  // Check if this module is private (e.g., job documents)
-  if (moduleSegment === "jobs") {
+  // Check if this module is private (e.g., job documents, claim proofs)
+  if (moduleSegment === "jobs" || moduleSegment === "claims") {
     throw new ForbiddenError("Access to private media documents is restricted");
   }
 
@@ -87,5 +89,68 @@ export function servePublicMedia(req: Request, res: Response): void {
 
   // Set long-lived cache headers for static public media
   res.setHeader("Cache-Control", "public, max-age=86400, immutable");
+  res.sendFile(resolvedPath);
+}
+
+/**
+ * Authenticated private document serving endpoint for claim proofs and job resumes.
+ * Only ADMIN/MODERATOR, the owning listing owner, or the submitting user may download.
+ */
+export async function servePrivateMedia(req: Request, res: Response): Promise<void> {
+  const rawParam = req.params["key"] ?? req.params[0];
+  const requestedKey = Array.isArray(rawParam) ? rawParam.join("/") : String(rawParam || "");
+  const normalizedKey = requestedKey.replace(/\\/g, "/").replace(/^\/+/, "");
+
+  if (!normalizedKey) {
+    throw new BadRequestError("Private media file key is required");
+  }
+
+  const resolvedPath = path.resolve(uploadConfig.baseUploadDir, normalizedKey);
+  if (!isSafeSubPath(uploadConfig.baseUploadDir, resolvedPath)) {
+    throw new ForbiddenError("Access to the requested path is forbidden");
+  }
+
+  const moduleSegment = normalizedKey.split("/")[0] ?? "";
+  if (moduleSegment !== "claims" && moduleSegment !== "jobs") {
+    throw new ForbiddenError("Invalid private media scope");
+  }
+
+  const isAdmin = hasAdminRole(req);
+  const uid = Number(req.user?.id || 0);
+
+  if (!isAdmin) {
+    if (moduleSegment === "claims") {
+      const claim = await prisma.listingClaim.findFirst({
+        where: {
+          isDeleted: false,
+          claimedById: uid,
+          idProofImage: { contains: normalizedKey },
+        },
+        select: { id: true },
+      });
+      if (!claim) {
+        throw new ForbiddenError("You are not authorized to access this claim proof document");
+      }
+    } else if (moduleSegment === "jobs") {
+      const app = await prisma.jobApplication.findFirst({
+        where: {
+          isDeleted: false,
+          resumeUrl: { contains: normalizedKey },
+        },
+        include: { job: { select: { createdById: true } } },
+      });
+      const isApplicant = app && app.applicantId && Number(app.applicantId) === uid;
+      const isJobOwner = app && app.job?.createdById && Number(app.job.createdById) === uid;
+      if (!isApplicant && !isJobOwner) {
+        throw new ForbiddenError("You are not authorized to access this resume document");
+      }
+    }
+  }
+
+  if (!fsSync.existsSync(resolvedPath)) {
+    throw new NotFoundError("Requested private document does not exist");
+  }
+
+  res.setHeader("Cache-Control", "private, max-age=300");
   res.sendFile(resolvedPath);
 }

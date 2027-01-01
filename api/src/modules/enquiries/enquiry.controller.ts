@@ -2,13 +2,14 @@ import type { Request, Response } from "express";
 import { enquiryService } from "./enquiry.service.js";
 import { sendSuccess } from "../../common/utils/response.js";
 import { BadRequestError } from "../../common/errors/app-error.js";
+import { getRequiredUserId, hasAdminRole } from "../../common/utils/listing-auth.js";
 import type { SendEnquiryInput } from "./enquiry.types.js";
 
 export async function sendEnquiry(req: Request, res: Response): Promise<void> {
   const type = req.params["type"] as string;
   const slug = req.params["slug"] as string;
   const { fullName, email, countryCode, mobileNumber, message, skills, exp } = req.body;
-  const userId = (req as any).user?.id || null;
+  const userId = req.user?.id ? Number(req.user.id) : null;
 
   if (!fullName || !email || !mobileNumber) {
     throw new BadRequestError("fullName, email, and mobileNumber are required");
@@ -33,12 +34,14 @@ export async function sendEnquiry(req: Request, res: Response): Promise<void> {
 }
 
 export async function getMyLeads(req: Request, res: Response): Promise<void> {
-  const userId = (req as any).user?.id || 1;
-  const roles = (req as any).user?.roles || [];
+  const userId = getRequiredUserId(req);
+  const roles = req.user?.roles || [];
   const query = {
     page: req.query["page"] ? Number(req.query["page"]) : 1,
-    limit: req.query["limit"] ? Number(req.query["limit"]) : 50,
+    limit: req.query["limit"] ? Number(req.query["limit"]) : 25,
     category: req.query["category"] as string | undefined,
+    status: req.query["status"] as string | undefined,
+    search: req.query["search"] as string | undefined,
     listingId: req.query["listingId"] ? Number(req.query["listingId"]) : undefined,
   };
 
@@ -46,14 +49,29 @@ export async function getMyLeads(req: Request, res: Response): Promise<void> {
   sendSuccess(res, data, "My leads retrieved successfully");
 }
 
+export async function getMyLeadsStats(req: Request, res: Response): Promise<void> {
+  const userId = getRequiredUserId(req);
+  const data = await enquiryService.getMyLeadsStats(userId);
+  sendSuccess(res, data, "My leads stats retrieved successfully");
+}
+
 export async function getListingEnquiries(req: Request, res: Response): Promise<void> {
   const type = req.params["type"] as string;
   const slug = req.params["slug"] as string;
+  const requesterId = getRequiredUserId(req);
   const page = req.query["page"] ? Number(req.query["page"]) : 1;
   const limit = req.query["limit"] ? Number(req.query["limit"]) : 20;
   const status = req.query["status"] as string | undefined;
 
-  const data = await enquiryService.getListingEnquiries(type, slug, page, limit, status);
+  const data = await enquiryService.getListingEnquiries(
+    type,
+    slug,
+    requesterId,
+    hasAdminRole(req),
+    page,
+    limit,
+    status
+  );
   sendSuccess(res, data, "Enquiries retrieved successfully");
 }
 
@@ -75,8 +93,14 @@ export const adminListEnquiries = getAdminEnquiries;
 
 export async function updateEnquiryStatus(req: Request, res: Response): Promise<void> {
   const enquiryId = Number(req.params["enquiryId"]);
+  const requesterId = getRequiredUserId(req);
   const { status } = req.body;
 
-  const data = await enquiryService.updateEnquiryStatus(enquiryId, status);
+  const data = await enquiryService.updateEnquiryStatus(
+    enquiryId,
+    status,
+    requesterId,
+    hasAdminRole(req)
+  );
   sendSuccess(res, data, "Enquiry status updated successfully");
 }

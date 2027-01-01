@@ -131,7 +131,10 @@ export function MyMarketplaceView() {
                         {item.locality}, {item.city}
                       </span>
                       <span>•</span>
-                      <span>Views: {item.views}</span>
+                      <span className="text-blue-600 font-semibold">Views: {item.views || 0}</span>
+                      <span className="text-teal-700 font-semibold">Calls: {item.callsCount || 0}</span>
+                      <span className="text-emerald-700 font-semibold">WA: {item.whatsappCount || 0}</span>
+                      <span className="text-orange-700 font-semibold">Leads: {item.enquiriesCount || 0}</span>
                     </p>
 
                     <div className="flex flex-wrap gap-2 pt-2">

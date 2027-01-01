@@ -425,7 +425,7 @@ export async function deleteJob(req: Request, res: Response): Promise<void> {
 
 export async function applyJob(req: Request, res: Response): Promise<void> {
   const slug = req.params["slug"] as string;
-  const applicantId = (req as any).user?.id ?? null;
+  const applicantId = req.user?.id ? Number(req.user.id) : null;
 
   const { fullName, email, phone, whatsapp, coverLetter, expectedSalary, availableFrom, currentJobTitle, currentCompany, totalExperience, portfolioUrl, linkedinUrl, githubUrl, resumeUrl, resumeOriginalName } = req.body;
 
@@ -444,12 +444,14 @@ export async function applyJob(req: Request, res: Response): Promise<void> {
     availableFrom: availableFrom ? new Date(availableFrom) : null,
     currentJobTitle,
     currentCompany,
-    totalExperience: totalExperience ? Number(totalExperience) : null,
+    totalExperience: totalExperience !== undefined && totalExperience !== "" && totalExperience !== null ? Number(totalExperience) : null,
     portfolioUrl,
     linkedinUrl,
     githubUrl,
     resumeUrl,
     resumeOriginalName,
+    ipAddress: req.ip ?? null,
+    userAgent: (req.headers["user-agent"] as string) ?? null,
   });
 
   sendSuccess(res, application, "Application submitted successfully", 201);
@@ -461,7 +463,48 @@ export async function getJobApplications(req: Request, res: Response): Promise<v
   assertOwnerOrAdmin(existing, req, "view applications for this job");
   const page = safePositiveInt(req.query["page"]) ?? 1;
   const limit = safePositiveInt(req.query["limit"]) ?? 20;
+  const status = req.query["status"] as string | undefined;
+  const search = req.query["search"] as string | undefined;
 
-  const data = await jobService.getJobApplications(existing.id, page, limit);
+  const data = await jobService.getJobApplications(existing.id, page, limit, status, search);
   sendSuccess(res, data, "Job applications fetched successfully");
+}
+
+export async function getMyApplications(req: Request, res: Response): Promise<void> {
+  const userId = getRequiredUserId(req);
+  const page = safePositiveInt(req.query["page"]) ?? 1;
+  const limit = safePositiveInt(req.query["limit"]) ?? 20;
+
+  const data = await jobService.getMyApplications(userId, req.user?.email ?? null, page, limit);
+  sendSuccess(res, data, "My applications fetched successfully");
+}
+
+export async function listAdminApplications(req: Request, res: Response): Promise<void> {
+  const data = await jobService.listAdminApplications({
+    page: safePositiveInt(req.query["page"]) ?? 1,
+    limit: safePositiveInt(req.query["limit"]) ?? 20,
+    status: req.query["status"] as string | undefined,
+    search: req.query["search"] as string | undefined,
+  });
+  sendSuccess(res, data, "Admin job applications fetched successfully");
+}
+
+export async function updateJobApplicationStatus(req: Request, res: Response): Promise<void> {
+  const slug = req.params["slug"] as string;
+  const appId = Number(req.params["appId"]);
+  const existing = await jobService.getJob(slug);
+  assertOwnerOrAdmin(existing, req, "update applications for this job");
+
+  const allowed = ["pending", "reviewing", "shortlisted", "interview", "offered", "hired", "rejected", "withdrawn"];
+  const status = req.body?.status ? String(req.body.status).toLowerCase() : undefined;
+  if (status && !allowed.includes(status)) {
+    throw new BadRequestError(`Invalid application status '${status}'`);
+  }
+
+  const data = await jobService.updateApplicationStatus(existing.id, appId, {
+    status,
+    adminNote: req.body?.adminNote,
+    isRead: req.body?.isRead,
+  });
+  sendSuccess(res, data, "Application status updated successfully");
 }

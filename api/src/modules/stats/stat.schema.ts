@@ -1,17 +1,17 @@
 import { z } from "zod";
 
+export const PUBLIC_STAT_EVENTS = [
+  "view",
+  "call",
+  "website_visit",
+  "whatsapp",
+  "impression",
+  "click",
+  "application_click",
+] as const;
+
 export const recordStatSchema = z.object({
-  eventType: z.enum([
-    "view",
-    "call",
-    "website_visit",
-    "lead",
-    "review",
-    "whatsapp",
-    "impression",
-    "click",
-    "application_click",
-  ]),
+  eventType: z.enum(PUBLIC_STAT_EVENTS),
 });
 
 export const statParamsSchema = z.object({

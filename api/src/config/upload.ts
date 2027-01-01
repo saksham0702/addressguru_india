@@ -70,6 +70,15 @@ export const UPLOAD_PROFILES: Record<string, UploadProfile> = {
     isPublic: true,
     destinationModule: "users",
   },
+  claimProof: {
+    name: "claimProof",
+    maxFileSizeBytes: 5 * 1024 * 1024, // 5MB
+    maxFiles: 1,
+    allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+    allowedExtensions: [".jpg", ".jpeg", ".png", ".webp", ".pdf"],
+    isPublic: false, // Private identity/ownership proof documents
+    destinationModule: "claims",
+  },
 };
 
 export const uploadConfig = {

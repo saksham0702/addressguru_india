@@ -1,5 +1,5 @@
 import { statRepository, StatRepository } from "./stat.repository.js";
-import { NotFoundError } from "../../common/errors/app-error.js";
+import { NotFoundError, ForbiddenError } from "../../common/errors/app-error.js";
 import type { RecordStatInput } from "./stat.types.js";
 
 export class StatService {
@@ -11,16 +11,32 @@ export class StatService {
       throw new NotFoundError(`Listing '${slug}' of type '${type}' not found`);
     }
 
-    return this.repo.recordEvent(resolved.listing.id, resolved.modelName, data);
+    const ownerId = resolved.listing.createdById ? Number(resolved.listing.createdById) : null;
+    return this.repo.recordEvent(resolved.listing.id, resolved.modelName, ownerId, data);
   }
 
-  async getListingStats(type: string, slug: string) {
+  async getListingStats(
+    type: string,
+    slug: string,
+    requesterId: number,
+    isAdmin: boolean,
+    dateFrom?: string,
+    dateTo?: string
+  ) {
     const resolved = await this.repo.resolveListing(type, slug);
     if (!resolved) {
       throw new NotFoundError(`Listing '${slug}' of type '${type}' not found`);
     }
 
-    return this.repo.getListingStats(resolved.listing.id, resolved.modelName);
+    if (!isAdmin && Number(resolved.listing.createdById || 0) !== Number(requesterId)) {
+      throw new ForbiddenError("You are not authorized to view analytics for this listing.");
+    }
+
+    return this.repo.getListingStats(resolved.listing, resolved.modelName, dateFrom, dateTo);
+  }
+
+  async getUserOverview(userId: number) {
+    return this.repo.getUserOverview(userId);
   }
 
   async getCategoryListingCounts(type: string) {

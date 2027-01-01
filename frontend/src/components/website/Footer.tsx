@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/providers/AuthProvider";
 import { SOCIAL_LINKS } from "@/config/socialLinks";
+import { useCanonicalCategoryMap } from "@/hooks/useCanonicalCategoryMap";
 import { ENV } from "@/config/env";
 
 let cachedLiveAdsCount: number | null = null;
@@ -52,6 +53,7 @@ const QUICK_LINKS = [
 export function WebsiteFooter() {
   const { city } = useAuth();
   const citySlug = (city || "delhi").toLowerCase().replace(/\s+/g, "-");
+  const { getCanonicalCategoryUrl } = useCanonicalCategoryMap(citySlug, "business");
   const [liveAdsCount, setLiveAdsCount] = useState<number | null>(cachedLiveAdsCount);
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export function WebsiteFooter() {
             ))}
             <li>
               <Link
-                href={`/restaurants/${citySlug}`}
+                href={getCanonicalCategoryUrl("cafe-and-restaurants", citySlug)}
                 className="hover:underline text-sm font-semibold text-gray-800 hover:text-[#FF6E04]"
               >
                 Explore {city || "Delhi"}

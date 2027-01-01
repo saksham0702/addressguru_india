@@ -141,7 +141,7 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
               <button
                 key={c.id}
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setCity(c.name);
                   onClose();
                   const newCitySlug = c.name.toLowerCase().trim().replace(/\s+/g, "-");
@@ -152,8 +152,24 @@ export function MobileCities({ isOpen, onClose }: MobileCitiesProps) {
                     "login", "our-plans", "our-services", "posting-rules", "privacy-policy",
                     "real-estate", "refund-policy", "register", "terms-and-conditions", "website-audit",
                   ]);
+                  const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1").replace(/\/+$/, "");
+                  const goCatCity = async (catSeg: string) => {
+                    try {
+                      const res = await fetch(`${apiBase}/surls/canonical?cat=${encodeURIComponent(catSeg)}&city=${encodeURIComponent(newCitySlug)}&module=business`);
+                      const json = await res.json().catch(() => null);
+                      router.push(json?.data?.found && json?.data?.canonicalPath ? json.data.canonicalPath : `/${catSeg}/${newCitySlug}`);
+                    } catch {
+                      router.push(`/${catSeg}/${newCitySlug}`);
+                    }
+                  };
                   if (segments.length === 2 && !nonCityFirstSegments.has(segments[0]!)) {
-                    router.push(`/${segments[0]}/${newCitySlug}`);
+                    await goCatCity(segments[0]!);
+                  } else if (segments.length === 3 && !nonCityFirstSegments.has(segments[0]!)) {
+                    const catGuess = segments[0]!.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+                    await goCatCity(catGuess);
+                  } else if (segments.length === 1 && /^top-(.+)-in-(.+)$/i.test(segments[0]!)) {
+                    const m = /^top-(.+)-in-(.+)$/i.exec(segments[0]!);
+                    if (m && m[1]) await goCatCity(m[1]);
                   } else if (
                     segments.length === 1 &&
                     cities.some((item) => item.slug.toLowerCase() === segments[0]!.toLowerCase())
