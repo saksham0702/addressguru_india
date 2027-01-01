@@ -1,9 +1,34 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/providers/AuthProvider";
 import { SOCIAL_LINKS } from "@/config/socialLinks";
+import { ENV } from "@/config/env";
+
+let cachedLiveAdsCount: number | null = null;
+let pendingLiveAdsPromise: Promise<number | null> | null = null;
+
+function fetchTotalLiveAdsOnce(): Promise<number | null> {
+  if (cachedLiveAdsCount !== null) return Promise.resolve(cachedLiveAdsCount);
+  if (pendingLiveAdsPromise) return pendingLiveAdsPromise;
+  const apiBase = ENV.API_URL.replace(/\/+$/, "");
+  pendingLiveAdsPromise = fetch(`${apiBase}/stats/public/live-counts`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((json) => {
+      const total = Number(json?.data?.totalLiveAds ?? json?.totalLiveAds);
+      if (Number.isFinite(total) && total > 0) {
+        cachedLiveAdsCount = total;
+        return total;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      pendingLiveAdsPromise = null;
+    });
+  return pendingLiveAdsPromise;
+}
 
 const MENU_LINKS = [
   { name: "About Us", path: "/about-us" },
@@ -27,6 +52,17 @@ const QUICK_LINKS = [
 export function WebsiteFooter() {
   const { city } = useAuth();
   const citySlug = (city || "delhi").toLowerCase().replace(/\s+/g, "-");
+  const [liveAdsCount, setLiveAdsCount] = useState<number | null>(cachedLiveAdsCount);
+
+  useEffect(() => {
+    let active = true;
+    fetchTotalLiveAdsOnce().then((count) => {
+      if (active && count !== null) setLiveAdsCount(count);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <footer className="flex flex-col bg-white pt-8 items-center max-md:hidden w-full border-t border-gray-200/80">
@@ -224,7 +260,9 @@ export function WebsiteFooter() {
 
       {/* Bottom dark bar — Exact AE h-[60px] bg-[#181D2D] */}
       <div className="h-[60px] w-full bg-[#181D2D] text-white flex items-center justify-between font-bold px-8 lg:px-12 text-xs md:text-sm">
-        <h3 className="text-gray-300">150+ Live Ads</h3>
+        <h3 className="text-gray-300">
+          {liveAdsCount !== null ? `${liveAdsCount.toLocaleString("en-IN")} Live Ads` : "Live Ads"}
+        </h3>
         <div className="text-xs text-gray-400 font-normal hidden sm:block">
           Operated from India • Phone:{" "}
           <span className="text-white font-semibold">+91 9389775269</span>

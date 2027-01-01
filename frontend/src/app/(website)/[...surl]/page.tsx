@@ -61,10 +61,34 @@ export default async function LegacySurlCatchAllPage({
   }
 
   const page = Math.max(1, Number(Array.isArray(sp.page) ? sp.page[0] : sp.page) || 1);
+  const readSp = (k: string) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v[0] || "" : v || "";
+  };
   const limit = resolved.limitCount ? Math.min(20, Math.max(1, resolved.limitCount)) : 20;
   const catSlug = resolved.category.slug;
   const citySlug = resolved.city?.slug || "";
   const locality = resolved.locality || "";
+
+  const surlFilters = resolved.filters || {};
+  const subCategory = readSp("subCategory") || surlFilters.subCategory || "";
+  const onlyFor = readSp("onlyFor") || surlFilters.onlyFor || "";
+  const courses =
+    readSp("courses") ||
+    (Array.isArray(surlFilters.courses) ? surlFilters.courses.join(",") : "");
+  const services =
+    readSp("services") ||
+    (Array.isArray(surlFilters.services) ? surlFilters.services.join(",") : "");
+  const facilities =
+    readSp("facilities") ||
+    (Array.isArray(surlFilters.facilities) ? surlFilters.facilities.join(",") : "");
+  const paymentModes = readSp("paymentModes");
+  const foodType = readSp("foodType");
+  const minSeats = Number(readSp("minSeats")) || 0;
+  const maxRoomPrice = Number(readSp("maxRoomPrice")) || 0;
+  const roomSharing = readSp("roomSharing");
+  const verifiedOnly = readSp("ag_verified") === "true";
+  const search = readSp("search") || surlFilters.search || locality || "";
 
   let listings: any[] = [];
   let pagination = { total: 0, page, limit, totalPages: 1 };
@@ -74,7 +98,18 @@ export default async function LegacySurlCatchAllPage({
     const byCity = await fetchBusinessesByCategoryAndCity(catSlug, citySlug, {
       page,
       limit,
-      search: locality || undefined,
+      subCategory: subCategory || undefined,
+      onlyFor: onlyFor || undefined,
+      courses: courses || undefined,
+      services: services || undefined,
+      facilities: facilities || undefined,
+      paymentModes: paymentModes || undefined,
+      foodType: foodType || undefined,
+      minSeats: minSeats > 0 ? minSeats : undefined,
+      maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+      roomSharing: roomSharing || undefined,
+      ag_verified: verifiedOnly || undefined,
+      search: search || undefined,
     });
     if (byCity) {
       listings = byCity.listings;
@@ -82,11 +117,11 @@ export default async function LegacySurlCatchAllPage({
       cityObj = byCity.city;
     }
   }
-  if (listings.length === 0) {
+  if (listings.length === 0 && !subCategory && !onlyFor && !courses && !services && !facilities) {
     const fallback = await fetchBusinessesList({
       category: catSlug,
       city: citySlug || undefined,
-      search: locality || undefined,
+      search: search || undefined,
       page,
       limit,
     });
@@ -96,7 +131,8 @@ export default async function LegacySurlCatchAllPage({
 
   const categoryFeatures = await fetchCategoryFeaturesAndFields(catSlug);
   const prefix = resolved.limitCount ? `Top ${resolved.limitCount} ` : "";
-  const title = `${prefix}${resolved.category.name}${
+  const filterPrefix = resolved.filterToken ? `${resolved.filterToken} ` : "";
+  const title = `${prefix}${filterPrefix}${resolved.category.name}${
     cityObj?.name ? ` in ${locality ? `${locality}, ` : ""}${cityObj.name}` : " in India"
   }`;
 
@@ -129,11 +165,18 @@ export default async function LegacySurlCatchAllPage({
         pagination={pagination}
         categoryFeatures={categoryFeatures}
         initialFilters={{
-          search: locality,
-          verifiedOnly: false,
-          facilities: [],
-          services: [],
-          paymentModes: [],
+          search,
+          verifiedOnly,
+          facilities: facilities ? facilities.split(",").filter(Boolean) : [],
+          services: services ? services.split(",").filter(Boolean) : [],
+          courses: courses ? courses.split(",").filter(Boolean) : [],
+          paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
+          subCategory,
+          onlyFor,
+          foodType,
+          minSeats: minSeats > 0 ? minSeats : undefined,
+          maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+          roomSharing,
           sort: resolved.limitCount ? "popular" : "",
         }}
       />

@@ -85,7 +85,12 @@ surlRouter.get(
     }
 
     // Dynamic fallback for clean Base64 legacy URLs not in DB table:
-    // /Category/City/Base64(legacyCatId), /Category/Locality/City/Base64, /list-of-/N/Category/City/Base64
+    //   /Category/City/Base64(legacyCatId)
+    //   /Category/Locality/City/Base64(legacyCatId)
+    //   /list-of-/N/Category/City/Base64(legacyCatId)
+    //   /top-of-/N/Category/City/Base64(legacyCatId)
+    //   /top/<FilterToken>/<Category>/<City>/Base64(legacyCatId)   (e.g. /top/Boys/Hostel/Dehradun/Mg==)
+    //   /top/<FilterToken>/<Category>/Base64(legacyCatId)
     const parts = normalized.replace(/^\/+/, "").split("/").filter(Boolean);
     if (parts.length >= 3) {
       const last = parts[parts.length - 1]!;
@@ -106,8 +111,16 @@ surlRouter.get(
           let locality: string | null = null;
           let limitCount: number | null = null;
           let pattern = "cat_city";
-          if ((parts[0] === "list-of-" || parts[0] === "top-of-") && parts.length === 5) {
-            pattern = parts[0] === "top-of-" ? "top_n_cat_city" : "list_n_cat_city";
+          let filterToken: string | null = null;
+          const filters: Record<string, any> = {};
+
+          const p0Lower = parts[0]!.toLowerCase();
+          if (p0Lower === "top" && (parts.length === 5 || parts.length === 4)) {
+            pattern = "top_filter_cat_city";
+            filterToken = parts[1]!.replace(/-/g, " ").trim();
+            cityName = parts.length === 5 ? parts[3]! : "";
+          } else if ((p0Lower === "list-of-" || p0Lower === "top-of-") && parts.length === 5) {
+            pattern = p0Lower === "top-of-" ? "top_n_cat_city" : "list_n_cat_city";
             const n = Number(parts[1]);
             limitCount = Number.isFinite(n) && n > 0 && n <= 100 ? n : null;
             cityName = parts[3]!;
@@ -116,11 +129,79 @@ surlRouter.get(
             locality = parts[1]!;
             cityName = parts[2]!;
           }
-          const cSlug = slugify(cityName);
-          const city = await prisma.location.findFirst({
-            where: { slug: cSlug, type: "CITY", deletedAt: null },
-            select: { id: true, name: true, slug: true },
-          });
+
+          // Map /top/<filterToken>/... to real DB filter (subCategory -> onlyFor -> feature -> search)
+          if (filterToken) {
+            const ftLower = filterToken.toLowerCase();
+            const ftSlug = slugify(filterToken);
+
+            const subMatch = await prisma.category.findFirst({
+              where: {
+                parentId: cat.id,
+                isDeleted: false,
+                OR: [
+                  { name: { equals: filterToken, mode: "insensitive" } },
+                  { name: { contains: filterToken, mode: "insensitive" } },
+                  { slug: { endsWith: ftSlug, mode: "insensitive" } },
+                ],
+              },
+              select: { id: true, name: true, slug: true },
+            });
+
+            if (subMatch) {
+              filters["subCategory"] = subMatch.slug;
+            } else if (
+              cat.slug === "hostel" &&
+              /^(boys|girls|working|pg|paying guest)$/i.test(filterToken)
+            ) {
+              filters["onlyFor"] = /^(pg|paying guest)$/i.test(filterToken)
+                ? "Paying Guest"
+                : filterToken.charAt(0).toUpperCase() + filterToken.slice(1).toLowerCase();
+            } else {
+              const onlyForHit = await prisma.businessListing.findFirst({
+                where: {
+                  categoryId: cat.id,
+                  isDeleted: false,
+                  status: "APPROVED",
+                  isPublished: true,
+                  onlyFor: { contains: filterToken, mode: "insensitive" },
+                },
+                select: { id: true },
+              });
+              if (onlyForHit) {
+                filters["onlyFor"] = filterToken;
+              } else {
+                const featHit = await prisma.feature.findFirst({
+                  where: {
+                    isDeleted: false,
+                    isActive: true,
+                    OR: [
+                      { name: { equals: filterToken, mode: "insensitive" } },
+                      { slug: { equals: ftSlug, mode: "insensitive" } },
+                      { name: { startsWith: filterToken, mode: "insensitive" } },
+                    ],
+                  },
+                  select: { id: true, type: true, name: true },
+                });
+                if (featHit) {
+                  if (featHit.type === "COURSE") filters["courses"] = [featHit.id];
+                  else if (featHit.type === "SERVICE") filters["services"] = [featHit.id];
+                  else if (featHit.type === "FACILITY") filters["facilities"] = [featHit.id];
+                  else filters["search"] = filterToken;
+                } else if (ftLower) {
+                  filters["search"] = filterToken;
+                }
+              }
+            }
+          }
+
+          const cSlug = cityName ? slugify(cityName) : "";
+          const city = cSlug
+            ? await prisma.location.findFirst({
+                where: { slug: cSlug, type: "CITY", deletedAt: null },
+                select: { id: true, name: true, slug: true },
+              })
+            : null;
           sendSuccess(
             res,
             {
@@ -129,9 +210,11 @@ surlRouter.get(
               url: normalized,
               pattern,
               category: cat,
-              city: city ?? { id: null, name: cityName, slug: cSlug },
+              city: city ?? (cSlug ? { id: null, name: cityName, slug: cSlug } : null),
               locality,
               limitCount,
+              filterToken,
+              filters,
               canonicalPath: city?.slug ? `/${cat.slug}/${city.slug}` : `/${cat.slug}`,
             },
             "Legacy Base64 SEO URL resolved"

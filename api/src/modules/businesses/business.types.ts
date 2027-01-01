@@ -111,6 +111,7 @@ export interface BusinessListingFilterQuery {
   limit?: number | undefined;
   categoryId?: number | undefined;
   subCategoryId?: number | undefined;
+  subCategorySlug?: string | undefined;
   stateId?: number | undefined;
   cityId?: number | undefined;
   categorySlug?: string | undefined;
@@ -118,6 +119,12 @@ export interface BusinessListingFilterQuery {
   status?: "PENDING" | "APPROVED" | "REJECTED" | undefined;
   isPublished?: boolean | undefined;
   isActive?: boolean | undefined;
+  onlyFor?: string[] | undefined;
+  minSeats?: number | undefined;
+  foodType?: "veg" | "non-veg" | "both" | undefined;
+  maxRoomPrice?: number | undefined;
+  minRooms?: number | undefined;
+  roomSharing?: string | undefined;
   isVerified?: boolean | undefined;
   paid?: boolean | undefined;
   search?: string | undefined;

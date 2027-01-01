@@ -228,6 +228,15 @@ function parseArrayQueryParam(val: any): number[] | undefined {
   return undefined;
 }
 
+function parseStringArrayQueryParam(val: any): string[] | undefined {
+  if (!val) return undefined;
+  const items = Array.isArray(val)
+    ? val.map((x) => String(x).trim())
+    : String(val).split(",").map((x) => x.trim());
+  const clean = items.filter(Boolean);
+  return clean.length > 0 ? clean : undefined;
+}
+
 function canBypassPlanGate(listing: any, req: Request): boolean {
   if (hasAdminRole(req)) return true;
   const ownerId = listing?.createdById ?? listing?.createdBy?.id;
@@ -248,6 +257,7 @@ export async function listBusinesses(req: Request, res: Response): Promise<void>
     limit: Number.isFinite(Number(req.query["limit"])) ? Math.min(100, Math.max(1, Number(req.query["limit"]))) : 20,
     categoryId: req.query["categoryId"] ? Number(req.query["categoryId"]) : undefined,
     subCategoryId: req.query["subCategoryId"] ? Number(req.query["subCategoryId"]) : undefined,
+    subCategorySlug: (req.query["subCategory"] ?? req.query["subCategorySlug"]) as string | undefined,
     cityId: req.query["cityId"] ? Number(req.query["cityId"]) : undefined,
     categorySlug: (req.query["category"] ?? req.query["categorySlug"]) as string | undefined,
     citySlug: (req.query["city"] ?? req.query["citySlug"]) as string | undefined,
@@ -265,6 +275,14 @@ export async function listBusinesses(req: Request, res: Response): Promise<void>
     services: parseArrayQueryParam(req.query["services"] ?? req.query["services_id"]),
     courses: parseArrayQueryParam(req.query["courses"] ?? req.query["courses_id"]),
     paymentModes: parseArrayQueryParam(req.query["paymentModes"] ?? req.query["payment_mode_id"]),
+    onlyFor: parseStringArrayQueryParam(req.query["onlyFor"] ?? req.query["only_for"]),
+    roomSharing: req.query["roomSharing"] ? String(req.query["roomSharing"]).trim() : undefined,
+    minSeats: req.query["minSeats"] ? Number(req.query["minSeats"]) : undefined,
+    foodType:
+      req.query["foodType"] === "veg" || req.query["foodType"] === "non-veg" || req.query["foodType"] === "both"
+        ? (req.query["foodType"] as "veg" | "non-veg" | "both")
+        : undefined,
+    maxRoomPrice: req.query["maxRoomPrice"] ? Number(req.query["maxRoomPrice"]) : undefined,
     leadStatus: req.query["leadStatus"] ? (String(req.query["leadStatus"]).toUpperCase() as any) : undefined,
     viewType: req.query["viewType"] as any,
     bankCategory: req.query["bankCategory"] as string | undefined,
@@ -343,6 +361,16 @@ export async function getListingsByCategoryAndCity(req: Request, res: Response):
     services: parseArrayQueryParam(req.query["services_id"] ?? req.query["services"]),
     courses: parseArrayQueryParam(req.query["courses_id"] ?? req.query["courses"]),
     paymentModes: parseArrayQueryParam(req.query["payment_mode_id"] ?? req.query["paymentModes"]),
+    subCategoryId: req.query["subCategoryId"] ? Number(req.query["subCategoryId"]) : undefined,
+    subCategorySlug: (req.query["subCategory"] ?? req.query["subCategorySlug"]) as string | undefined,
+    onlyFor: parseStringArrayQueryParam(req.query["onlyFor"] ?? req.query["only_for"]),
+    roomSharing: req.query["roomSharing"] ? String(req.query["roomSharing"]).trim() : undefined,
+    minSeats: req.query["minSeats"] ? Number(req.query["minSeats"]) : undefined,
+    foodType:
+      req.query["foodType"] === "veg" || req.query["foodType"] === "non-veg" || req.query["foodType"] === "both"
+        ? (req.query["foodType"] as "veg" | "non-veg" | "both")
+        : undefined,
+    maxRoomPrice: req.query["maxRoomPrice"] ? Number(req.query["maxRoomPrice"]) : undefined,
     isVerified: req.query["ag_verified"] !== undefined ? req.query["ag_verified"] === "true" : undefined,
   };
 

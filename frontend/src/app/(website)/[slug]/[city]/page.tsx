@@ -51,7 +51,14 @@ export default async function CategoryInCityPage({
   const verifiedOnly = readParam(sp, "ag_verified") === "true";
   const facilities = readParam(sp, "facilities");
   const services = readParam(sp, "services");
+  const courses = readParam(sp, "courses");
   const paymentModes = readParam(sp, "paymentModes");
+  const subCategory = readParam(sp, "subCategory");
+  const onlyFor = readParam(sp, "onlyFor");
+  const foodType = readParam(sp, "foodType");
+  const minSeats = Number(readParam(sp, "minSeats")) || 0;
+  const maxRoomPrice = Number(readParam(sp, "maxRoomPrice")) || 0;
+  const roomSharing = readParam(sp, "roomSharing");
   const sortBy = readParam(sp, "sort_by") || readParam(sp, "sort");
 
   const initialFilters = {
@@ -59,7 +66,14 @@ export default async function CategoryInCityPage({
     verifiedOnly,
     facilities: facilities ? facilities.split(",").filter(Boolean) : [],
     services: services ? services.split(",").filter(Boolean) : [],
+    courses: courses ? courses.split(",").filter(Boolean) : [],
     paymentModes: paymentModes ? paymentModes.split(",").filter(Boolean) : [],
+    subCategory,
+    onlyFor,
+    foodType,
+    minSeats: minSeats > 0 ? minSeats : undefined,
+    maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+    roomSharing,
     sort: sortBy,
   };
 
@@ -86,11 +100,18 @@ export default async function CategoryInCityPage({
     const [{ listings, pagination }, categoryFeatures] = await Promise.all([
       fetchBusinessesList({
         category: matchedCat.slug,
+        subCategory: subCategory || undefined,
         search: search || undefined,
         isVerified: verifiedOnly || undefined,
         facilities: facilities || undefined,
         services: services || undefined,
+        courses: courses || undefined,
         paymentModes: paymentModes || undefined,
+        onlyFor: onlyFor || undefined,
+        foodType: foodType || undefined,
+        minSeats: minSeats > 0 ? minSeats : undefined,
+        maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+        roomSharing: roomSharing || undefined,
         sort: sortBy || undefined,
         page,
         limit: 20,
@@ -135,11 +156,18 @@ export default async function CategoryInCityPage({
 
   const [result, categoryFeatures] = await Promise.all([
     fetchBusinessesByCategoryAndCity(slug, city, {
+      subCategory: subCategory || undefined,
       search: search || undefined,
       ag_verified: verifiedOnly || undefined,
       facilities: facilities || undefined,
       services: services || undefined,
+      courses: courses || undefined,
       paymentModes: paymentModes || undefined,
+      onlyFor: onlyFor || undefined,
+      foodType: foodType || undefined,
+      minSeats: minSeats > 0 ? minSeats : undefined,
+      maxRoomPrice: maxRoomPrice > 0 ? maxRoomPrice : undefined,
+      roomSharing: roomSharing || undefined,
       sort_by: sortBy || undefined,
       page,
       limit: 20,

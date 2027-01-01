@@ -4,6 +4,46 @@ import { sendSuccess } from "../../common/utils/response.js";
 import { prisma } from "../../lib/prisma.js";
 import type { RecordStatInput } from "./stat.types.js";
 
+let liveCountsCache: {
+  at: number;
+  data: {
+    totalLiveAds: number;
+    businesses: number;
+    jobs: number;
+    properties: number;
+    marketplace: number;
+  };
+} | null = null;
+
+const LIVE_COUNTS_TTL_MS = 5 * 60 * 1000;
+
+export async function getPublicLiveCounts(_req: Request, res: Response): Promise<void> {
+  const now = Date.now();
+  if (liveCountsCache && now - liveCountsCache.at < LIVE_COUNTS_TTL_MS) {
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+    sendSuccess(res, liveCountsCache.data, "Live listing counts retrieved successfully");
+    return;
+  }
+
+  const [businesses, jobs, properties, marketplace] = await Promise.all([
+    prisma.businessListing.count({ where: { isDeleted: false, status: "APPROVED", isPublished: true } }),
+    prisma.jobListing.count({ where: { isDeleted: false, status: "APPROVED", isPublished: true } }),
+    prisma.propertyListing.count({ where: { isDeleted: false, status: "APPROVED", isPublished: true } }),
+    prisma.marketplaceListing.count({ where: { isDeleted: false, status: "APPROVED", isPublished: true } }),
+  ]);
+
+  const data = {
+    totalLiveAds: businesses + jobs + properties + marketplace,
+    businesses,
+    jobs,
+    properties,
+    marketplace,
+  };
+  liveCountsCache = { at: now, data };
+  res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+  sendSuccess(res, data, "Live listing counts retrieved successfully");
+}
+
 export async function getAdminOverviewCounts(_req: Request, res: Response): Promise<void> {
   const [
     bizTotal,

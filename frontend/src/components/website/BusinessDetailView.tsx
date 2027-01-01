@@ -486,11 +486,11 @@ export function BusinessDetailView({ listing }: { listing: BusinessListing }) {
                           />
                         ))}
                       </div> */}
-                      {/* {totalReviews > 0 && (
+                      {totalReviews > 0 && (
                         <span className="text-[12px] text-gray-500 font-normal">
                           ({totalReviews} {totalReviews === 1 ? "Rating" : "Ratings"})
                         </span>
-                      )} */}
+                      )}
                     </div>
                   )}
 

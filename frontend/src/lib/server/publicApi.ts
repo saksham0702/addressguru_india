@@ -18,12 +18,37 @@ export interface FeatureOption {
   iconSvg?: string | null;
 }
 
+export interface SubCategoryFacet {
+  id: number;
+  name: string;
+  slug: string;
+  count: number;
+}
+
+export interface OnlyForOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface CategoryFacets {
+  hasSeats: boolean;
+  hasFoodPrice: boolean;
+  hasRoomPrice: boolean;
+  hasRoomsJson: boolean;
+  hasRoomSharing: boolean;
+  roomSharingOptions: string[];
+}
+
 export interface CategoryFeaturesPayload {
   facilities: FeatureOption[];
   services: FeatureOption[];
   courses: FeatureOption[];
   paymentModes: FeatureOption[];
   additionalFields: any[];
+  subCategories?: SubCategoryFacet[];
+  onlyForOptions?: OnlyForOption[];
+  facets?: CategoryFacets;
 }
 
 export interface PaginationMeta {
@@ -383,12 +408,19 @@ export const fetchBusinessBySlug = cache(async (slug: string): Promise<{
 
 export async function fetchBusinessesList(params: {
   category?: string;
+  subCategory?: string;
   city?: string;
   search?: string;
   isVerified?: boolean;
   facilities?: string;
   services?: string;
+  courses?: string;
   paymentModes?: string;
+  onlyFor?: string;
+  foodType?: string;
+  minSeats?: number;
+  maxRoomPrice?: number;
+  roomSharing?: string;
   sort?: string;
   page?: number;
   limit?: number;
@@ -397,12 +429,19 @@ export async function fetchBusinessesList(params: {
     status: "APPROVED",
     isPublished: true,
     category: params.category,
+    subCategory: params.subCategory,
     city: params.city,
     search: params.search,
     isVerified: params.isVerified ? true : undefined,
     facilities: params.facilities,
     services: params.services,
+    courses: params.courses,
     paymentModes: params.paymentModes,
+    onlyFor: params.onlyFor,
+    foodType: params.foodType,
+    minSeats: params.minSeats,
+    maxRoomPrice: params.maxRoomPrice,
+    roomSharing: params.roomSharing,
     sort: params.sort,
     page: params.page || 1,
     limit: params.limit || 20,
@@ -427,11 +466,18 @@ export async function fetchBusinessesByCategoryAndCity(
   categorySlug: string,
   citySlug: string,
   params: {
+    subCategory?: string;
     search?: string;
     ag_verified?: boolean;
     facilities?: string;
     services?: string;
+    courses?: string;
     paymentModes?: string;
+    onlyFor?: string;
+    foodType?: string;
+    minSeats?: number;
+    maxRoomPrice?: number;
+    roomSharing?: string;
     sort_by?: string;
     page?: number;
     limit?: number;
@@ -447,11 +493,18 @@ export async function fetchBusinessesByCategoryAndCity(
     {
       page: params.page || 1,
       limit: params.limit || 20,
+      subCategory: params.subCategory,
       search: params.search,
       ag_verified: params.ag_verified ? true : undefined,
       facilities: params.facilities,
       services: params.services,
+      courses: params.courses,
       paymentModes: params.paymentModes,
+      onlyFor: params.onlyFor,
+      foodType: params.foodType,
+      minSeats: params.minSeats,
+      maxRoomPrice: params.maxRoomPrice,
+      roomSharing: params.roomSharing,
       sort_by: params.sort_by,
     }
   );
@@ -502,5 +555,15 @@ export const fetchCategoryFeaturesAndFields = cache(async (
     courses: clean(res.data.courses),
     paymentModes: clean(res.data.paymentModes),
     additionalFields: Array.isArray(res.data.additionalFields) ? res.data.additionalFields : [],
+    subCategories: Array.isArray(res.data.subCategories) ? res.data.subCategories : [],
+    onlyForOptions: Array.isArray(res.data.onlyForOptions) ? res.data.onlyForOptions : [],
+    facets: res.data.facets || {
+      hasSeats: false,
+      hasFoodPrice: false,
+      hasRoomPrice: false,
+      hasRoomsJson: false,
+      hasRoomSharing: false,
+      roomSharingOptions: [],
+    },
   };
 });

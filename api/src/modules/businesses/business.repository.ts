@@ -104,6 +104,17 @@ export class BusinessRepository {
 
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.subCategoryId) where.subCategoryId = query.subCategoryId;
+    if (query.subCategorySlug && !query.subCategoryId) {
+      const subCat = await prisma.category.findFirst({
+        where: {
+          slug: { equals: query.subCategorySlug.trim().toLowerCase(), mode: "insensitive" },
+          isDeleted: false,
+        },
+        select: { id: true },
+      });
+      if (subCat) where.subCategoryId = subCat.id;
+      else where.subCategoryId = -1;
+    }
     if (query.cityId) where.cityId = query.cityId;
     if (query.citySlug && query.citySlug.toLowerCase() !== "india" && query.citySlug.toLowerCase() !== "all") {
       where.city = {
@@ -143,6 +154,55 @@ export class BusinessRepository {
     if (query.paymentModes && query.paymentModes.length > 0) {
       where.paymentModes = { hasSome: query.paymentModes };
     }
+    if (query.onlyFor && query.onlyFor.length > 0) {
+      const onlyForOr: any[] = [];
+      for (const rawTok of query.onlyFor) {
+        const tok = String(rawTok || "").trim();
+        if (!tok) continue;
+        const lower = tok.toLowerCase();
+        if (lower === "pg" || lower === "paying guest" || lower === "paying-guest") {
+          onlyForOr.push(
+            { onlyFor: { contains: "Working", mode: "insensitive" } },
+            { businessName: { contains: "PG", mode: "insensitive" } },
+            { businessName: { contains: "Paying Guest", mode: "insensitive" } }
+          );
+        } else {
+          const cleanTok = tok.replace(/\s+hostel$/i, "").trim() || tok;
+          onlyForOr.push({ onlyFor: { contains: cleanTok, mode: "insensitive" } });
+        }
+      }
+      if (onlyForOr.length > 0) {
+        where.AND = [...(Array.isArray(where.AND) ? where.AND : []), { OR: onlyForOr }];
+      }
+    }
+    if (query.roomSharing && query.roomSharing.trim()) {
+      where.roomSharing = { contains: query.roomSharing.trim(), mode: "insensitive" };
+    }
+    if (query.minSeats !== undefined && Number.isFinite(query.minSeats) && query.minSeats > 0) {
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        {
+          OR: [
+            { maxSeat: { gte: query.minSeats } },
+            { minSeat: { gte: query.minSeats } },
+          ],
+        },
+      ];
+    }
+    if (query.foodType === "veg") {
+      where.priceVegp = { gt: 0 };
+    } else if (query.foodType === "non-veg") {
+      where.priceNvegp = { gt: 0 };
+    } else if (query.foodType === "both") {
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        { priceVegp: { gt: 0 } },
+        { priceNvegp: { gt: 0 } },
+      ];
+    }
+    if (query.maxRoomPrice !== undefined && Number.isFinite(query.maxRoomPrice) && query.maxRoomPrice > 0) {
+      where.priceRoom = { gt: 0, lte: query.maxRoomPrice };
+    }
     if ((query as any).ifsc) {
       where.ifsc = { equals: String((query as any).ifsc).trim(), mode: "insensitive" };
     }
@@ -159,7 +219,7 @@ export class BusinessRepository {
       };
     }
 
-    const andConditions: any[] = [];
+    const andConditions: any[] = Array.isArray(where.AND) ? [...where.AND] : [];
 
     if (query.viewType === "completed") {
       andConditions.push(BUSINESS_COMPLETED_WHERE);
@@ -495,7 +555,7 @@ export class BusinessRepository {
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    const andConditions: any[] = [];
+    const andConditions: any[] = Array.isArray(where.AND) ? [...where.AND] : [];
 
     if (query.viewType === "deleted") {
       where.isDeleted = true;
@@ -1008,29 +1068,49 @@ export class BusinessRepository {
     subCategoryId?: number | null,
     isInsideForm?: boolean,
   ) {
-    let categoryFeature = await prisma.categoryFeature.findFirst({
-      where: {
-        categoryId,
-        subCategoryId: subCategoryId ?? null,
-      },
-    });
-    if (!categoryFeature && subCategoryId) {
-      categoryFeature = await prisma.categoryFeature.findFirst({
-        where: {
-          categoryId,
-          subCategoryId: null,
-        },
+    let categoryFeaturesList: any[] = [];
+    if (subCategoryId) {
+      let exact = await prisma.categoryFeature.findFirst({
+        where: { categoryId, subCategoryId },
+      });
+      if (!exact) {
+        exact = await prisma.categoryFeature.findFirst({
+          where: { categoryId, subCategoryId: null },
+        });
+      }
+      if (exact) categoryFeaturesList = [exact];
+    } else {
+      // Aggregate across root + subcategory feature rows so directory filter bars expose all real courses/services/facilities
+      categoryFeaturesList = await prisma.categoryFeature.findMany({
+        where: { categoryId },
       });
     }
 
-    const allFeatureIds = [
-      ...(categoryFeature?.facilities || []),
-      ...(categoryFeature?.services || []),
-      ...(categoryFeature?.courses || []),
-      ...(categoryFeature?.paymentModes || []),
-    ];
+    const mergeIds = (field: "facilities" | "services" | "courses" | "paymentModes") => {
+      const out: number[] = [];
+      const seen = new Set<number>();
+      for (const cf of categoryFeaturesList) {
+        for (const id of cf?.[field] || []) {
+          const n = Number(id);
+          if (n > 0 && !seen.has(n)) {
+            seen.add(n);
+            out.push(n);
+          }
+        }
+      }
+      return out;
+    };
 
-    const [featureDocs, additionalFields] = await Promise.all([
+    const mergedFacilities = mergeIds("facilities");
+    const mergedServices = mergeIds("services");
+    const mergedCourses = mergeIds("courses");
+    const mergedPayments = mergeIds("paymentModes");
+
+    const allFeatureIds = Array.from(
+      new Set([...mergedFacilities, ...mergedServices, ...mergedCourses, ...mergedPayments])
+    );
+
+    const [featureDocs, additionalFields, subCatsRaw, onlyForRaw, facetRaw] = await Promise.all([
       allFeatureIds.length > 0
         ? prisma.feature.findMany({
             where: { id: { in: allFeatureIds }, isDeleted: false, isActive: true },
@@ -1050,20 +1130,69 @@ export class BusinessRepository {
         },
         orderBy: { displayOrder: "asc" },
       }),
+      pgPool.query(
+        `SELECT sc.id, sc.name, sc.slug,
+                COUNT(b.id) FILTER (WHERE b."isDeleted" = false AND b.status = 'APPROVED' AND b."isPublished" = true)::int AS count
+         FROM categories sc
+         LEFT JOIN business_listings b ON b."subCategoryId" = sc.id AND b."categoryId" = $1
+         WHERE sc."parentId" = $1 AND sc."isDeleted" = false AND sc."isActive" = true
+         GROUP BY sc.id, sc.name, sc.slug
+         ORDER BY count DESC, sc.name ASC`,
+        [categoryId]
+      ),
+      pgPool.query(
+        `SELECT trim(val) AS label, COUNT(DISTINCT b.id)::int AS count
+         FROM business_listings b
+         CROSS JOIN unnest(string_to_array(b."onlyFor", ',')) AS val
+         WHERE b."categoryId" = $1 AND b."isDeleted" = false AND b.status = 'APPROVED' AND b."isPublished" = true
+           AND b."onlyFor" IS NOT NULL AND TRIM(b."onlyFor") <> '' AND TRIM(val) <> ''
+         GROUP BY 1
+         ORDER BY count DESC, label ASC
+         LIMIT 26`,
+        [categoryId]
+      ),
+      pgPool.query(
+        `SELECT
+           (COUNT(*) FILTER (WHERE "minSeat" > 0 OR "maxSeat" > 0) > 0) AS has_seats,
+           (COUNT(*) FILTER (WHERE "priceVegp" > 0 OR "priceNvegp" > 0) > 0) AS has_food_price,
+           (COUNT(*) FILTER (WHERE "priceRoom" > 0) > 0) AS has_room_price,
+           (COUNT(*) FILTER (WHERE "businessRooms" IS NOT NULL) > 0) AS has_rooms_json,
+           COALESCE(array_agg(DISTINCT trim("roomSharing")) FILTER (WHERE "roomSharing" IS NOT NULL AND TRIM("roomSharing") <> ''), ARRAY[]::text[]) AS room_sharing_options
+         FROM business_listings
+         WHERE "categoryId" = $1 AND "isDeleted" = false AND status = 'APPROVED' AND "isPublished" = true`,
+        [categoryId]
+      ),
     ]);
 
     const featureMap = new Map(featureDocs.map((f) => [f.id, f]));
-    const pickBucket = (ids: number[] | undefined, fallbackType: string) => {
-      if (categoryFeature && Array.isArray(ids)) {
-        return ids.map((id) => featureMap.get(id)).filter((f): f is NonNullable<typeof f> => Boolean(f));
+    const pickBucket = (ids: number[], fallbackType: string) => {
+      if (categoryFeaturesList.length > 0) {
+        return ids
+          .map((id) => featureMap.get(id))
+          .filter((f): f is NonNullable<typeof f> => Boolean(f));
       }
       return featureDocs.filter((f) => f.type === fallbackType);
     };
 
-    const facilities = pickBucket(categoryFeature?.facilities, "FACILITY");
-    const services = pickBucket(categoryFeature?.services, "SERVICE");
-    const courses = pickBucket(categoryFeature?.courses, "COURSE");
-    const paymentModes = pickBucket(categoryFeature?.paymentModes, "PAYMENT_MODE");
+    const facilities = pickBucket(mergedFacilities, "FACILITY");
+    const services = pickBucket(mergedServices, "SERVICE");
+    const courses = pickBucket(mergedCourses, "COURSE");
+    const paymentModes = pickBucket(mergedPayments, "PAYMENT_MODE");
+
+    // Exclude noisy categories (e.g. Portfolio where onlyFor holds 180+ company names)
+    const onlyForOptions =
+      onlyForRaw.rows.length > 0 && onlyForRaw.rows.length <= 25
+        ? onlyForRaw.rows.map((r: any) => ({
+            value: String(r.label),
+            label: String(r.label),
+            count: Number(r.count) || 0,
+          }))
+        : [];
+
+    const fRow = facetRaw.rows[0] || {};
+    const roomSharingOptions: string[] = Array.isArray(fRow.room_sharing_options)
+      ? fRow.room_sharing_options.filter(Boolean).sort()
+      : [];
 
     return {
       facilities,
@@ -1071,6 +1200,21 @@ export class BusinessRepository {
       courses,
       paymentModes,
       additionalFields,
+      subCategories: subCatsRaw.rows.map((r: any) => ({
+        id: Number(r.id),
+        name: String(r.name),
+        slug: String(r.slug),
+        count: Number(r.count) || 0,
+      })),
+      onlyForOptions,
+      facets: {
+        hasSeats: Boolean(fRow.has_seats),
+        hasFoodPrice: Boolean(fRow.has_food_price),
+        hasRoomPrice: Boolean(fRow.has_room_price),
+        hasRoomsJson: Boolean(fRow.has_rooms_json),
+        hasRoomSharing: roomSharingOptions.length > 0,
+        roomSharingOptions,
+      },
     };
   }
 }

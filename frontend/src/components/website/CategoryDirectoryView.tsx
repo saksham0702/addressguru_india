@@ -390,12 +390,22 @@ function FilterMultiPopover({
   onClose: () => void;
 }) {
   const [tempSelected, setTempSelected] = useState<string[]>(selected);
+  const [optionSearch, setOptionSearch] = useState("");
 
   useEffect(() => {
-    if (isOpen) setTempSelected(selected);
+    if (isOpen) {
+      setTempSelected(selected);
+      setOptionSearch("");
+    }
   }, [isOpen, selected]);
 
   const active = selected.length > 0;
+  const visibleOptions = useMemo(() => {
+    const q = optionSearch.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => o.toLowerCase().includes(q));
+  }, [options, optionSearch]);
+  const isWide = options.length > 14;
 
   return (
     <div className="relative">
@@ -439,70 +449,96 @@ function FilterMultiPopover({
       </div>
 
       {isOpen && (
-        <div className="absolute left-0 top-[calc(100%+8px)] w-[380px] sm:w-[460px] max-w-[90vw] z-50 bg-white shadow-2xl rounded-xl border border-gray-100 text-sm">
-          <div className="px-5 pt-3.5 pb-2 flex items-center justify-between border-b border-gray-100">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">
-              {label}
-            </span>
-            {tempSelected.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-orange-500 text-white text-[10px] font-bold">
-                  {tempSelected.length}
-                </span>
-                <span className="text-xs text-gray-400 font-medium">selected</span>
-              </div>
+        <div
+          className={`absolute left-0 top-[calc(100%+8px)] ${
+            isWide ? "w-[560px] sm:w-[700px]" : "w-[380px] sm:w-[460px]"
+          } max-w-[92vw] z-50 bg-white shadow-2xl rounded-xl border border-gray-100 text-sm`}
+        >
+          <div className="px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-3 border-b border-gray-100">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">
+                {label}
+              </span>
+              {tempSelected.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-orange-500 text-white text-[10px] font-bold">
+                    {tempSelected.length}
+                  </span>
+                  <span className="text-xs text-gray-400 font-medium">selected</span>
+                </div>
+              )}
+            </div>
+            {options.length > 10 && (
+              <input
+                type="text"
+                value={optionSearch}
+                onChange={(e) => setOptionSearch(e.target.value)}
+                placeholder={`Search ${label.toLowerCase()}...`}
+                className="px-2.5 py-1 text-xs border border-gray-300 rounded-md outline-none focus:border-orange-400 w-44"
+              />
             )}
           </div>
 
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto">
-            {options.map((opt) => {
-              const checked = tempSelected.includes(opt);
-              return (
-                <label
-                  key={opt}
-                  className={`flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-all ${
-                    checked
-                      ? "bg-orange-50 border-orange-300"
-                      : "border-gray-200 hover:bg-gray-50 hover:border-gray-300"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setTempSelected((prev) =>
-                        prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]
-                      )
-                    }
-                    className="sr-only"
-                  />
-                  <div
-                    className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
-                      checked ? "border-orange-500 bg-orange-500" : "border-gray-300 bg-white"
+          <div
+            className={`p-4 grid gap-2 max-h-72 overflow-y-auto ${
+              isWide ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4" : "grid-cols-1 sm:grid-cols-2"
+            }`}
+          >
+            {visibleOptions.length === 0 ? (
+              <p className="col-span-full text-xs text-gray-400 py-4 text-center">
+                No matching {label.toLowerCase()}
+              </p>
+            ) : (
+              visibleOptions.map((opt) => {
+                const checked = tempSelected.includes(opt);
+                return (
+                  <label
+                    key={opt}
+                    className={`flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg border transition-all ${
+                      checked
+                        ? "bg-orange-50 border-orange-300"
+                        : "border-gray-200 hover:bg-gray-50 hover:border-gray-300"
                     }`}
                   >
-                    {checked && (
-                      <svg width="9" height="7" viewBox="0 0 12 9" fill="none">
-                        <path
-                          d="M1 4.5L4.5 8L11 1"
-                          stroke="white"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </div>
-                  <span
-                    className={`font-medium text-xs select-none ${
-                      checked ? "text-orange-700" : "text-gray-700"
-                    }`}
-                  >
-                    {opt}
-                  </span>
-                </label>
-              );
-            })}
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setTempSelected((prev) =>
+                          prev.includes(opt) ? prev.filter((x) => x !== opt) : [...prev, opt]
+                        )
+                      }
+                      className="sr-only"
+                    />
+                    <div
+                      className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
+                        checked ? "border-orange-500 bg-orange-500" : "border-gray-300 bg-white"
+                      }`}
+                    >
+                      {checked && (
+                        <svg width="9" height="7" viewBox="0 0 12 9" fill="none">
+                          <path
+                            d="M1 4.5L4.5 8L11 1"
+                            stroke="white"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
+                    </div>
+                    <span
+                      className={`font-medium text-xs select-none truncate ${
+                        checked ? "text-orange-700" : "text-gray-700"
+                      }`}
+                      title={opt}
+                    >
+                      {opt}
+                    </span>
+                  </label>
+                );
+              })
+            )}
           </div>
 
           <div className="border-t border-gray-100 px-5 py-3 flex items-center justify-end gap-3">
@@ -540,6 +576,38 @@ interface FeatureFilterItem {
   slug?: string;
 }
 
+interface SubCatFilterItem {
+  id: number;
+  name: string;
+  slug: string;
+  count: number;
+}
+
+interface OnlyForFilterItem {
+  value: string;
+  label: string;
+  count: number;
+}
+
+interface FacetsInfo {
+  hasSeats: boolean;
+  hasFoodPrice: boolean;
+  hasRoomPrice: boolean;
+  hasRoomsJson: boolean;
+  hasRoomSharing: boolean;
+  roomSharingOptions: string[];
+}
+
+function formatQuickPillLabel(categorySlug: string, value: string): string {
+  const lower = value.toLowerCase();
+  if (categorySlug === "hostel") {
+    if (lower === "boys") return "Boys Hostel";
+    if (lower === "girls") return "Girls Hostel";
+    if (lower === "working" || lower === "pg" || lower === "paying guest") return "Paying Guest";
+  }
+  return value;
+}
+
 export function CategoryDirectoryView({
   title,
   category,
@@ -559,13 +627,23 @@ export function CategoryDirectoryView({
     services: FeatureFilterItem[];
     paymentModes: FeatureFilterItem[];
     courses?: FeatureFilterItem[];
+    subCategories?: SubCatFilterItem[];
+    onlyForOptions?: OnlyForFilterItem[];
+    facets?: FacetsInfo;
   };
   initialFilters?: {
     search?: string;
     verifiedOnly?: boolean;
     facilities?: string[];
     services?: string[];
+    courses?: string[];
     paymentModes?: string[];
+    subCategory?: string;
+    onlyFor?: string;
+    foodType?: string;
+    minSeats?: number;
+    maxRoomPrice?: number;
+    roomSharing?: string;
     sort?: string;
   };
 }) {
@@ -586,6 +664,10 @@ export function CategoryDirectoryView({
     () => new Map((categoryFeatures?.services || []).map((s) => [String(s.id), s.name])),
     [categoryFeatures?.services]
   );
+  const courseIdToName = useMemo(
+    () => new Map((categoryFeatures?.courses || []).map((c) => [String(c.id), c.name])),
+    [categoryFeatures?.courses]
+  );
   const paymentIdToName = useMemo(
     () => new Map((categoryFeatures?.paymentModes || []).map((p) => [String(p.id), p.name])),
     [categoryFeatures?.paymentModes]
@@ -600,11 +682,29 @@ export function CategoryDirectoryView({
   const [selectedServices, setSelectedServices] = useState<string[]>(() =>
     resolveInitialNames(initialFilters?.services, serviceIdToName)
   );
+  const [selectedCourses, setSelectedCourses] = useState<string[]>(() =>
+    resolveInitialNames(initialFilters?.courses, courseIdToName)
+  );
   const [selectedPayments, setSelectedPayments] = useState<string[]>(() =>
     resolveInitialNames(initialFilters?.paymentModes, paymentIdToName)
   );
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>(
+    initialFilters?.subCategory || ""
+  );
+  const [selectedOnlyFor, setSelectedOnlyFor] = useState<string>(initialFilters?.onlyFor || "");
+  const [selectedFoodType, setSelectedFoodType] = useState<string>(initialFilters?.foodType || "");
+  const [selectedMinSeats, setSelectedMinSeats] = useState<number>(
+    Number(initialFilters?.minSeats) || 0
+  );
+  const [selectedMaxRoomPrice, setSelectedMaxRoomPrice] = useState<number>(
+    Number(initialFilters?.maxRoomPrice) || 0
+  );
+  const [selectedRoomSharing, setSelectedRoomSharing] = useState<string>(
+    initialFilters?.roomSharing || ""
+  );
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [morePillsOpen, setMorePillsOpen] = useState(false);
   const [allFiltersOpen, setAllFiltersOpen] = useState(false);
   const [allFilterTab, setAllFilterTab] = useState<string>("AG Verified");
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -613,8 +713,49 @@ export function CategoryDirectoryView({
   const searchMountedRef = useRef(false);
 
   const categoryName = category?.name || title;
+  const categorySlugLower = (category?.slug || "").toLowerCase();
+  const isBanquetCategory = categorySlugLower === "banquet-halls";
+  const isHostelCategory = categorySlugLower === "hostel";
+  const servicesLabel = isBanquetCategory ? "Event Type" : "Services";
   const cityName = city?.name || "India";
   const citySlug = (city?.slug || "delhi").toLowerCase();
+
+  const subCategories = categoryFeatures?.subCategories || [];
+  const onlyForOptions = categoryFeatures?.onlyForOptions || [];
+  const facets = categoryFeatures?.facets;
+  const showFoodFilter = Boolean(facets?.hasFoodPrice || isBanquetCategory);
+  const showSeatsFilter = Boolean(facets?.hasSeats || isBanquetCategory);
+  const showRoomPriceFilter = Boolean(
+    facets?.hasRoomPrice || isBanquetCategory || categorySlugLower === "hotel"
+  );
+  const roomSharingOptions = facets?.roomSharingOptions || [];
+
+  const quickPills = useMemo(() => {
+    if (subCategories.length > 0) {
+      return {
+        mode: "subCategory" as const,
+        items: subCategories.map((sc) => ({
+          key: sc.slug,
+          value: sc.slug,
+          label: sc.name,
+          count: sc.count,
+        })),
+      };
+    }
+    if (onlyForOptions.length > 0) {
+      const items = onlyForOptions.map((opt) => ({
+        key: opt.value,
+        value: opt.value,
+        label: formatQuickPillLabel(categorySlugLower, opt.value),
+        count: opt.count,
+      }));
+      if (isHostelCategory && !items.some((it) => /paying guest/i.test(it.label))) {
+        items.push({ key: "Paying Guest", value: "Paying Guest", label: "Paying Guest", count: 0 });
+      }
+      return { mode: "onlyFor" as const, items };
+    }
+    return { mode: "none" as const, items: [] };
+  }, [subCategories, onlyForOptions, categorySlugLower, isHostelCategory]);
 
   const pushServerFilters = useCallback(
     (overrides: {
@@ -622,7 +763,14 @@ export function CategoryDirectoryView({
       verifiedOnly?: boolean;
       facilities?: string[];
       services?: string[];
+      courses?: string[];
       paymentModes?: string[];
+      subCategory?: string;
+      onlyFor?: string;
+      foodType?: string;
+      minSeats?: number;
+      maxRoomPrice?: number;
+      roomSharing?: string;
       page?: number;
       sort?: string;
     }) => {
@@ -633,7 +781,17 @@ export function CategoryDirectoryView({
         overrides.verifiedOnly !== undefined ? overrides.verifiedOnly : verifiedOnly;
       const nextFac = overrides.facilities !== undefined ? overrides.facilities : selectedFacilities;
       const nextSrv = overrides.services !== undefined ? overrides.services : selectedServices;
+      const nextCrs = overrides.courses !== undefined ? overrides.courses : selectedCourses;
       const nextPay = overrides.paymentModes !== undefined ? overrides.paymentModes : selectedPayments;
+      const nextSub =
+        overrides.subCategory !== undefined ? overrides.subCategory : selectedSubCategory;
+      const nextOnlyFor = overrides.onlyFor !== undefined ? overrides.onlyFor : selectedOnlyFor;
+      const nextFood = overrides.foodType !== undefined ? overrides.foodType : selectedFoodType;
+      const nextSeats = overrides.minSeats !== undefined ? overrides.minSeats : selectedMinSeats;
+      const nextRoomPrice =
+        overrides.maxRoomPrice !== undefined ? overrides.maxRoomPrice : selectedMaxRoomPrice;
+      const nextSharing =
+        overrides.roomSharing !== undefined ? overrides.roomSharing : selectedRoomSharing;
       const nextSort = overrides.sort !== undefined ? overrides.sort : initialFilters?.sort || "";
       const nextPage = overrides.page !== undefined ? overrides.page : 1;
 
@@ -645,11 +803,19 @@ export function CategoryDirectoryView({
 
       if (nextSearch.trim()) params.set("search", nextSearch.trim());
       if (nextVerified) params.set("ag_verified", "true");
+      if (nextSub) params.set("subCategory", nextSub);
+      if (nextOnlyFor) params.set("onlyFor", nextOnlyFor);
+      if (nextFood) params.set("foodType", nextFood);
+      if (nextSeats > 0) params.set("minSeats", String(nextSeats));
+      if (nextRoomPrice > 0) params.set("maxRoomPrice", String(nextRoomPrice));
+      if (nextSharing) params.set("roomSharing", nextSharing);
       const facIds = mapNamesToIds(nextFac, categoryFeatures?.facilities);
       const srvIds = mapNamesToIds(nextSrv, categoryFeatures?.services);
+      const crsIds = mapNamesToIds(nextCrs, categoryFeatures?.courses);
       const payIds = mapNamesToIds(nextPay, categoryFeatures?.paymentModes);
       if (facIds.length > 0) params.set("facilities", facIds.join(","));
       if (srvIds.length > 0) params.set("services", srvIds.join(","));
+      if (crsIds.length > 0) params.set("courses", crsIds.join(","));
       if (payIds.length > 0) params.set("paymentModes", payIds.join(","));
       if (nextSort) params.set("sort_by", nextSort);
       if (nextPage > 1) params.set("page", String(nextPage));
@@ -663,7 +829,14 @@ export function CategoryDirectoryView({
       verifiedOnly,
       selectedFacilities,
       selectedServices,
+      selectedCourses,
       selectedPayments,
+      selectedSubCategory,
+      selectedOnlyFor,
+      selectedFoodType,
+      selectedMinSeats,
+      selectedMaxRoomPrice,
+      selectedRoomSharing,
       initialFilters?.sort,
       categoryFeatures,
       pathname,
@@ -678,16 +851,31 @@ export function CategoryDirectoryView({
     setVerifiedOnly(Boolean(initialFilters?.verifiedOnly));
     setSelectedFacilities(resolveInitialNames(initialFilters?.facilities, facilityIdToName));
     setSelectedServices(resolveInitialNames(initialFilters?.services, serviceIdToName));
+    setSelectedCourses(resolveInitialNames(initialFilters?.courses, courseIdToName));
     setSelectedPayments(resolveInitialNames(initialFilters?.paymentModes, paymentIdToName));
+    setSelectedSubCategory(initialFilters?.subCategory || "");
+    setSelectedOnlyFor(initialFilters?.onlyFor || "");
+    setSelectedFoodType(initialFilters?.foodType || "");
+    setSelectedMinSeats(Number(initialFilters?.minSeats) || 0);
+    setSelectedMaxRoomPrice(Number(initialFilters?.maxRoomPrice) || 0);
+    setSelectedRoomSharing(initialFilters?.roomSharing || "");
   }, [
     isServerMode,
     initialFilters?.search,
     initialFilters?.verifiedOnly,
     initialFilters?.facilities?.join(","),
     initialFilters?.services?.join(","),
+    initialFilters?.courses?.join(","),
     initialFilters?.paymentModes?.join(","),
+    initialFilters?.subCategory,
+    initialFilters?.onlyFor,
+    initialFilters?.foodType,
+    initialFilters?.minSeats,
+    initialFilters?.maxRoomPrice,
+    initialFilters?.roomSharing,
     facilityIdToName,
     serviceIdToName,
+    courseIdToName,
     paymentIdToName,
   ]);
 
@@ -732,6 +920,13 @@ export function CategoryDirectoryView({
     listings.forEach((l) => l.services?.forEach((s) => set.add(s)));
     return Array.from(set).sort();
   }, [listings, categoryFeatures?.services]);
+
+  const allCourses = useMemo(() => {
+    if (categoryFeatures?.courses && categoryFeatures.courses.length > 0) {
+      return categoryFeatures.courses.map((c) => c.name).sort();
+    }
+    return [];
+  }, [categoryFeatures?.courses]);
 
   const allPayments = useMemo(() => {
     if (categoryFeatures?.paymentModes && categoryFeatures.paymentModes.length > 0) {
@@ -793,7 +988,14 @@ export function CategoryDirectoryView({
     minRating > 0 ||
     selectedFacilities.length > 0 ||
     selectedServices.length > 0 ||
+    selectedCourses.length > 0 ||
     selectedPayments.length > 0 ||
+    Boolean(selectedSubCategory) ||
+    Boolean(selectedOnlyFor) ||
+    Boolean(selectedFoodType) ||
+    selectedMinSeats > 0 ||
+    selectedMaxRoomPrice > 0 ||
+    Boolean(selectedRoomSharing) ||
     Boolean(searchQuery.trim());
 
   const applyVerified = (next: boolean) => {
@@ -808,9 +1010,39 @@ export function CategoryDirectoryView({
     setSelectedServices(next);
     if (isServerMode) pushServerFilters({ services: next, page: 1 });
   };
+  const applyCourses = (next: string[]) => {
+    setSelectedCourses(next);
+    if (isServerMode) pushServerFilters({ courses: next, page: 1 });
+  };
   const applyPayments = (next: string[]) => {
     setSelectedPayments(next);
     if (isServerMode) pushServerFilters({ paymentModes: next, page: 1 });
+  };
+  const applyQuickPill = (val: string) => {
+    if (quickPills.mode === "subCategory") {
+      setSelectedSubCategory(val);
+      if (isServerMode) pushServerFilters({ subCategory: val, page: 1 });
+    } else if (quickPills.mode === "onlyFor") {
+      setSelectedOnlyFor(val);
+      if (isServerMode) pushServerFilters({ onlyFor: val, page: 1 });
+    }
+    setMorePillsOpen(false);
+  };
+  const applyFoodType = (val: string) => {
+    setSelectedFoodType(val);
+    if (isServerMode) pushServerFilters({ foodType: val, page: 1 });
+  };
+  const applyMinSeats = (val: number) => {
+    setSelectedMinSeats(val);
+    if (isServerMode) pushServerFilters({ minSeats: val, page: 1 });
+  };
+  const applyMaxRoomPrice = (val: number) => {
+    setSelectedMaxRoomPrice(val);
+    if (isServerMode) pushServerFilters({ maxRoomPrice: val, page: 1 });
+  };
+  const applyRoomSharing = (val: string) => {
+    setSelectedRoomSharing(val);
+    if (isServerMode) pushServerFilters({ roomSharing: val, page: 1 });
   };
 
   const resetFilters = () => {
@@ -818,7 +1050,14 @@ export function CategoryDirectoryView({
     setMinRating(0);
     setSelectedFacilities([]);
     setSelectedServices([]);
+    setSelectedCourses([]);
     setSelectedPayments([]);
+    setSelectedSubCategory("");
+    setSelectedOnlyFor("");
+    setSelectedFoodType("");
+    setSelectedMinSeats(0);
+    setSelectedMaxRoomPrice(0);
+    setSelectedRoomSharing("");
     setSearchQuery("");
     if (isServerMode) router.push(pathname);
   };
@@ -862,6 +1101,63 @@ export function CategoryDirectoryView({
       onRemove: () => applyServices(selectedServices.filter((x) => x !== s)),
     })
   );
+  selectedCourses.forEach((c) =>
+    activeChips.push({
+      key: `crs-${c}`,
+      label: c,
+      onRemove: () => applyCourses(selectedCourses.filter((x) => x !== c)),
+    })
+  );
+  if (selectedSubCategory) {
+    const scLabel =
+      subCategories.find((s) => s.slug === selectedSubCategory)?.name || selectedSubCategory;
+    activeChips.push({
+      key: "subCategory",
+      label: scLabel,
+      onRemove: () => {
+        setSelectedSubCategory("");
+        if (isServerMode) pushServerFilters({ subCategory: "", page: 1 });
+      },
+    });
+  }
+  if (selectedOnlyFor) {
+    activeChips.push({
+      key: "onlyFor",
+      label: formatQuickPillLabel(categorySlugLower, selectedOnlyFor),
+      onRemove: () => {
+        setSelectedOnlyFor("");
+        if (isServerMode) pushServerFilters({ onlyFor: "", page: 1 });
+      },
+    });
+  }
+  if (selectedFoodType) {
+    activeChips.push({
+      key: "foodType",
+      label: selectedFoodType === "both" ? "Veg & Non-Veg" : selectedFoodType === "non-veg" ? "Non-Veg" : "Veg",
+      onRemove: () => applyFoodType(""),
+    });
+  }
+  if (selectedMinSeats > 0) {
+    activeChips.push({
+      key: "minSeats",
+      label: `${selectedMinSeats}+ Guests`,
+      onRemove: () => applyMinSeats(0),
+    });
+  }
+  if (selectedMaxRoomPrice > 0) {
+    activeChips.push({
+      key: "maxRoomPrice",
+      label: `Room ≤ ₹${selectedMaxRoomPrice.toLocaleString("en-IN")}`,
+      onRemove: () => applyMaxRoomPrice(0),
+    });
+  }
+  if (selectedRoomSharing) {
+    activeChips.push({
+      key: "roomSharing",
+      label: `${selectedRoomSharing} Sharing`,
+      onRemove: () => applyRoomSharing(""),
+    });
+  }
   selectedPayments.forEach((p) =>
     activeChips.push({
       key: `pay-${p}`,
@@ -912,6 +1208,80 @@ export function CategoryDirectoryView({
               </span>
             )}
           </h1>
+
+          {/* Quick Subcategory / Only-For Pill Bar */}
+          {quickPills.items.length > 0 && (() => {
+            const activePillVal =
+              quickPills.mode === "subCategory" ? selectedSubCategory : selectedOnlyFor;
+            const visiblePills = quickPills.items.slice(0, 9);
+            const extraPills = quickPills.items.slice(9);
+            return (
+              <div className="relative px-2.5 md:px-0 pt-1.5 pb-1 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap hide-scroll">
+                <button
+                  type="button"
+                  onClick={() => applyQuickPill("")}
+                  className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                    !activePillVal
+                      ? "bg-gray-900 text-white border-gray-900"
+                      : "bg-white text-gray-700 border-gray-300 hover:border-orange-400 hover:text-orange-600"
+                  }`}
+                >
+                  All
+                </button>
+                {visiblePills.map((pill) => {
+                  const isActive =
+                    activePillVal.toLowerCase() === pill.value.toLowerCase();
+                  return (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={() => applyQuickPill(isActive ? "" : pill.value)}
+                      className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+                          : "bg-white text-gray-700 border-gray-300 hover:border-orange-400 hover:text-orange-600"
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+                {extraPills.length > 0 && (
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMorePillsOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-800 hover:border-orange-400 cursor-pointer whitespace-nowrap"
+                    >
+                      More <ChevronDown size={12} className={morePillsOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+                    </button>
+                    {morePillsOpen && (
+                      <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[340px] max-w-[90vw] bg-white border border-gray-200 rounded-xl shadow-2xl p-3 flex flex-wrap gap-1.5">
+                        {extraPills.map((pill) => {
+                          const isActive =
+                            activePillVal.toLowerCase() === pill.value.toLowerCase();
+                          return (
+                            <button
+                              key={pill.key}
+                              type="button"
+                              onClick={() => applyQuickPill(isActive ? "" : pill.value)}
+                              className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                                isActive
+                                  ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+                                  : "bg-white text-gray-700 border-gray-200 hover:border-orange-400 hover:text-orange-600"
+                              }`}
+                            >
+                              {pill.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
         {/* Backdrop overlay when a filter popover is open */}
         {openDropdown && (
@@ -1035,6 +1405,34 @@ export function CategoryDirectoryView({
                 )}
               </div>
 
+              {allCourses.length > 0 && (
+                <FilterMultiPopover
+                  label="Courses"
+                  options={allCourses}
+                  selected={selectedCourses}
+                  onApply={applyCourses}
+                  isOpen={openDropdown === "courses"}
+                  onToggleOpen={() =>
+                    setOpenDropdown(openDropdown === "courses" ? null : "courses")
+                  }
+                  onClose={() => setOpenDropdown(null)}
+                />
+              )}
+
+              {allServices.length > 0 && (
+                <FilterMultiPopover
+                  label={servicesLabel}
+                  options={allServices}
+                  selected={selectedServices}
+                  onApply={applyServices}
+                  isOpen={openDropdown === "services"}
+                  onToggleOpen={() =>
+                    setOpenDropdown(openDropdown === "services" ? null : "services")
+                  }
+                  onClose={() => setOpenDropdown(null)}
+                />
+              )}
+
               {allFacilities.length > 0 && (
                 <FilterMultiPopover
                   label="Facilities"
@@ -1049,18 +1447,208 @@ export function CategoryDirectoryView({
                 />
               )}
 
-              {allServices.length > 0 && (
-                <FilterMultiPopover
-                  label="Services"
-                  options={allServices}
-                  selected={selectedServices}
-                  onApply={applyServices}
-                  isOpen={openDropdown === "services"}
-                  onToggleOpen={() =>
-                    setOpenDropdown(openDropdown === "services" ? null : "services")
-                  }
-                  onClose={() => setOpenDropdown(null)}
-                />
+              {showFoodFilter && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenDropdown(openDropdown === "food" ? null : "food")}
+                    className={`flex items-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 cursor-pointer rounded-lg text-sm font-semibold transition-all ${
+                      selectedFoodType
+                        ? "bg-orange-50 text-orange-600 border border-orange-300 border-b-2 border-b-orange-500"
+                        : "bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+                    }`}
+                  >
+                    <span>By Food</span>
+                    <ChevronDown size={13} className={openDropdown === "food" ? "rotate-180 transition-transform" : ""} />
+                  </button>
+                  {openDropdown === "food" && (
+                    <div className="absolute left-0 top-[calc(100%+8px)] w-[200px] z-50 bg-white shadow-xl rounded-xl border border-gray-100 text-sm overflow-hidden">
+                      {[
+                        { label: "Veg", value: "veg" },
+                        { label: "Non-Veg", value: "non-veg" },
+                        { label: "Veg & Non-Veg", value: "both" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            applyFoodType(opt.value);
+                            setOpenDropdown(null);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 hover:bg-orange-50 cursor-pointer font-semibold ${
+                            selectedFoodType === opt.value ? "text-orange-600 bg-orange-50" : "text-gray-700"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                      {selectedFoodType && (
+                        <div className="border-t border-gray-100 px-4 py-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applyFoodType("");
+                              setOpenDropdown(null);
+                            }}
+                            className="text-xs text-gray-400 hover:text-red-500 font-semibold cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showSeatsFilter && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenDropdown(openDropdown === "seats" ? null : "seats")}
+                    className={`flex items-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 cursor-pointer rounded-lg text-sm font-semibold transition-all ${
+                      selectedMinSeats > 0
+                        ? "bg-orange-50 text-orange-600 border border-orange-300 border-b-2 border-b-orange-500"
+                        : "bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+                    }`}
+                  >
+                    <span>By Seating</span>
+                    <ChevronDown size={13} className={openDropdown === "seats" ? "rotate-180 transition-transform" : ""} />
+                  </button>
+                  {openDropdown === "seats" && (
+                    <div className="absolute left-0 top-[calc(100%+8px)] w-[190px] z-50 bg-white shadow-xl rounded-xl border border-gray-100 text-sm overflow-hidden">
+                      {[100, 250, 500, 1000].map((cap) => (
+                        <button
+                          key={cap}
+                          type="button"
+                          onClick={() => {
+                            applyMinSeats(cap);
+                            setOpenDropdown(null);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 hover:bg-orange-50 cursor-pointer font-semibold ${
+                            selectedMinSeats === cap ? "text-orange-600 bg-orange-50" : "text-gray-700"
+                          }`}
+                        >
+                          {cap}+ Guests
+                        </button>
+                      ))}
+                      {selectedMinSeats > 0 && (
+                        <div className="border-t border-gray-100 px-4 py-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applyMinSeats(0);
+                              setOpenDropdown(null);
+                            }}
+                            className="text-xs text-gray-400 hover:text-red-500 font-semibold cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showRoomPriceFilter && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenDropdown(openDropdown === "roomPrice" ? null : "roomPrice")}
+                    className={`flex items-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 cursor-pointer rounded-lg text-sm font-semibold transition-all ${
+                      selectedMaxRoomPrice > 0
+                        ? "bg-orange-50 text-orange-600 border border-orange-300 border-b-2 border-b-orange-500"
+                        : "bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+                    }`}
+                  >
+                    <span>Room Price</span>
+                    <ChevronDown size={13} className={openDropdown === "roomPrice" ? "rotate-180 transition-transform" : ""} />
+                  </button>
+                  {openDropdown === "roomPrice" && (
+                    <div className="absolute left-0 top-[calc(100%+8px)] w-[190px] z-50 bg-white shadow-xl rounded-xl border border-gray-100 text-sm overflow-hidden">
+                      {[2000, 5000, 10000, 20000].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => {
+                            applyMaxRoomPrice(amt);
+                            setOpenDropdown(null);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 hover:bg-orange-50 cursor-pointer font-semibold ${
+                            selectedMaxRoomPrice === amt ? "text-orange-600 bg-orange-50" : "text-gray-700"
+                          }`}
+                        >
+                          Under ₹{amt.toLocaleString("en-IN")}
+                        </button>
+                      ))}
+                      {selectedMaxRoomPrice > 0 && (
+                        <div className="border-t border-gray-100 px-4 py-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applyMaxRoomPrice(0);
+                              setOpenDropdown(null);
+                            }}
+                            className="text-xs text-gray-400 hover:text-red-500 font-semibold cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {roomSharingOptions.length > 0 && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenDropdown(openDropdown === "roomSharing" ? null : "roomSharing")}
+                    className={`flex items-center whitespace-nowrap gap-1.5 px-2.5 py-1.5 cursor-pointer rounded-lg text-sm font-semibold transition-all ${
+                      selectedRoomSharing
+                        ? "bg-orange-50 text-orange-600 border border-orange-300 border-b-2 border-b-orange-500"
+                        : "bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+                    }`}
+                  >
+                    <span>Room Sharing</span>
+                    <ChevronDown size={13} className={openDropdown === "roomSharing" ? "rotate-180 transition-transform" : ""} />
+                  </button>
+                  {openDropdown === "roomSharing" && (
+                    <div className="absolute left-0 top-[calc(100%+8px)] w-[180px] z-50 bg-white shadow-xl rounded-xl border border-gray-100 text-sm overflow-hidden">
+                      {roomSharingOptions.map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => {
+                            applyRoomSharing(opt);
+                            setOpenDropdown(null);
+                          }}
+                          className={`w-full text-left px-4 py-2.5 hover:bg-orange-50 cursor-pointer font-semibold ${
+                            selectedRoomSharing === opt ? "text-orange-600 bg-orange-50" : "text-gray-700"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                      {selectedRoomSharing && (
+                        <div className="border-t border-gray-100 px-4 py-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applyRoomSharing("");
+                              setOpenDropdown(null);
+                            }}
+                            className="text-xs text-gray-400 hover:text-red-500 font-semibold cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
               {allPayments.length > 0 && (
@@ -1405,8 +1993,9 @@ export function CategoryDirectoryView({
                 {[
                   "AG Verified",
                   "By Ratings",
+                  ...(allCourses.length > 0 ? ["Courses"] : []),
                   ...(allFacilities.length > 0 ? ["Facilities"] : []),
-                  ...(allServices.length > 0 ? ["Services"] : []),
+                  ...(allServices.length > 0 ? [servicesLabel] : []),
                   ...(allPayments.length > 0 ? ["Payment Mode"] : []),
                 ].map((tab) => {
                   const isActive = allFilterTab === tab;
@@ -1512,7 +2101,30 @@ export function CategoryDirectoryView({
                   </div>
                 )}
 
-                {allFilterTab === "Services" && (
+                {allFilterTab === "Courses" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {allCourses.map((c) => (
+                      <label
+                        key={c}
+                        className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedCourses.includes(c)}
+                          onChange={() =>
+                            setSelectedCourses((prev) =>
+                              prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]
+                            )
+                          }
+                          className="accent-[#FF6E04]"
+                        />
+                        <span className="text-xs font-medium text-gray-700">{c}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {allFilterTab === servicesLabel && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {allServices.map((s) => (
                       <label
@@ -1574,6 +2186,7 @@ export function CategoryDirectoryView({
                       pushServerFilters({
                         facilities: selectedFacilities,
                         services: selectedServices,
+                        courses: selectedCourses,
                         paymentModes: selectedPayments,
                         verifiedOnly,
                         page: 1,
@@ -1672,6 +2285,35 @@ export function CategoryDirectoryView({
                 </div>
               </div>
 
+              {allCourses.length > 0 && (
+                <div>
+                  <p className="font-semibold text-gray-800 mb-1.5">Courses</p>
+                  <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                    {allCourses.map((c) => {
+                      const active = selectedCourses.includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() =>
+                            setSelectedCourses((prev) =>
+                              prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-full text-xs border ${
+                            active
+                              ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+                              : "bg-gray-50 border-gray-200 text-gray-700"
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {allFacilities.length > 0 && (
                 <div>
                   <p className="font-semibold text-gray-800 mb-1.5">Facilities</p>
@@ -1717,6 +2359,7 @@ export function CategoryDirectoryView({
                     pushServerFilters({
                       facilities: selectedFacilities,
                       services: selectedServices,
+                      courses: selectedCourses,
                       paymentModes: selectedPayments,
                       verifiedOnly,
                       page: 1,

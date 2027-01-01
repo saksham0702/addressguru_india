@@ -5,6 +5,7 @@ import {
   getCategoryListingCounts,
   getAdminModuleTracking,
   getAdminOverviewCounts,
+  getPublicLiveCounts,
 } from "./stat.controller.js";
 import { validateRequest } from "../../middleware/validate-request.js";
 import { requireAuth, requireRoles } from "../../middleware/auth.js";
@@ -12,6 +13,9 @@ import { recordStatSchema, statParamsSchema } from "./stat.schema.js";
 import { asyncHandler } from "../../middleware/async-handler.js";
 
 export const statRouter = Router();
+
+// ─── Public Cached Live Counts (Footer & Stats) ──────────────────────────────
+statRouter.get("/public/live-counts", asyncHandler(getPublicLiveCounts));
 
 // ─── Admin Overview & Module Tracking Analytics ─────────────────────────────
 statRouter.get(
