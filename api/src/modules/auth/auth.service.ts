@@ -3,7 +3,14 @@ import bcrypt from "bcryptjs";
 import { userRepository, type IUserRepository } from "../users/user.repository.js";
 import { rolesRepository } from "../roles/roles.repository.js";
 import type { AuthResponse, OtpChallengeResponse, ImpersonationResponse } from "./auth.types.js";
-import { BadRequestError, UnauthorizedError, ForbiddenError, NotFoundError } from "../../common/errors/app-error.js";
+import {
+  AppError,
+  BadRequestError,
+  UnauthorizedError,
+  ForbiddenError,
+  NotFoundError,
+  TooManyRequestsError,
+} from "../../common/errors/app-error.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   generateAccessToken,
@@ -83,6 +90,16 @@ export class AuthService {
 
     if (user.status === "SUSPENDED" || user.status === "DEACTIVATED" || !user.isActive) {
       throw new ForbiddenError("Your account is inactive or suspended. Please contact support.");
+    }
+
+    // Block newly registered accounts whose email OTP has not been verified yet.
+    // Legacy migrated users (isLegacy: true) are never locked out.
+    if (!user.isLegacy && !user.verifiedEmail && Boolean(user.otp)) {
+      throw new AppError(
+        "Please verify your email address with the 6-digit OTP sent to your inbox before logging in.",
+        403,
+        "EMAIL_NOT_VERIFIED"
+      );
     }
 
     // 2. Reject passwordless / Google-only accounts clearly instead of bypassing auth
@@ -564,12 +581,12 @@ export class AuthService {
     password: string;
     phone?: string;
     countryCode?: string;
-  }): Promise<{ email: string; otpSent: boolean }> {
+  }): Promise<{ email: string; otpSent: boolean; devOtp?: string }> {
     const cleanEmail = input.email.toLowerCase().trim();
     const cleanPhone = input.phone?.trim() || null;
 
     const existing = await prisma.user.findFirst({
-      where: { email: cleanEmail, deletedAt: null },
+      where: { email: { equals: cleanEmail, mode: "insensitive" }, deletedAt: null },
     });
 
     if (existing && existing.verifiedEmail) {
@@ -597,6 +614,7 @@ export class AuthService {
         where: { id: existing.id },
         data: {
           name: input.name.trim(),
+          email: cleanEmail,
           passwordHash,
           phone: input.phone?.trim() || existing.phone,
           countryCode: input.countryCode || existing.countryCode,
@@ -620,26 +638,33 @@ export class AuthService {
       });
     }
 
-    await sendEmailOtp(cleanEmail, input.name.trim(), otp).catch(() => false);
-    return { email: cleanEmail, otpSent: true };
+    const mailSent = await sendEmailOtp(cleanEmail, input.name.trim(), otp).catch(() => false);
+    return {
+      email: cleanEmail,
+      otpSent: true,
+      ...(!mailSent && env.NODE_ENV !== "production" ? { devOtp: otp } : {}),
+    };
   }
 
   async verifyEmailOtp(email: string, otp: string): Promise<AuthResponse> {
     const cleanEmail = email.toLowerCase().trim();
     const user = await prisma.user.findFirst({
-      where: { email: cleanEmail, deletedAt: null },
+      where: { email: { equals: cleanEmail, mode: "insensitive" }, deletedAt: null },
     });
     if (!user) {
       throw new NotFoundError("Account not found for this email.");
     }
+    if (user.verifiedEmail && !user.otp) {
+      throw new BadRequestError("Your email is already verified. Please log in.");
+    }
     if (!user.otp || user.otp !== otp.trim()) {
-      throw new BadRequestError("Invalid verification OTP.");
+      throw new BadRequestError("Invalid verification OTP. Please double-check the 6-digit code.");
     }
     if (
       user.otpCreatedAt &&
       Date.now() - new Date(user.otpCreatedAt).getTime() > 10 * 60 * 1000
     ) {
-      throw new BadRequestError("OTP has expired. Please request a new OTP.");
+      throw new BadRequestError("OTP has expired. Please click Resend Code for a new OTP.");
     }
 
     await prisma.user.update({
@@ -693,13 +718,25 @@ export class AuthService {
     };
   }
 
-  async resendEmailOtp(email: string): Promise<{ email: string; otpSent: boolean }> {
+  async resendEmailOtp(email: string): Promise<{ email: string; otpSent: boolean; devOtp?: string }> {
     const cleanEmail = email.toLowerCase().trim();
     const user = await prisma.user.findFirst({
-      where: { email: cleanEmail, deletedAt: null },
+      where: { email: { equals: cleanEmail, mode: "insensitive" }, deletedAt: null },
     });
     if (!user) {
       throw new NotFoundError("Account not found for this email.");
+    }
+    if (user.verifiedEmail && !user.otp) {
+      throw new BadRequestError("This email is already verified. Please log in.");
+    }
+    if (user.otpCreatedAt) {
+      const elapsedMs = Date.now() - new Date(user.otpCreatedAt).getTime();
+      if (elapsedMs < 60 * 1000) {
+        const waitSec = Math.max(1, Math.ceil((60 * 1000 - elapsedMs) / 1000));
+        throw new TooManyRequestsError(
+          `Please wait ${waitSec} seconds before requesting another OTP.`
+        );
+      }
     }
 
     const otp = generateNumericOtp();
@@ -708,8 +745,12 @@ export class AuthService {
       data: { otp, otpCreatedAt: new Date() },
     });
 
-    await sendEmailOtp(cleanEmail, user.name, otp).catch(() => false);
-    return { email: cleanEmail, otpSent: true };
+    const mailSent = await sendEmailOtp(cleanEmail, user.name, otp).catch(() => false);
+    return {
+      email: cleanEmail,
+      otpSent: true,
+      ...(!mailSent && env.NODE_ENV !== "production" ? { devOtp: otp } : {}),
+    };
   }
 }
 

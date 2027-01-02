@@ -28,6 +28,10 @@ import {
 } from "@/components/forms/WizardShell";
 import TimingsEditor, { DEFAULT_WEEKLY_SCHEDULE } from "@/components/forms/TimingsEditor";
 import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
+import {
+  CategoryFeaturesCheckboxes,
+  SelectedFeatureIdsState,
+} from "@/components/forms/CategoryFeaturesCheckboxes";
 import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
 import ContactAndSocialSection, {
   ADDRESS_MAX_LENGTH,
@@ -148,12 +152,18 @@ function BusinessListingWizardInner() {
     youtube: "",
   });
   const [selectedCityId, setSelectedCityId] = useState<string>("");
-  const [existingFeatureIds, setExistingFeatureIds] = useState<{
-    facilities: number[];
-    services: number[];
-    courses: number[];
-    paymentModes: number[];
-  }>({ facilities: [], services: [], courses: [], paymentModes: [] });
+  const [existingFeatureIds, setExistingFeatureIds] = useState<SelectedFeatureIdsState>({
+    facilities: [],
+    services: [],
+    courses: [],
+    paymentModes: [],
+  });
+  const [selectedFeatureIds, setSelectedFeatureIds] = useState<SelectedFeatureIdsState>({
+    facilities: [],
+    services: [],
+    courses: [],
+    paymentModes: [],
+  });
   const [catFeaturesLoaded, setCatFeaturesLoaded] = useState(false);
 
   // Step 3: Photos & Logo
@@ -165,6 +175,7 @@ function BusinessListingWizardInner() {
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [pendingPlanId, setPendingPlanId] = useState<string>("");
   const didInitFromUrlRef = useRef(false);
+  const lastUrlCatKeyRef = useRef<string>("");
   const rawSeoRef = useRef<Record<string, any>>({});
 
   useEffect(() => {
@@ -187,31 +198,41 @@ function BusinessListingWizardInner() {
     if (hit) setSelectedPlan(hit);
   }, [pendingPlanId, plans]);
 
+  const urlMatchedCategory = useMemo(() => {
+    if (editId || (!initialCatParam && !initialCatSlug) || availableCategories.length === 0) {
+      return undefined;
+    }
+    const target = (initialCatParam || initialCatSlug || "").trim();
+    return availableCategories.find(
+      (c) =>
+        String(c.id) === String(target) ||
+        c.slug.toLowerCase() === target.toLowerCase() ||
+        c.name.toLowerCase() === target.toLowerCase() ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    );
+  }, [editId, initialCatParam, initialCatSlug, availableCategories]);
+
   const activeCategory = useMemo(
     () =>
       availableCategories.find(
         (c) => c.slug === categorySlug || String(c.id) === String(categorySlug)
-      ) || availableCategories[0],
-    [availableCategories, categorySlug]
+      ) ||
+      urlMatchedCategory ||
+      availableCategories[0],
+    [availableCategories, categorySlug, urlMatchedCategory]
   );
 
   useEffect(() => {
     if (editId || availableCategories.length === 0) return;
-    if (didInitFromUrlRef.current) return;
+    const urlKey = `${initialCatParam || ""}|${initialCatSlug || ""}|${initialSubParam || ""}|${initialSubNameParam || ""}`;
     if (initialCatParam || initialCatSlug) {
-      const target = initialCatParam || initialCatSlug || "";
-      const matched = availableCategories.find(
-        (c) =>
-          String(c.id) === String(target) ||
-          c.slug.toLowerCase() === target.toLowerCase() ||
-          (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
-      );
-      if (matched) {
+      if (urlMatchedCategory && lastUrlCatKeyRef.current !== urlKey) {
+        lastUrlCatKeyRef.current = urlKey;
         didInitFromUrlRef.current = true;
-        setCategorySlug(matched.slug);
+        setCategorySlug(urlMatchedCategory.slug);
         if (initialSubParam || initialSubNameParam) {
           const subTarget = initialSubParam || initialSubNameParam || "";
-          const matchedSub = matched.subCategories?.find(
+          const matchedSub = urlMatchedCategory.subCategories?.find(
             (s) =>
               String(s.id) === String(subTarget) ||
               s.slug.toLowerCase() === subTarget.toLowerCase() ||
@@ -228,12 +249,13 @@ function BusinessListingWizardInner() {
         }
         return;
       }
+      if (urlMatchedCategory) return;
     }
-    if (!categorySlug) {
+    if (!didInitFromUrlRef.current && !categorySlug) {
       didInitFromUrlRef.current = true;
       setCategorySlug(availableCategories[0].slug);
     }
-  }, [editId, initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, availableCategories]);
+  }, [editId, initialCatParam, initialCatSlug, initialSubParam, initialSubNameParam, availableCategories, urlMatchedCategory, categorySlug]);
 
   type FeatureOpt = { id: number; name: string };
   const [catFeatures, setCatFeatures] = useState<{
@@ -336,6 +358,25 @@ function BusinessListingWizardInner() {
   const courseSuggestions = catFeatures.courses.map((c) => c.name);
   const paymentSuggestions = catFeatures.paymentModes.map((p) => p.name);
 
+  useEffect(() => {
+    if (!catFeaturesLoaded) return;
+    const matchByName = (names: string[], opts: FeatureOpt[], existingIds: number[]) => {
+      const byName = new Map(
+        opts.filter((o) => o.id > 0).map((o) => [o.name.toLowerCase(), o.id])
+      );
+      const fromNames = names
+        .map((n) => byName.get(n.toLowerCase()))
+        .filter((id): id is number => typeof id === "number" && id > 0);
+      return Array.from(new Set([...existingIds, ...fromNames]));
+    };
+    setSelectedFeatureIds((prev) => ({
+      facilities: matchByName(facilities, catFeatures.facilities, prev.facilities.length ? prev.facilities : existingFeatureIds.facilities),
+      services: matchByName(services, catFeatures.services, prev.services.length ? prev.services : existingFeatureIds.services),
+      courses: matchByName(courses, catFeatures.courses, prev.courses.length ? prev.courses : existingFeatureIds.courses),
+      paymentModes: matchByName(paymentModes, catFeatures.paymentModes, prev.paymentModes.length ? prev.paymentModes : existingFeatureIds.paymentModes),
+    }));
+  }, [catFeaturesLoaded, catFeatures, existingFeatureIds, facilities, services, courses, paymentModes]);
+
   // Preload existing listing if `?edit={id}` or `?slug={slug}` OR restore saved draft from localStorage
   useEffect(() => {
     const populateFromListing = (existing: BusinessListing & Record<string, any>) => {
@@ -390,12 +431,14 @@ function BusinessListingWizardInner() {
               })
               .filter((id) => Number.isInteger(id) && id > 0)
           : [];
-      setExistingFeatureIds({
-        facilities: extractFeatureIds(existing.facilities),
-        services: extractFeatureIds(existing.services),
-        courses: extractFeatureIds(existing.courses),
-        paymentModes: extractFeatureIds(existing.paymentModes),
-      });
+      const initFeatureIds: SelectedFeatureIdsState = {
+        facilities: extractFeatureIds(existing.facilityIds ?? existing.facilities),
+        services: extractFeatureIds(existing.serviceIds ?? existing.services),
+        courses: extractFeatureIds(existing.courseIds ?? existing.courses),
+        paymentModes: extractFeatureIds(existing.paymentModeIds ?? existing.paymentModes),
+      };
+      setExistingFeatureIds(initFeatureIds);
+      setSelectedFeatureIds(initFeatureIds);
       if (existing.cityId) setSelectedCityId(String(existing.cityId));
       else if (typeof existing.city === "object" && existing.city !== null && (existing.city as any).id) {
         setSelectedCityId(String((existing.city as any).id));
@@ -671,11 +714,11 @@ function BusinessListingWizardInner() {
         const ruleMsg = validateDescriptionContent(description);
         if (ruleMsg) nextErrs.description = ruleMsg;
       }
-      if (facilitySuggestions.length > 0 && facilities.length === 0) {
-        nextErrs.facilities = "Please add at least one facility";
+      if (catFeatures.facilities.length > 0 && selectedFeatureIds.facilities.length === 0) {
+        nextErrs.facilities = "Please select at least one facility";
       }
-      if (serviceSuggestions.length > 0 && services.length === 0) {
-        nextErrs.services = "Please add at least one service";
+      if (catFeatures.services.length > 0 && selectedFeatureIds.services.length === 0) {
+        nextErrs.services = "Please select at least one service";
       }
       const hasOpenDay = Object.values(workingHours || {}).some((d) => {
         const rawOpen = d?.is_open as unknown;
@@ -764,23 +807,16 @@ function BusinessListingWizardInner() {
     const numericCityId = Number(selectedCityId || matchedCity?.id);
     const numericPlanId = Number(selectedPlan?.id);
 
-    const resolveFeatureIds = (
-      selectedNames: string[],
-      options: FeatureOpt[],
+    const pickIdsForSave = (
+      selectedIds: number[],
       fallbackIds: number[]
     ): number[] => {
       if (!catFeaturesLoaded && fallbackIds.length > 0) {
         return fallbackIds;
       }
-      const byName = new Map(
-        options.filter((o) => o.id > 0).map((o) => [o.name.toLowerCase(), o.id])
+      return Array.from(
+        new Set(selectedIds.filter((id) => Number.isInteger(id) && id > 0))
       );
-      const mapped = selectedNames
-        .map((n) => byName.get(n.toLowerCase()))
-        .filter((id): id is number => typeof id === "number" && id > 0);
-      return (editingRecordId || editId) && options.length === 0 && mapped.length === 0 && selectedNames.length === 0
-        ? fallbackIds
-        : mapped;
     };
 
     if (targetStep === 1) {
@@ -794,10 +830,10 @@ function BusinessListingWizardInner() {
         establishedYear: establishedYear ? Number(establishedYear) : null,
         gstNumber: gstNumber.trim() || null,
         description: description.trim(),
-        facilities: resolveFeatureIds(facilities, catFeatures.facilities, existingFeatureIds.facilities),
-        services: resolveFeatureIds(services, catFeatures.services, existingFeatureIds.services),
-        courses: resolveFeatureIds(courses, catFeatures.courses, existingFeatureIds.courses),
-        paymentModes: resolveFeatureIds(paymentModes, catFeatures.paymentModes, existingFeatureIds.paymentModes),
+        facilities: pickIdsForSave(selectedFeatureIds.facilities, existingFeatureIds.facilities),
+        services: pickIdsForSave(selectedFeatureIds.services, existingFeatureIds.services),
+        courses: pickIdsForSave(selectedFeatureIds.courses, existingFeatureIds.courses),
+        paymentModes: pickIdsForSave(selectedFeatureIds.paymentModes, existingFeatureIds.paymentModes),
         additionalFields: additionalValues,
         workingHours,
         ...(isAdminOrEditor || !existingTarget
@@ -1086,91 +1122,23 @@ function BusinessListingWizardInner() {
               )}
             </div>
 
-            {/* Dynamic Facilities, Services, Courses & Payment Modes (Backend only — no dummy fallbacks) */}
-            {(facilitySuggestions.length > 0 ||
-              facilities.length > 0 ||
-              serviceSuggestions.length > 0 ||
-              services.length > 0 ||
-              courseSuggestions.length > 0 ||
-              courses.length > 0 ||
-              paymentSuggestions.length > 0 ||
-              paymentModes.length > 0) && (
-              <div className="pt-4 border-t border-gray-100 space-y-6">
-                {(facilitySuggestions.length > 0 || facilities.length > 0) && (
-                  <DynamicStringListField
-                    label="Facilities Available *"
-                    items={facilities}
-                    onChange={(next) => {
-                      setFacilities(next);
-                      if (next.length > 0 && errors.facilities) {
-                        setErrors((p) => ({ ...p, facilities: "" }));
-                      }
-                    }}
-                    suggestions={facilitySuggestions}
-                    placeholder="Add facility..."
-                    error={errors.facilities}
-                  />
-                )}
-
-                {(serviceSuggestions.length > 0 || services.length > 0) && (
-                  <DynamicStringListField
-                    label="Services Offered *"
-                    items={services}
-                    onChange={(next) => {
-                      setServices(next);
-                      if (next.length > 0 && errors.services) {
-                        setErrors((p) => ({ ...p, services: "" }));
-                      }
-                    }}
-                    suggestions={serviceSuggestions}
-                    placeholder="Add service..."
-                    error={errors.services}
-                  />
-                )}
-
-                {(courseSuggestions.length > 0 || courses.length > 0) && (
-                  <DynamicStringListField
-                    label="Courses & Training Programs"
-                    items={courses}
-                    onChange={setCourses}
-                    suggestions={courseSuggestions}
-                    placeholder="Add course / batch name..."
-                  />
-                )}
-
-                {(paymentSuggestions.length > 0 || paymentModes.length > 0) && (
-                  <div>
-                    <label className="text-sm font-semibold text-gray-700 block mb-2">
-                      Payment Modes Accepted
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {Array.from(new Set([...paymentSuggestions, ...paymentModes])).map((mode) => {
-                        const active = paymentModes.includes(mode);
-                        return (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() =>
-                              setPaymentModes((prev) =>
-                                prev.includes(mode)
-                                  ? prev.filter((m) => m !== mode)
-                                  : [...prev, mode]
-                              )
-                            }
-                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-                              active
-                                ? "bg-orange-50 border-[#FF6E04] text-[#FF6E04]"
-                                : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
-                            }`}
-                          >
-                            {active ? "✓ " : "+ "}
-                            {mode}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+            {/* Dynamic Facilities, Services, Courses & Payment Modes (DB IDs) */}
+            {(catFeatures.facilities.length > 0 ||
+              catFeatures.services.length > 0 ||
+              catFeatures.courses.length > 0 ||
+              catFeatures.paymentModes.length > 0) && (
+              <div className="pt-4 border-t border-gray-100">
+                <CategoryFeaturesCheckboxes
+                  options={catFeatures}
+                  selected={selectedFeatureIds}
+                  onChange={setSelectedFeatureIds}
+                  errors={errors}
+                  clearError={(key) => setErrors((p) => ({ ...p, [key]: "" }))}
+                  requiredSections={{
+                    facilities: catFeatures.facilities.length > 0,
+                    services: catFeatures.services.length > 0,
+                  }}
+                />
               </div>
             )}
 

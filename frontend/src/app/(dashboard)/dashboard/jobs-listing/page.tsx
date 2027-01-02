@@ -16,7 +16,22 @@ import {
 } from "@/utils/phone";
 import { isValidEmail, isValidHttpUrl, resolveHasWebsite, validateDescriptionContent } from "@/utils/validation";
 import { FormStep } from "@/components/forms/FormSteps";
-import { DynamicStringListField, WizardShell, scrollToFirstError } from "@/components/forms/WizardShell";
+import {
+  DynamicStringListField,
+  WizardShell,
+  scrollToFirstError,
+  validateAdditionalFields,
+} from "@/components/forms/WizardShell";
+import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
+import {
+  CategoryFeaturesCheckboxes,
+  CategoryFeaturesPayload,
+  EMPTY_SELECTED_FEATURE_IDS,
+  SelectedFeatureIdsState,
+  extractSelectedFeatureIds,
+  fetchCategoryFieldsAndFeatures,
+  mergeSelectedFeatureIds,
+} from "@/components/forms/CategoryFeaturesCheckboxes";
 import ContactAndSocialSection, {
   ADDRESS_MAX_LENGTH,
   ContactAndSocialState,
@@ -24,6 +39,7 @@ import ContactAndSocialSection, {
 import ImageUploadSections from "@/components/forms/ImageUploadSections";
 import FormPricingTable from "@/components/forms/FormPricingTable";
 import {
+  AdditionalFieldConfig,
   JOB_BENEFIT_OPTIONS,
   JOB_EDUCATION_OPTIONS,
   JOB_EXPERIENCE_OPTIONS,
@@ -102,6 +118,16 @@ function JobsWizardInner() {
   const [requirements, setRequirements] = useState<string[]>([]);
   const [benefits, setBenefits] = useState<string[]>([]);
   const [languages, setLanguages] = useState<string[]>([]);
+  const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
+  const [additionalValues, setAdditionalValues] = useState<Record<string, string | string[]>>({});
+  const [catFeatures, setCatFeatures] = useState<CategoryFeaturesPayload>({
+    facilities: [],
+    services: [],
+    courses: [],
+    paymentModes: [],
+  });
+  const [selectedFeatureIds, setSelectedFeatureIds] =
+    useState<SelectedFeatureIdsState>(EMPTY_SELECTED_FEATURE_IDS);
 
   // Step 2: Company Information
   const parsedPhone = parseStoredPhone(user?.phone);
@@ -180,6 +206,31 @@ function JobsWizardInner() {
     [liveJobCategories, jobCategory]
   );
 
+  useEffect(() => {
+    if (!activeLiveJobCat?.slug) return;
+    let active = true;
+    fetchCategoryFieldsAndFeatures(activeLiveJobCat.slug)
+      .then((res) => {
+        if (!active) return;
+        setCatFeatures({
+          facilities: res.facilities,
+          services: res.services,
+          courses: res.courses,
+          paymentModes: res.paymentModes,
+        });
+        setDynamicFields(res.additionalFields);
+      })
+      .catch(() => {
+        if (active) {
+          setCatFeatures({ facilities: [], services: [], courses: [], paymentModes: [] });
+          setDynamicFields([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeLiveJobCat?.id, activeLiveJobCat?.slug]);
+
   const subCatOptions = useMemo(
     () => (activeLiveJobCat?.subCategories || []).map((s) => ({ value: s.name, label: s.name })),
     [activeLiveJobCat]
@@ -204,10 +255,10 @@ function JobsWizardInner() {
   }, [pendingCatId, pendingSubCatId, liveJobCategories]);
 
   useEffect(() => {
-    if (!editId && !pendingCatId && !jobCategory && liveJobCategories.length > 0) {
+    if (!editId && !pendingCatId && !jobCategory && !initialCatParam && !initialCatSlug && liveJobCategories.length > 0) {
       setJobCategory(liveJobCategories[0].name);
     }
-  }, [editId, pendingCatId, jobCategory, liveJobCategories]);
+  }, [editId, pendingCatId, jobCategory, initialCatParam, initialCatSlug, liveJobCategories]);
 
   // Restore saved draft on mount (ONLY when creating a new job, never overwrite edit mode!)
   useEffect(() => {
@@ -428,6 +479,13 @@ function JobsWizardInner() {
       if (Array.isArray((existing as any).benefits)) setBenefits((existing as any).benefits);
       if (Array.isArray((existing as any).language)) setLanguages((existing as any).language);
       else if (Array.isArray((existing as any).languages)) setLanguages((existing as any).languages);
+      const rawAdditional = (existing as any).additionalFields;
+      if (rawAdditional && typeof rawAdditional === "object" && !Array.isArray(rawAdditional)) {
+        const { selectedFeatureIds: parsedFeatures, cleanAdditionalFields } =
+          extractSelectedFeatureIds(rawAdditional as Record<string, unknown>);
+        setSelectedFeatureIds(parsedFeatures);
+        setAdditionalValues(cleanAdditionalFields);
+      }
       const normJobType = String(existing.jobType || "full-time").trim().toLowerCase().replace(/\s+/g, "-");
       setJobType(normJobType || "full-time");
       if (ext.salaryPeriod) setSalaryPeriod(String(ext.salaryPeriod).trim().toLowerCase());
@@ -625,6 +683,11 @@ function JobsWizardInner() {
       if (hasMin && hasMax && Number.isFinite(parsedMin) && Number.isFinite(parsedMax) && parsedMax < parsedMin) {
         nextErrs.salaryMax = "Maximum salary must be greater than or equal to minimum salary";
       }
+
+      Object.assign(
+        nextErrs,
+        validateAdditionalFields(dynamicFields, additionalValues)
+      );
     }
 
     if (targetStep === 2) {
@@ -722,6 +785,7 @@ function JobsWizardInner() {
         requirements,
         benefits,
         language: languages,
+        additionalFields: mergeSelectedFeatureIds(additionalValues, selectedFeatureIds),
         isRemote: workMode.toLowerCase() === "remote",
         ...(isNew
           ? {
@@ -1351,6 +1415,28 @@ function JobsWizardInner() {
                 </div>
               </div>
             </div>
+
+            {(catFeatures.facilities.length > 0 ||
+              catFeatures.services.length > 0 ||
+              catFeatures.courses.length > 0 ||
+              catFeatures.paymentModes.length > 0) && (
+              <div className="pt-4 border-t border-gray-100">
+                <CategoryFeaturesCheckboxes
+                  options={catFeatures}
+                  selected={selectedFeatureIds}
+                  onChange={setSelectedFeatureIds}
+                  errors={errors}
+                  clearError={(key) => setErrors((p) => ({ ...p, [key]: "" }))}
+                />
+              </div>
+            )}
+
+            <AdditionalInfoSection
+              additionalFields={dynamicFields}
+              values={additionalValues}
+              setValues={setAdditionalValues}
+              errors={errors}
+            />
           </div>
         </div>
       )}

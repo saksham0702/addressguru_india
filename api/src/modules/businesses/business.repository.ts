@@ -1224,7 +1224,19 @@ export class BusinessRepository {
     const facilities = pickBucket(mergedFacilities, "FACILITY");
     const services = pickBucket(mergedServices, "SERVICE");
     const courses = pickBucket(mergedCourses, "COURSE");
-    const paymentModes = pickBucket(mergedPayments, "PAYMENT_MODE");
+    let paymentModes = pickBucket(mergedPayments, "PAYMENT_MODE");
+
+    if (paymentModes.length === 0) {
+      paymentModes = await prisma.feature.findMany({
+        where: {
+          type: "PAYMENT_MODE",
+          isDeleted: false,
+          isActive: true,
+        },
+        select: { id: true, name: true, slug: true, type: true, iconSvg: true },
+        orderBy: { name: "asc" },
+      });
+    }
 
     // Exclude noisy categories (e.g. Portfolio where onlyFor holds 180+ company names)
     const onlyForOptions =

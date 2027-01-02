@@ -25,6 +25,15 @@ import {
   validateAdditionalFields,
 } from "@/components/forms/WizardShell";
 import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
+import {
+  CategoryFeaturesCheckboxes,
+  CategoryFeaturesPayload,
+  EMPTY_SELECTED_FEATURE_IDS,
+  SelectedFeatureIdsState,
+  extractSelectedFeatureIds,
+  fetchCategoryFieldsAndFeatures,
+  mergeSelectedFeatureIds,
+} from "@/components/forms/CategoryFeaturesCheckboxes";
 import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
 import ContactAndSocialSection, {
   ADDRESS_MAX_LENGTH,
@@ -116,6 +125,14 @@ function PropertiesWizardInner() {
   });
   const [propertySubType, setPropertySubType] = useState("");
   const [dynamicFields, setDynamicFields] = useState<AdditionalFieldConfig[]>([]);
+  const [catFeatures, setCatFeatures] = useState<CategoryFeaturesPayload>({
+    facilities: [],
+    services: [],
+    courses: [],
+    paymentModes: [],
+  });
+  const [selectedFeatureIds, setSelectedFeatureIds] =
+    useState<SelectedFeatureIdsState>(EMPTY_SELECTED_FEATURE_IDS);
   const [soldBy, setSoldBy] = useState(PROPERTY_SOLDBY_OPTIONS[0].value);
   const [availableFrom, setAvailableFrom] = useState("");
   const [areaSize, setAreaSize] = useState("");
@@ -197,52 +214,56 @@ function PropertiesWizardInner() {
     }
   }, [pendingCatId, pendingSubCatId, livePropertyCategories]);
 
+  const urlMatchedCategory = useMemo(() => {
+    if (editId || (!initialCatParam && !initialCatSlug) || livePropertyCategories.length === 0) {
+      return undefined;
+    }
+    const catTarget = (initialCatParam || initialCatSlug || "").trim();
+    return livePropertyCategories.find(
+      (c) =>
+        String(c.id) === String(catTarget) ||
+        c.slug.toLowerCase() === catTarget.toLowerCase() ||
+        c.name.toLowerCase() === catTarget.toLowerCase() ||
+        (initialCatSlug && c.slug.toLowerCase() === initialCatSlug.toLowerCase())
+    );
+  }, [editId, initialCatParam, initialCatSlug, livePropertyCategories]);
+
   const activeLiveCategory = useMemo(
     () =>
       livePropertyCategories.find(
         (c) =>
           String(c.id) === String(selectedCatId) ||
           c.slug.toLowerCase() === String(selectedCatId).toLowerCase()
-      ) || livePropertyCategories[0],
-    [livePropertyCategories, selectedCatId]
+      ) ||
+      urlMatchedCategory ||
+      livePropertyCategories[0],
+    [livePropertyCategories, selectedCatId, urlMatchedCategory]
   );
 
   useEffect(() => {
     if (!activeLiveCategory) return;
-    if (!selectedCatId) setSelectedCatId(String(activeLiveCategory.id));
+    if (!selectedCatId && (!initialCatParam && !initialCatSlug || urlMatchedCategory)) {
+      setSelectedCatId(String(activeLiveCategory.id));
+    }
     let active = true;
-    apiClient
-      .get<any>(`/businesses/category/slug/${activeLiveCategory.slug}/fields-and-features`, {
-        isInsideForm: true,
-      })
+    fetchCategoryFieldsAndFeatures(activeLiveCategory.slug, {
+      excludeLabels: ["property sub-type"],
+    })
       .then((res) => {
-        if (!active || !res) return;
-        const allowedTypes: AdditionalFieldType[] = ["text", "textarea", "number", "price", "dropdown", "checkbox"];
-        const mapped: AdditionalFieldConfig[] = Array.isArray(res.additionalFields)
-          ? res.additionalFields
-              .filter(
-                (f: any) =>
-                  f &&
-                  f.fieldLabel &&
-                  String(f.fieldLabel).trim().toLowerCase() !== "property sub-type"
-              )
-              .map((f: any) => {
-                const rawType = String(f.fieldType || "text").toLowerCase();
-                return {
-                  id: String(f.id ?? f.fieldLabel),
-                  label: String(f.fieldLabel),
-                  type: allowedTypes.includes(rawType as AdditionalFieldType) ? (rawType as AdditionalFieldType) : "text",
-                  placeholder: f.placeholder || undefined,
-                  required: Boolean(f.isRequired),
-                  dropdownItems: Array.isArray(f.dropdownItems) ? f.dropdownItems : undefined,
-                  checkboxItems: Array.isArray(f.checkboxItems) ? f.checkboxItems : undefined,
-                };
-              })
-          : [];
-        setDynamicFields(mapped);
+        if (!active) return;
+        setCatFeatures({
+          facilities: res.facilities,
+          services: res.services,
+          courses: res.courses,
+          paymentModes: res.paymentModes,
+        });
+        setDynamicFields(res.additionalFields);
       })
       .catch(() => {
-        if (active) setDynamicFields([]);
+        if (active) {
+          setCatFeatures({ facilities: [], services: [], courses: [], paymentModes: [] });
+          setDynamicFields([]);
+        }
       });
     return () => {
       active = false;
@@ -377,8 +398,11 @@ function PropertiesWizardInner() {
         else if (compactUnit === "sqyd" || compactUnit === "sqyds" || compactUnit === "sqyard" || compactUnit === "sqyards") setAreaUnit("Sq. Yards");
       }
       setFloorNumber(existing.floorNumber || "");
-      if (Object.keys(afObj).length > 0) {
-        setAdditionalValues(afObj);
+      const { selectedFeatureIds: parsedFeatures, cleanAdditionalFields } =
+        extractSelectedFeatureIds(afObj, (ext as any).paymentModes);
+      setSelectedFeatureIds(parsedFeatures);
+      if (Object.keys(cleanAdditionalFields).length > 0) {
+        setAdditionalValues(cleanAdditionalFields);
       }
       if (ext.seo && typeof ext.seo === "object" && !Array.isArray(ext.seo)) {
         rawSeoRef.current = { ...(ext.seo as Record<string, any>) };
@@ -621,10 +645,13 @@ function PropertiesWizardInner() {
     const numericPlanId = Number(selectedPlan?.id);
 
     if (targetStep === 1) {
-      const mergedAdditionalFields = {
-        ...additionalValues,
-        ...(availableFrom ? { availableFrom } : {}),
-      };
+      const mergedAdditionalFields = mergeSelectedFeatureIds(
+        {
+          ...additionalValues,
+          ...(availableFrom ? { availableFrom } : {}),
+        },
+        selectedFeatureIds
+      );
       const existingTarget = editingSlug || editingRecordId || editId;
       return {
         ...(Number.isInteger(numericCatId) && numericCatId > 0 ? { categoryId: numericCatId } : {}),
@@ -641,6 +668,7 @@ function PropertiesWizardInner() {
         areaSize: Number(areaSize) || parseSqFt(),
         areaUnit,
         floorNumber: floorNumber.trim() || undefined,
+        paymentModes: selectedFeatureIds.paymentModes,
         additionalFields: mergedAdditionalFields,
         description: description.trim(),
         ...(isAdminOrEditor || !existingTarget
@@ -1064,6 +1092,21 @@ function PropertiesWizardInner() {
                 <p className="text-xs text-red-500 mt-1">{errors.description}</p>
               )}
             </div>
+
+            {(catFeatures.facilities.length > 0 ||
+              catFeatures.services.length > 0 ||
+              catFeatures.courses.length > 0 ||
+              catFeatures.paymentModes.length > 0) && (
+              <div className="pt-4 border-t border-gray-100">
+                <CategoryFeaturesCheckboxes
+                  options={catFeatures}
+                  selected={selectedFeatureIds}
+                  onChange={setSelectedFeatureIds}
+                  errors={errors}
+                  clearError={(key) => setErrors((p) => ({ ...p, [key]: "" }))}
+                />
+              </div>
+            )}
 
             <AdditionalInfoSection
               additionalFields={dynamicFields}

@@ -49,6 +49,7 @@ export function LoginFormPanel({
   const [errors, setErrors] = useState<{ email?: string; password?: string; otp?: string; newPassword?: string }>({});
   const [loading, setLoading] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,6 +66,7 @@ export function LoginFormPanel({
     }
 
     setErrors({});
+    setUnverifiedEmail(null);
     setLoading(true);
     try {
       if (forgot) {
@@ -98,7 +100,11 @@ export function LoginFormPanel({
       router.replace(target);
       onSuccess?.();
     } catch (err: any) {
-      showToast(err?.message || "Authentication failed", "error");
+      const msg = String(err?.message || "Authentication failed");
+      if (err?.code === "EMAIL_NOT_VERIFIED" || /verify your email/i.test(msg)) {
+        setUnverifiedEmail(email.trim());
+      }
+      showToast(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -189,6 +195,25 @@ export function LoginFormPanel({
           </>
         )}
       </div>
+
+      {unverifiedEmail && !forgot && (
+        <div className="w-[84%] max-w-[320px] text-left text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2.5 space-y-1.5">
+          <p>
+            Please verify <strong>{unverifiedEmail}</strong> with your 6-digit OTP before logging in.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const target = `/register?verify=${encodeURIComponent(unverifiedEmail)}`;
+              onClosePopup?.();
+              router.push(target);
+            }}
+            className="text-xs font-bold text-[#FF6E04] hover:underline cursor-pointer"
+          >
+            Verify Email OTP →
+          </button>
+        </div>
+      )}
 
       {resetSent && forgot && (
         <div className="w-[84%] max-w-[320px] text-center text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-3 py-2 space-y-1">

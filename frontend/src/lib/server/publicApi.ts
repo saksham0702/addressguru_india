@@ -157,18 +157,29 @@ function normalizeProperty(item: any): PropertyListing {
       typeof item.city === "object" && item.city !== null
         ? item.city.name || ""
         : item.city || "",
+    stateName:
+      typeof item.city === "object" && item.city !== null
+        ? item.city.stateName || ""
+        : item.stateName || "",
     category:
       typeof item.category === "object" && item.category !== null
         ? item.category.name || ""
         : item.category || "",
+    categorySlug:
+      typeof item.category === "object" && item.category !== null
+        ? item.category.slug || ""
+        : item.categorySlug || "",
     subCategory:
       typeof item.subCategory === "object" && item.subCategory !== null
         ? item.subCategory.name || ""
         : item.subCategory || "",
     price: Number(item.price ?? item.priceAmount ?? 0) || 0,
+    areaSqFt: Number(item.areaSqFt ?? item.areaSize ?? 0) || 0,
+    bedrooms: item.bedrooms ?? undefined,
+    bathrooms: item.bathrooms ?? undefined,
     images: Array.isArray(item.images) ? item.images.filter(Boolean) : [],
     status: String(item.status || "approved").toLowerCase() as ListingStatus,
-  };
+  } as PropertyListing;
 }
 
 function normalizeMarketplace(item: any): MarketplaceListing {
@@ -303,9 +314,20 @@ export async function fetchPropertiesList(params: {
   city?: string;
   purpose?: string;
   search?: string;
+  priceMin?: number;
+  priceMax?: number;
+  areaMin?: number;
+  areaMax?: number;
+  bedrooms?: string;
+  sortBy?: string;
+  includeCategoryCounts?: boolean;
   page?: number;
   limit?: number;
-}): Promise<{ properties: PropertyListing[]; pagination: PaginationMeta }> {
+}): Promise<{
+  properties: PropertyListing[];
+  pagination: PaginationMeta;
+  categoryCounts: Record<string, number>;
+}> {
   const limit = params.limit || 12;
   const page = params.page || 1;
   const res = await serverGet<any>(
@@ -317,6 +339,13 @@ export async function fetchPropertiesList(params: {
       city: params.city,
       purpose: params.purpose,
       search: params.search,
+      priceMin: params.priceMin,
+      priceMax: params.priceMax,
+      areaMin: params.areaMin,
+      areaMax: params.areaMax,
+      bedrooms: params.bedrooms,
+      sortBy: params.sortBy,
+      includeCategoryCounts: params.includeCategoryCounts ? "true" : undefined,
       page,
       limit,
     },
@@ -337,6 +366,7 @@ export async function fetchPropertiesList(params: {
       limit: Number(p.limit ?? limit),
       totalPages: Math.max(1, Number(p.totalPages ?? Math.ceil(total / limit))),
     },
+    categoryCounts: res.data?.categoryCounts || {},
   };
 }
 

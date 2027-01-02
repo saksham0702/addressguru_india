@@ -47,11 +47,19 @@ function normalizePropertyRow(item: any): PropertyListing {
     price: Number(item.price ?? item.priceAmount ?? 0) || 0,
     areaSqFt: Number(item.areaSqFt ?? item.areaSize ?? 0) || 0,
     areaUnit: item.areaUnit || "Sq. Ft.",
+    bedrooms: item.bedrooms ?? undefined,
+    bathrooms: item.bathrooms ?? undefined,
+    stateName:
+      typeof item.city === "object" && item.city !== null
+        ? item.city.stateName || ""
+        : item.stateName || "",
     contactName: item.contactName || item.contactPersonName || "",
     phone: item.phone || item.mobileNumber || "",
     locality: item.locality || "",
     address: item.address || "",
     pincode: item.pincode || "",
+    paid: Boolean(item.paid),
+    isFeatured: Boolean(item.isFeatured),
     title: String(item.title || ""),
     description: String(item.description || ""),
     email: item.email || "",
@@ -86,6 +94,7 @@ export const propertyService = {
         page: Number(raw?.page ?? raw?.pagination?.page ?? 1),
         limit: Number(raw?.limit ?? raw?.pagination?.limit ?? (params.limit || 20)),
         totalPages: Number(raw?.totalPages ?? raw?.pagination?.totalPages ?? 1),
+        categoryCounts: raw?.categoryCounts || {},
       };
     }
 

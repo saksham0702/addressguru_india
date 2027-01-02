@@ -47,7 +47,17 @@ export function createRateLimiter(policyKey: keyof typeof RATE_LIMIT_POLICIES) {
       return false;
     },
     keyGenerator: (req: Request) => {
-      return ipKeyGenerator(req.ip || req.socket.remoteAddress || "127.0.0.1");
+      const ipKey = ipKeyGenerator(req.ip || req.socket.remoteAddress || "127.0.0.1");
+      if (policyKey === "otp" || policyKey === "otpVerify") {
+        const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+        const target = String(body["email"] ?? body["mobileNumber"] ?? body["challengeId"] ?? "")
+          .toLowerCase()
+          .trim();
+        if (target) {
+          return `${ipKey}:${target}`;
+        }
+      }
+      return ipKey;
     },
     handler: (_req: Request, res: Response) => {
       sendError(

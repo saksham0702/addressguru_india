@@ -216,8 +216,13 @@ export async function listProperties(req: Request, res: Response): Promise<void>
     citySlug: (req.query["city"] ?? req.query["citySlug"]) as string | undefined,
     status: isAdminOrMod ? requestedStatus : "APPROVED",
     purpose: (req.query["purpose"] ?? req.query["rent_or_sell"] ?? req.query["listingType"]) as string | undefined,
-    priceMin: req.query["price_min"] !== undefined && req.query["price_min"] !== "" && Number.isFinite(Number(req.query["price_min"])) ? Number(req.query["price_min"]) : undefined,
-    priceMax: req.query["price_max"] !== undefined && req.query["price_max"] !== "" && Number.isFinite(Number(req.query["price_max"])) ? Number(req.query["price_max"]) : undefined,
+    priceMin: req.query["price_min"] !== undefined && req.query["price_min"] !== "" && Number.isFinite(Number(req.query["price_min"])) ? Number(req.query["price_min"]) : req.query["priceMin"] !== undefined && req.query["priceMin"] !== "" && Number.isFinite(Number(req.query["priceMin"])) ? Number(req.query["priceMin"]) : undefined,
+    priceMax: req.query["price_max"] !== undefined && req.query["price_max"] !== "" && Number.isFinite(Number(req.query["price_max"])) ? Number(req.query["price_max"]) : req.query["priceMax"] !== undefined && req.query["priceMax"] !== "" && Number.isFinite(Number(req.query["priceMax"])) ? Number(req.query["priceMax"]) : undefined,
+    areaMin: req.query["areaMin"] !== undefined && req.query["areaMin"] !== "" && Number.isFinite(Number(req.query["areaMin"])) ? Number(req.query["areaMin"]) : undefined,
+    areaMax: req.query["areaMax"] !== undefined && req.query["areaMax"] !== "" && Number.isFinite(Number(req.query["areaMax"])) ? Number(req.query["areaMax"]) : undefined,
+    bedrooms: typeof req.query["bedrooms"] === "string" && req.query["bedrooms"].trim() ? req.query["bedrooms"].trim() : undefined,
+    sortBy: typeof req.query["sortBy"] === "string" ? req.query["sortBy"].trim() : typeof req.query["sort"] === "string" ? req.query["sort"].trim() : undefined,
+    includeCategoryCounts: String(req.query["includeCategoryCounts"] ?? "false") === "true",
     isPublished: isAdminOrMod
       ? ((req.query["is_published"] ?? req.query["isPublished"]) !== undefined
           ? String(req.query["is_published"] ?? req.query["isPublished"]) === "true"

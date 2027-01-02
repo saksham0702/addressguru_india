@@ -72,6 +72,34 @@ export class PropertyRepository {
       if (query.priceMax !== undefined) where.priceAmount.lte = query.priceMax;
     }
 
+    if (query.areaMin !== undefined || query.areaMax !== undefined) {
+      where.areaSize = {};
+      if (query.areaMin !== undefined) where.areaSize.gte = query.areaMin;
+      if (query.areaMax !== undefined) where.areaSize.lte = query.areaMax;
+    }
+
+    if (query.bedrooms) {
+      const b = String(query.bedrooms).trim();
+      const bedMap: Record<string, string[]> = {
+        "1": ["1", "1 Room", "1 BHK"],
+        "2": ["2", "2 Room", "2 BHK"],
+        "3": ["3", "3 Room", "3 BHK"],
+        "4": ["4", "4 Room", "4 BHK", "4+", "4+ Room", "5", "5 Room", "5+"],
+        "4+": ["4", "4 Room", "4 BHK", "4+", "4+ Room", "5", "5 Room", "5+"],
+      };
+      const variants = bedMap[b];
+      if (variants) {
+        where.AND = [
+          ...(Array.isArray(where.AND) ? where.AND : []),
+          {
+            OR: variants.map((v) => ({
+              additionalFields: { path: ["bedroom"], equals: v },
+            })),
+          },
+        ];
+      }
+    }
+
     if (query.paymentModes && query.paymentModes.length > 0) {
       where.paymentModes = { hasSome: query.paymentModes };
     }
@@ -82,6 +110,8 @@ export class PropertyRepository {
         { description: { contains: query.search, mode: "insensitive" } },
         { address: { contains: query.search, mode: "insensitive" } },
         { locality: { contains: query.search, mode: "insensitive" } },
+        { city: { is: { name: { contains: query.search, mode: "insensitive" } } } },
+        { city: { is: { stateName: { contains: query.search, mode: "insensitive" } } } },
       ];
     }
 
@@ -163,16 +193,38 @@ export class PropertyRepository {
           enquiryCount: true,
           rating: true,
           reviewCount: true,
-          category: { select: { name: true } },
-          city: { select: { name: true } },
+          additionalFields: true,
+          category: { select: { name: true, slug: true } },
+          city: { select: { name: true, stateName: true } },
         };
 
     const todayStart = getStartOfTodayIst();
     const countBaseWhere = { ...where };
     delete countBaseWhere.status;
-    const orderBy: any = isAdminQuery
+    let orderBy: any = isAdminQuery
       ? [{ createdAt: "desc" }, { id: "desc" }]
       : [{ paid: "desc" }, { isFeatured: "desc" }, { createdAt: "desc" }];
+    if (!isAdminQuery && query.sortBy) {
+      if (query.sortBy === "price_asc") {
+        orderBy = [{ priceAmount: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }];
+      } else if (query.sortBy === "price_desc") {
+        orderBy = [{ priceAmount: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
+      } else if (query.sortBy === "area_desc") {
+        orderBy = [{ areaSize: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
+      }
+    }
+
+    const needCatCounts = Boolean(query.includeCategoryCounts) && !isAdminQuery;
+    const catCountWhere: any = {
+      isDeleted: false,
+      status: "APPROVED",
+      isPublished: true,
+      ...HAS_IMAGES_WHERE,
+    };
+    if (query.purpose) {
+      const normP = String(query.purpose).toLowerCase().trim().replace(/^for\s+/, "");
+      catCountWhere.purpose = { equals: normP, mode: "insensitive" };
+    }
 
     const [
       rawListings,
@@ -184,6 +236,7 @@ export class PropertyRepository {
       incompleteCount,
       deletedCount,
       todayCount,
+      catCountGroups,
     ] = await Promise.all([
       prisma.propertyListing.findMany({
         where,
@@ -200,14 +253,48 @@ export class PropertyRepository {
       needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, ...PROPERTY_INCOMPLETE_WHERE } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { isDeleted: true } }) : Promise.resolve(0),
       needCounts ? prisma.propertyListing.count({ where: { isDeleted: false, createdAt: { gte: todayStart } } }) : Promise.resolve(0),
+      needCatCounts
+        ? prisma.propertyListing.groupBy({ by: ["categoryId"], where: catCountWhere, _count: { id: true } })
+        : Promise.resolve([]),
     ]);
+
+    const parseRoomCount = (raw: unknown): number | undefined => {
+      if (raw === null || raw === undefined) return undefined;
+      const m = String(raw).match(/\d+/);
+      if (!m) return undefined;
+      const n = Number(m[0]);
+      return Number.isFinite(n) && n > 0 ? n : undefined;
+    };
 
     const listings = needCounts
       ? rawListings
-      : rawListings.map((row: any) => ({
-          ...row,
-          images: Array.isArray(row.images) ? row.images.slice(0, 5) : [],
-        }));
+      : rawListings.map((row: any) => {
+          const af = row.additionalFields && typeof row.additionalFields === "object" ? row.additionalFields : {};
+          const { additionalFields: _drop, ...rest } = row;
+          const bedrooms = parseRoomCount(af.bedroom);
+          const bathrooms = parseRoomCount(af.bathroom);
+          return {
+            ...rest,
+            images: Array.isArray(row.images) ? row.images.slice(0, 5) : [],
+            ...(bedrooms !== undefined ? { bedrooms } : {}),
+            ...(bathrooms !== undefined ? { bathrooms } : {}),
+          };
+        });
+
+    let categoryCounts: Record<string, number> | undefined;
+    if (needCatCounts && Array.isArray(catCountGroups)) {
+      const catIds = catCountGroups.map((g: any) => g.categoryId).filter(Boolean);
+      const cats = catIds.length
+        ? await prisma.category.findMany({ where: { id: { in: catIds } }, select: { id: true, slug: true } })
+        : [];
+      const slugById = new Map(cats.map((c) => [c.id, c.slug]));
+      categoryCounts = {};
+      for (const g of catCountGroups as any[]) {
+        const slug = slugById.get(g.categoryId);
+        if (slug) categoryCounts[slug] = g._count.id;
+        categoryCounts[String(g.categoryId)] = g._count.id;
+      }
+    }
 
     return {
       listings,
@@ -217,6 +304,7 @@ export class PropertyRepository {
         limit,
         totalPages: Math.ceil(total / limit) || 1,
       },
+      ...(categoryCounts ? { categoryCounts } : {}),
       ...(needCounts
         ? {
             totalAll,

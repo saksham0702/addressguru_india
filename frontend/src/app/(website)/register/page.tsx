@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Mail, Phone, Lock, User, Eye, EyeOff, Search, ChevronDown } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Mail, Phone, Lock, User, Eye, EyeOff, Search, ChevronDown, Loader2 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/providers/ToastProvider";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
+import OtpVerificationModal from "@/components/auth/OtpVerificationModal";
 import { DEFAULT_COUNTRY_CODE, validatePhoneDigits } from "@/utils/phone";
 import { LastBannerSection } from "@/components/website/HomeSections";
 
@@ -102,8 +103,9 @@ const REGISTER_FAQS = [
   },
 ];
 
-export default function RegisterBusinessPage() {
+function RegisterBusinessInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { register, verifyEmailOtp, resendEmailOtp } = useAuth();
   const { showToast } = useToast();
 
@@ -112,9 +114,13 @@ export default function RegisterBusinessPage() {
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [otpStep, setOtpStep] = useState(false);
-  const [otp, setOtp] = useState("");
+  const [otpEmail, setOtpEmail] = useState("");
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [reviewIdx, setReviewIdx] = useState(0);
@@ -123,70 +129,82 @@ export default function RegisterBusinessPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
+    const verifyParam = searchParams.get("verify")?.trim();
+    if (verifyParam && /\S+@\S+\.\S+/.test(verifyParam)) {
+      setEmail(verifyParam);
+      setOtpEmail(verifyParam);
+      setOtpStep(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     const t = setInterval(() => {
       setReviewIdx((p) => (p + 1) % REVIEWS.length);
     }, 3500);
     return () => clearInterval(t);
   }, []);
 
+  const clearFieldError = (field: string) => {
+    if (formErrors[field] || formErrors.general) {
+      setFormErrors((prev) => ({ ...prev, [field]: "", general: "" }));
+    }
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!fullName.trim()) errs.fullName = "Full name is required";
+    if (!email.trim()) errs.email = "Email address is required";
+    else if (!/\S+@\S+\.\S+/.test(email.trim())) errs.email = "Enter a valid email address";
     const phoneErr = validatePhoneDigits(mobile, countryCode, "Mobile number");
-    if (!fullName.trim() || !email.trim()) {
-      showToast("Please fill your full name and business email.", "error");
+    if (phoneErr) errs.mobile = phoneErr;
+    if (!password || password.length < 6) errs.password = "Password must be at least 6 characters";
+    if (!confirmPassword) errs.confirmPassword = "Please confirm your password";
+    else if (password !== confirmPassword) errs.confirmPassword = "Passwords do not match";
+
+    if (Object.keys(errs).length > 0) {
+      setFormErrors(errs);
+      showToast(Object.values(errs)[0], "error");
       return;
     }
-    if (phoneErr) {
-      showToast(phoneErr, "error");
-      return;
-    }
-    if (!password || password.length < 6) {
-      showToast("Password must be at least 6 characters", "error");
-      return;
-    }
+
+    setFormErrors({});
     setSubmitting(true);
     try {
-      await register({
+      const cleanEmail = email.trim().toLowerCase();
+      const res = await register({
         name: fullName.trim(),
-        email: email.trim(),
+        email: cleanEmail,
         password,
         phone: mobile.trim(),
         countryCode,
       });
+      setOtpEmail(res?.email || cleanEmail);
+      setDevOtpHint(res?.devOtp || null);
       setOtpStep(true);
       showToast("OTP sent to your email! Please enter the 6-digit code.");
     } catch (err: any) {
-      showToast(err?.message || "Failed to register", "error");
+      const msg = err?.message || "Failed to register. Please try again.";
+      setFormErrors({ general: msg });
+      showToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(otp.trim())) {
-      showToast("Please enter a valid 6-digit OTP", "error");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await verifyEmailOtp(email.trim(), otp.trim());
-      showToast("Email verified! Welcome to your dashboard.");
-      router.push("/dashboard");
-    } catch (err: any) {
-      showToast(err?.message || "Invalid or expired OTP", "error");
-    } finally {
-      setSubmitting(false);
-    }
+  const handleVerifyOtp = async (otpCode: string) => {
+    const targetEmail = (otpEmail || email).trim().toLowerCase();
+    await verifyEmailOtp(targetEmail, otpCode);
+    setOtpStep(false);
+    showToast("Email verified! Welcome to your dashboard.");
+    router.push("/dashboard");
   };
 
   const handleResendOtp = async () => {
-    try {
-      await resendEmailOtp(email.trim());
-      showToast("A new OTP has been sent to your email.");
-    } catch (err: any) {
-      showToast(err?.message || "Failed to resend OTP", "error");
-    }
+    const targetEmail = (otpEmail || email).trim().toLowerCase();
+    const res = await resendEmailOtp(targetEmail);
+    showToast("A new OTP has been sent to your email.");
+    return res || undefined;
   };
 
   const filteredFaqs = REGISTER_FAQS.filter((item) => {
@@ -212,74 +230,52 @@ export default function RegisterBusinessPage() {
             </p>
 
             {/* Embedded Compact AE RegistrationForm Card */}
-            {otpStep ? (
-              <form
-                onSubmit={handleVerifyOtp}
-                className="mt-8 w-[360px] bg-white rounded-xl border border-orange-100 shadow-lg p-5 space-y-3"
-              >
-                <h2 className="text-sm font-bold text-gray-900">Verify Your Email OTP</h2>
-                <p className="text-xs text-gray-500">
-                  Enter the 6-digit OTP sent to <strong>{email}</strong>
-                </p>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                  placeholder="Enter 6-digit OTP"
-                  className="w-full text-center tracking-widest font-bold text-base border border-gray-300 rounded-md px-3 py-2.5 focus:outline-none focus:border-[#FF6E04]"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full py-2.5 bg-[#FF6E04] hover:bg-orange-600 text-white text-sm font-bold rounded-md transition disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? "Verifying..." : "Verify OTP & Continue →"}
-                </button>
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <button
-                    type="button"
-                    onClick={handleResendOtp}
-                    className="text-[#FF6E04] font-semibold hover:underline cursor-pointer"
-                  >
-                    Resend OTP
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOtpStep(false)}
-                    className="text-gray-500 hover:underline cursor-pointer"
-                  >
-                    Change Email
-                  </button>
-                </div>
-              </form>
-            ) : (
             <form
               onSubmit={handleRegister}
-              className="mt-8 w-[360px] bg-white rounded-xl border border-orange-100 shadow-lg p-5 space-y-3"
+              className="mt-7 w-[380px] bg-white rounded-xl border border-orange-100 shadow-lg p-5 space-y-2.5"
             >
               <h2 className="text-sm font-bold text-gray-900">Create Business Account</h2>
 
-              <div className="flex items-center border border-gray-300 rounded-md px-3 py-2 focus-within:border-[#FF6E04]">
-                <User className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
-                <input
-                  type="text"
-                  placeholder="Full Name *"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full text-sm outline-none bg-transparent"
-                />
+              <div>
+                <div
+                  className={`flex items-center border rounded-md px-3 py-2 transition ${
+                    formErrors.fullName ? "border-red-400 ring-1 ring-red-100" : "border-gray-300 focus-within:border-[#FF6E04]"
+                  }`}
+                >
+                  <User className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
+                  <input
+                    type="text"
+                    placeholder="Full Name *"
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      clearFieldError("fullName");
+                    }}
+                    className="w-full text-sm outline-none bg-transparent"
+                  />
+                </div>
+                {formErrors.fullName && <p className="text-[11px] text-red-500 mt-0.5 pl-0.5">{formErrors.fullName}</p>}
               </div>
 
-              <div className="flex items-center border border-gray-300 rounded-md px-3 py-2 focus-within:border-[#FF6E04]">
-                <Mail className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
-                <input
-                  type="email"
-                  placeholder="Business Email *"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full text-sm outline-none bg-transparent"
-                />
+              <div>
+                <div
+                  className={`flex items-center border rounded-md px-3 py-2 transition ${
+                    formErrors.email ? "border-red-400 ring-1 ring-red-100" : "border-gray-300 focus-within:border-[#FF6E04]"
+                  }`}
+                >
+                  <Mail className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
+                  <input
+                    type="email"
+                    placeholder="Business Email *"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
+                    className="w-full text-sm outline-none bg-transparent"
+                  />
+                </div>
+                {formErrors.email && <p className="text-[11px] text-red-500 mt-0.5 pl-0.5">{formErrors.email}</p>}
               </div>
 
               <CountryCodePhoneInput
@@ -287,29 +283,93 @@ export default function RegisterBusinessPage() {
                 countryCode={countryCode}
                 setCountryCode={setCountryCode}
                 value={mobile}
-                onValueChange={setMobile}
+                onValueChange={(v) => {
+                  setMobile(v);
+                  clearFieldError("mobile");
+                }}
                 placeholder="Mobile Number *"
+                error={formErrors.mobile}
               />
 
-              <div className="flex items-center border border-gray-300 rounded-md px-3 py-2 focus-within:border-[#FF6E04]">
-                <Lock className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
-                <input
-                  type={showPass ? "text" : "password"}
-                  placeholder="Create Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full text-sm outline-none bg-transparent"
-                />
-                <button type="button" onClick={() => setShowPass((v) => !v)} className="text-gray-400">
-                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+              <div>
+                <div
+                  className={`flex items-center border rounded-md px-3 py-2 transition ${
+                    formErrors.password ? "border-red-400 ring-1 ring-red-100" : "border-gray-300 focus-within:border-[#FF6E04]"
+                  }`}
+                >
+                  <Lock className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
+                  <input
+                    type={showPass ? "text" : "password"}
+                    placeholder="Create Password (min 6 chars) *"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearFieldError("password");
+                    }}
+                    className="w-full text-sm outline-none bg-transparent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPass((v) => !v)}
+                    className="text-gray-400 cursor-pointer"
+                    aria-label={showPass ? "Hide password" : "Show password"}
+                  >
+                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {formErrors.password && <p className="text-[11px] text-red-500 mt-0.5 pl-0.5">{formErrors.password}</p>}
               </div>
+
+              <div>
+                <div
+                  className={`flex items-center border rounded-md px-3 py-2 transition ${
+                    formErrors.confirmPassword ? "border-red-400 ring-1 ring-red-100" : "border-gray-300 focus-within:border-[#FF6E04]"
+                  }`}
+                >
+                  <Lock className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
+                  <input
+                    type={showConfirmPass ? "text" : "password"}
+                    placeholder="Confirm Password *"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      clearFieldError("confirmPassword");
+                    }}
+                    className="w-full text-sm outline-none bg-transparent"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPass((v) => !v)}
+                    className="text-gray-400 cursor-pointer"
+                    aria-label={showConfirmPass ? "Hide confirm password" : "Show confirm password"}
+                  >
+                    {showConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {formErrors.confirmPassword && (
+                  <p className="text-[11px] text-red-500 mt-0.5 pl-0.5">{formErrors.confirmPassword}</p>
+                )}
+              </div>
+
+              {formErrors.general && (
+                <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2 text-center">
+                  {formErrors.general}
+                </p>
+              )}
 
               <button
                 type="submit"
-                className="w-full py-2.5 bg-[#FF6E04] hover:bg-orange-600 text-white text-sm font-bold rounded-md transition cursor-pointer"
+                disabled={submitting}
+                className="w-full py-2.5 bg-[#FF6E04] hover:bg-orange-600 disabled:bg-orange-300 text-white text-sm font-bold rounded-md transition flex items-center justify-center gap-2 cursor-pointer"
               >
-                Register &amp; List Business Free →
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Sending OTP...
+                  </>
+                ) : (
+                  "Register & List Business Free →"
+                )}
               </button>
 
               <p className="text-[11px] text-center text-gray-500">
@@ -319,7 +379,6 @@ export default function RegisterBusinessPage() {
                 </Link>
               </p>
             </form>
-            )}
           </div>
 
           <img
@@ -360,35 +419,108 @@ export default function RegisterBusinessPage() {
             </p>
           </div>
 
-          <form onSubmit={handleRegister} className="bg-white rounded-xl p-4 shadow-md space-y-3 border border-orange-100">
-            <input
-              type="text"
-              placeholder="Full Name *"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
-            />
-            <input
-              type="email"
-              placeholder="Email Address *"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
-            />
+          <form onSubmit={handleRegister} className="bg-white rounded-xl p-4 shadow-md space-y-2.5 border border-orange-100">
+            <div>
+              <input
+                type="text"
+                placeholder="Full Name *"
+                value={fullName}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  clearFieldError("fullName");
+                }}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md outline-none focus:border-[#FF6E04]"
+              />
+              {formErrors.fullName && <p className="text-[11px] text-red-500 mt-0.5">{formErrors.fullName}</p>}
+            </div>
+            <div>
+              <input
+                type="email"
+                placeholder="Email Address *"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearFieldError("email");
+                }}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md outline-none focus:border-[#FF6E04]"
+              />
+              {formErrors.email && <p className="text-[11px] text-red-500 mt-0.5">{formErrors.email}</p>}
+            </div>
             <CountryCodePhoneInput
               rounded="rounded-md"
               countryCode={countryCode}
               setCountryCode={setCountryCode}
               value={mobile}
-              onValueChange={setMobile}
+              onValueChange={(v) => {
+                setMobile(v);
+                clearFieldError("mobile");
+              }}
               placeholder="Mobile Number *"
+              error={formErrors.mobile}
             />
+            <div>
+              <div className="flex items-center border border-gray-300 rounded-md px-3 py-2 focus-within:border-[#FF6E04]">
+                <input
+                  type={showPass ? "text" : "password"}
+                  placeholder="Create Password (min 6 chars) *"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearFieldError("password");
+                  }}
+                  className="w-full text-xs outline-none bg-transparent"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  className="text-gray-400"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              {formErrors.password && <p className="text-[11px] text-red-500 mt-0.5">{formErrors.password}</p>}
+            </div>
+            <div>
+              <input
+                type={showConfirmPass ? "text" : "password"}
+                placeholder="Confirm Password *"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  clearFieldError("confirmPassword");
+                }}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md outline-none focus:border-[#FF6E04]"
+              />
+              {formErrors.confirmPassword && (
+                <p className="text-[11px] text-red-500 mt-0.5">{formErrors.confirmPassword}</p>
+              )}
+            </div>
+            {formErrors.general && (
+              <p className="text-[11px] text-red-600 bg-red-50 border border-red-200 rounded-md px-2.5 py-2 text-center">
+                {formErrors.general}
+              </p>
+            )}
             <button
               type="submit"
-              className="w-full py-2.5 bg-[#FF6E04] text-white text-xs font-bold rounded-md"
+              disabled={submitting}
+              className="w-full py-2.5 bg-[#FF6E04] hover:bg-orange-600 disabled:bg-orange-300 text-white text-xs font-bold rounded-md flex items-center justify-center gap-2 cursor-pointer"
             >
-              Register Free →
+              {submitting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Sending OTP...
+                </>
+              ) : (
+                "Register Free →"
+              )}
             </button>
+            <p className="text-[11px] text-center text-gray-500">
+              Already listed?{" "}
+              <Link href="/login" className="text-[#FF6E04] font-semibold hover:underline">
+                Login here
+              </Link>
+            </p>
           </form>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -589,6 +721,24 @@ export default function RegisterBusinessPage() {
 
         <LastBannerSection />
       </div>
+
+      {/* Seamless AE-matched Email OTP Verification Modal (Desktop + Mobile) */}
+      <OtpVerificationModal
+        isOpen={otpStep}
+        email={otpEmail || email}
+        initialDevOtp={devOtpHint}
+        onClose={() => setOtpStep(false)}
+        onVerify={handleVerifyOtp}
+        onResend={handleResendOtp}
+      />
     </div>
+  );
+}
+
+export default function RegisterBusinessPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F8F7F7]" />}>
+      <RegisterBusinessInner />
+    </Suspense>
   );
 }

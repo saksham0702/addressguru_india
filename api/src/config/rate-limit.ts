@@ -26,8 +26,15 @@ export const RATE_LIMIT_POLICIES: Record<string, RateLimitPolicy> = {
   otp: {
     name: "otp",
     windowMs: 10 * 60 * 1000, // 10 minutes
-    max: 3, // 3 OTP requests per 10 mins
-    message: "Too many OTP requests. Please wait 10 minutes before requesting another OTP.",
+    max: 10, // 10 OTP send/resend requests per 10 mins per IP+email
+    message: "Too many OTP requests. Please wait a few minutes before requesting another OTP.",
+    enabled: env.RATE_LIMIT_ENABLED,
+  },
+  otpVerify: {
+    name: "otpVerify",
+    windowMs: 10 * 60 * 1000, // 10 minutes
+    max: 25, // Separate bucket so OTP verification never collides with OTP send limits
+    message: "Too many OTP verification attempts. Please wait a few minutes and try again.",
     enabled: env.RATE_LIMIT_ENABLED,
   },
   upload: {

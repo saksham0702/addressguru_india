@@ -20,9 +20,9 @@ interface AuthContextType {
     password: string;
     phone?: string;
     countryCode?: string;
-  }) => Promise<{ email: string; otpSent: boolean }>;
+  }) => Promise<{ email: string; otpSent: boolean; devOtp?: string }>;
   verifyEmailOtp: (email: string, otp: string) => Promise<void>;
-  resendEmailOtp: (email: string) => Promise<void>;
+  resendEmailOtp: (email: string) => Promise<{ email: string; otpSent: boolean; devOtp?: string } | void>;
   logout: () => void;
   updateProfile: (updates: Partial<User>) => void;
   revealCount: number;
@@ -250,7 +250,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     countryCode?: string;
   }) => {
     if (!ENV.USE_MOCK_DATA) {
-      return apiClient.post<{ email: string; otpSent: boolean }>("/auth/register", input);
+      return apiClient.post<{ email: string; otpSent: boolean; devOtp?: string }>(
+        "/auth/register",
+        input
+      );
     }
     await login(input.email, "user", input.name, input.password);
     return { email: input.email, otpSent: true };
@@ -284,7 +287,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resendEmailOtp = async (email: string) => {
     if (!ENV.USE_MOCK_DATA) {
-      await apiClient.post("/auth/resend-otp", { email });
+      return apiClient.post<{ email: string; otpSent: boolean; devOtp?: string }>(
+        "/auth/resend-otp",
+        { email }
+      );
     }
   };
 

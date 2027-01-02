@@ -98,6 +98,11 @@ export interface PropertyListingFilterQuery {
   purpose?: string | undefined;
   priceMin?: number | undefined;
   priceMax?: number | undefined;
+  areaMin?: number | undefined;
+  areaMax?: number | undefined;
+  bedrooms?: string | undefined;
+  sortBy?: string | undefined;
+  includeCategoryCounts?: boolean | undefined;
   isPublished?: boolean | undefined;
   isVerified?: boolean | undefined;
   isSold?: boolean | undefined;

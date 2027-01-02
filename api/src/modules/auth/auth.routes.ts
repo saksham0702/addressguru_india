@@ -40,6 +40,7 @@ export const authRouter = Router();
 
 const authLimiter = createRateLimiter("auth");
 const otpLimiter = createRateLimiter("otp");
+const otpVerifyLimiter = createRateLimiter("otpVerify");
 
 authRouter.post(
   "/login",
@@ -57,7 +58,7 @@ authRouter.post(
 
 authRouter.post(
   "/verify-email-otp",
-  otpLimiter,
+  otpVerifyLimiter,
   validateRequest({ body: verifyEmailOtpSchema }),
   asyncHandler(verifyEmailOtp)
 );
@@ -108,7 +109,7 @@ authRouter.post(
 
 authRouter.post(
   "/otp/verify",
-  otpLimiter,
+  otpVerifyLimiter,
   validateRequest({ body: verifyOtpSchema }),
   asyncHandler(verifyOtp)
 );

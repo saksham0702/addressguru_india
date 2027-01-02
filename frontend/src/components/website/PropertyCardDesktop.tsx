@@ -12,7 +12,8 @@ import {
   Bath,
   Maximize2,
   Phone,
-  MessageCircle,
+  MessageSquare,
+  Heart,
 } from "lucide-react";
 import { PropertyListing } from "@/types";
 import { useAuth } from "@/providers/AuthProvider";
@@ -22,7 +23,21 @@ import { formatCurrency, formatDeduplicatedAddress } from "@/utils/formatters";
 import { statService } from "@/services/stat.service";
 import { resolveMediaUrl } from "@/config/env";
 
-export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
+function WhatsAppIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.17-4.94-4.37-.14-.19-1.18-1.57-1.18-2.99 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.14.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.59.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.26.1 1.68.79 1.97.94.29.14.48.22.55.34.07.12.07.69-.17 1.37z" />
+    </svg>
+  );
+}
+
+interface CardProps {
+  data: PropertyListing & { stateName?: string; paid?: boolean; isFeatured?: boolean };
+  isSaved?: boolean;
+  onToggleSave?: (id: string) => void;
+}
+
+function usePropertyCardState(data: CardProps["data"]) {
   const { canRevealPhone, registerPhoneReveal } = useAuth();
   const { showToast } = useToast();
   const [curImg, setCurImg] = useState(0);
@@ -40,21 +55,25 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
     setCurImg((index + total) % total);
   };
 
-  const badgeColor =
+  const badgeStyle =
     data.listingType === "For Sale"
-      ? "bg-emerald-600 text-white"
+      ? "bg-[#169B4A] text-white"
       : data.listingType === "For Lease"
-      ? "bg-indigo-600 text-white"
-      : "bg-orange-500 text-white";
+        ? "bg-[#2563EB] text-white"
+        : "bg-[#EA7B15] text-white";
 
   const periodSuffix =
     data.pricePeriod === "monthly"
-      ? "/mo"
+      ? "/month"
       : data.pricePeriod === "yearly"
-      ? "/yr"
-      : "";
+        ? "/year"
+        : "";
 
-  const fullAddress = formatDeduplicatedAddress([data.address, data.locality, data.city]);
+  const fullAddress = formatDeduplicatedAddress([
+    data.locality || data.address,
+    data.city,
+    data.stateName,
+  ]);
 
   const handleShowNumber = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -76,69 +95,122 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
       )}`
     : "";
 
+  return {
+    curImg,
+    showNumber,
+    images,
+    total,
+    goTo,
+    badgeStyle,
+    periodSuffix,
+    fullAddress,
+    handleShowNumber,
+    whatsappLink,
+  };
+}
+
+export function PropertyCardDesktop({ data, isSaved = false, onToggleSave }: CardProps) {
+  const {
+    curImg,
+    showNumber,
+    images,
+    total,
+    goTo,
+    badgeStyle,
+    periodSuffix,
+    fullAddress,
+    handleShowNumber,
+    whatsappLink,
+  } = usePropertyCardState(data);
+
   return (
-    <div className="w-full bg-white border border-gray-200 rounded-md shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden group flex flex-col">
-      {/* Image Carousel matching AE 190px container */}
-      <div className="relative w-full overflow-hidden bg-gray-100 h-[190px]">
+    <article className="w-full bg-white border border-gray-200/80 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:shadow-[0_12px_28px_rgba(15,23,42,0.09)] hover:border-[#E8C16D]/80 transition-all duration-300 overflow-hidden group flex flex-col">
+      {/* Image Carousel */}
+      <div className="relative w-full overflow-hidden bg-slate-100 aspect-[16/10]">
         {images.length > 0 ? (
           <Link href={slugController.getPropertyUrl(data.slug)} className="block w-full h-full">
             <img
               src={images[curImg]}
               alt={data.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              width={420}
+              height={262}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
             />
           </Link>
         ) : (
           <Link
             href={slugController.getPropertyUrl(data.slug)}
-            className="flex items-center justify-center w-full h-full text-gray-300"
+            className="flex items-center justify-center w-full h-full text-slate-300"
           >
-            <Building2 className="w-14 h-14" />
+            <Building2 className="w-12 h-12" />
           </Link>
         )}
 
-        <span
-          className={`absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm uppercase tracking-wide ${badgeColor}`}
+        {/* Top-left Listing Type + Featured/Verified pills */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+          <span
+            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm ${badgeStyle}`}
+          >
+            {data.listingType}
+          </span>
+          {(data.paid || data.isFeatured) ? (
+            <span className="bg-[#6D28D9] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm">
+              Featured
+            </span>
+          ) : data.isVerified ? (
+            <span className="bg-white/95 backdrop-blur-xs text-[10px] font-semibold text-emerald-700 flex items-center gap-0.5 px-2 py-0.5 rounded-full shadow-sm">
+              <ShieldCheck className="w-3 h-3 text-emerald-600" /> Verified
+            </span>
+          ) : null}
+        </div>
+
+        {/* Top-right Save Heart button */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleSave?.(String(data.id));
+          }}
+          aria-label={isSaved ? "Remove from saved properties" : "Save property"}
+          className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/30 hover:bg-black/45 backdrop-blur-xs flex items-center justify-center transition cursor-pointer"
         >
-          {data.listingType}
-        </span>
+          <Heart
+            className={`w-4 h-4 transition ${
+              isSaved ? "fill-[#FBBF24] text-[#FBBF24]" : "text-white"
+            }`}
+          />
+        </button>
 
-        {(data as any).paid || (data as any).isFeatured ? (
-          <span className="absolute top-2.5 right-2.5 bg-amber-500 text-white text-[10px] font-bold flex items-center gap-1 px-2 py-0.5 rounded-md shadow-sm uppercase">
-            Featured
-          </span>
-        ) : data.isVerified ? (
-          <span className="absolute top-2.5 right-2.5 bg-white/95 backdrop-blur-sm text-[10px] font-semibold text-emerald-600 flex items-center gap-1 px-2 py-0.5 rounded-md shadow-sm">
-            <ShieldCheck className="w-3 h-3 text-emerald-600" /> Verified
-          </span>
-        ) : null}
-
+        {/* Carousel controls */}
         {total > 1 && (
           <>
             <button
               type="button"
               onClick={(e) => goTo(curImg - 1, e)}
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-black/40 text-white flex items-center justify-center backdrop-blur-sm hover:bg-black/60 transition cursor-pointer"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 backdrop-blur-xs hover:bg-black/60 transition cursor-pointer"
               aria-label="Previous image"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={(e) => goTo(curImg + 1, e)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-black/40 text-white flex items-center justify-center backdrop-blur-sm hover:bg-black/60 transition cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 backdrop-blur-xs hover:bg-black/60 transition cursor-pointer"
               aria-label="Next image"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1 items-center">
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1.5 items-center bg-black/20 backdrop-blur-[2px] px-2 py-1 rounded-full">
               {images.slice(0, 5).map((_, i) => (
                 <button
                   key={i}
                   type="button"
                   onClick={(e) => goTo(i, e)}
-                  className={`w-1.5 h-1.5 rounded-full transition-all cursor-pointer ${
-                    i === curImg ? "bg-white scale-110" : "bg-white/50"
+                  className={`rounded-full transition-all cursor-pointer ${
+                    i === curImg ? "w-2 h-2 bg-white" : "w-1.5 h-1.5 bg-white/55"
                   }`}
                   aria-label={`Slide ${i + 1}`}
                 />
@@ -148,78 +220,94 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
         )}
       </div>
 
-      {/* Content */}
-      <div className="flex flex-col flex-1 p-3.5 gap-2.5">
-        <div>
-          <div className="flex items-baseline justify-between gap-1.5 mb-1">
-            <span className="text-base font-bold text-gray-900 tracking-tight whitespace-nowrap">
+      {/* Card Body */}
+      <div className="flex flex-col flex-1 p-4 gap-2">
+        {/* Price + Category Tag */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-baseline gap-1 min-w-0">
+            <span className="text-[17px] font-bold text-[#0F172A] tracking-tight tabular-nums truncate">
               {formatCurrency(data.price)}
-              {periodSuffix && data.price > 0 && (
-                <span className="text-xs font-normal text-gray-500 ml-1">
-                  {periodSuffix}
-                </span>
-              )}
             </span>
-            <span className="text-[10px] text-orange-600 bg-orange-50 px-2 py-0.5 rounded font-medium shrink-0 border border-orange-200/50">
+            {periodSuffix && data.price > 0 && (
+              <span className="text-xs font-medium text-gray-500 shrink-0">
+                {periodSuffix}
+              </span>
+            )}
+          </div>
+          {data.category && (
+            <span className="text-[11px] font-semibold text-[#A16207] bg-[#FEF6E4] border border-[#F3DFB1] px-2.5 py-0.5 rounded-md shrink-0 max-w-[120px] truncate">
               {data.category}
             </span>
-          </div>
-          <Link href={slugController.getPropertyUrl(data.slug)}>
-            <h3 className="text-xs font-semibold text-gray-800 line-clamp-2 leading-snug group-hover:text-orange-600 transition-colors">
-              {data.title}
-            </h3>
-          </Link>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 text-gray-500 text-[11px]">
-          <MapPin className="w-3 h-3 text-orange-500 shrink-0" />
+        {/* Title */}
+        <Link href={slugController.getPropertyUrl(data.slug)}>
+          <h3 className="text-[13.5px] font-semibold text-gray-900 line-clamp-1 leading-snug group-hover:text-[#B87B14] transition-colors">
+            {data.title}
+          </h3>
+        </Link>
+
+        {/* Location */}
+        <div className="flex items-center gap-1.5 text-gray-500 text-xs">
+          <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
           <span className="truncate" title={fullAddress}>
-            {fullAddress}
+            {fullAddress || "India"}
           </span>
         </div>
 
-        {/* Specs row */}
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-gray-600 border-t border-gray-100 pt-2">
+        {/* Specs Row */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 min-h-[20px]">
+          {data.areaSqFt > 0 && (
+            <span className="flex items-center gap-1 font-medium tabular-nums">
+              <Maximize2 className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
+              {data.areaSqFt.toLocaleString("en-IN")} sq.ft
+            </span>
+          )}
           {data.bedrooms != null && data.bedrooms > 0 && (
             <span className="flex items-center gap-1">
-              <BedDouble className="w-3 h-3 text-gray-400 shrink-0" />
-              {data.bedrooms} {data.bedrooms === 1 ? "Bed" : "Beds"}
+              <BedDouble className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              {data.bedrooms} BHK
             </span>
           )}
           {data.bathrooms != null && data.bathrooms > 0 && (
             <span className="flex items-center gap-1">
-              <Bath className="w-3 h-3 text-gray-400 shrink-0" />
-              {data.bathrooms} {data.bathrooms === 1 ? "Bath" : "Baths"}
-            </span>
-          )}
-          {data.areaSqFt > 0 && (
-            <span className="flex items-center gap-1">
-              <Maximize2 className="w-3 h-3 text-emerald-500 shrink-0" />
-              {data.areaSqFt.toLocaleString("en-IN")} sq.ft
+              <Bath className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              {data.bathrooms} Bath
             </span>
           )}
         </div>
 
-        {/* Contact actions matching AE */}
-        <div className="flex items-center gap-1.5 mt-auto pt-1">
-          {data.phone && (
+        {/* 3-Button Action Row */}
+        <div className="flex items-center gap-2 mt-auto pt-2.5 border-t border-gray-100">
+          {data.phone ? (
             <button
               type="button"
               onClick={handleShowNumber}
-              className="flex items-center justify-center gap-1 flex-1 py-1.5 rounded-md border border-gray-200 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
+              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-[#E5CFA0] bg-[#FFFCF5] text-xs font-semibold text-[#1E293B] hover:bg-[#FEF5E0] transition cursor-pointer px-2 min-w-0"
             >
-              <Phone className="w-3.5 h-3.5 shrink-0 text-orange-500" />
-              <span className="truncate">
+              <Phone className="w-3.5 h-3.5 shrink-0 text-[#B87B14]" />
+              <span className="truncate tabular-nums">
                 {showNumber ? `${data.countryCode} ${data.phone}` : "Show Number"}
               </span>
             </button>
+          ) : (
+            <Link
+              href={slugController.getPropertyUrl(data.slug)}
+              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 transition px-2"
+            >
+              View Details
+            </Link>
           )}
 
           <Link
             href={slugController.getPropertyUrl(data.slug)}
-            className="flex items-center justify-center gap-1 flex-1 py-1.5 rounded-md bg-orange-500 text-white text-[11px] font-semibold hover:bg-orange-600 transition"
+            style={{
+              background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)",
+            }}
+            className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg text-white text-xs font-semibold shadow-xs hover:brightness-105 transition px-2"
           >
-            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
             <span>Enquire</span>
           </Link>
 
@@ -232,14 +320,164 @@ export function PropertyCardDesktop({ data }: { data: PropertyListing }) {
                 e.stopPropagation();
                 statService.trackEvent("property", data.slug, "whatsapp");
               }}
-              className="flex items-center justify-center w-8 h-8 rounded-md bg-[#25D366] text-white hover:bg-[#20bd5b] transition shrink-0 font-bold text-xs"
-              title="WhatsApp"
+              aria-label="WhatsApp"
+              title="Chat on WhatsApp"
+              className="flex items-center justify-center w-9 h-9 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5a] transition shrink-0 shadow-xs"
             >
-              WA
+              <WhatsAppIcon className="w-4 h-4" />
             </a>
           )}
         </div>
       </div>
-    </div>
+    </article>
+  );
+}
+
+export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardProps) {
+  const {
+    curImg,
+    showNumber,
+    images,
+    badgeStyle,
+    periodSuffix,
+    fullAddress,
+    handleShowNumber,
+    whatsappLink,
+  } = usePropertyCardState(data);
+
+  return (
+    <article className="w-full bg-white border border-gray-200/80 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] hover:border-[#E8C16D]/80 transition-all overflow-hidden group flex flex-col sm:flex-row">
+      <div className="relative w-full sm:w-[270px] shrink-0 bg-slate-100 aspect-[16/10] sm:aspect-auto sm:min-h-[185px] overflow-hidden">
+        {images.length > 0 ? (
+          <Link href={slugController.getPropertyUrl(data.slug)} className="block w-full h-full">
+            <img
+              src={images[curImg]}
+              alt={data.title}
+              width={270}
+              height={185}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+            />
+          </Link>
+        ) : (
+          <Link
+            href={slugController.getPropertyUrl(data.slug)}
+            className="flex items-center justify-center w-full h-full text-slate-300"
+          >
+            <Building2 className="w-12 h-12" />
+          </Link>
+        )}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm ${badgeStyle}`}>
+            {data.listingType}
+          </span>
+          {(data.paid || data.isFeatured) && (
+            <span className="bg-[#6D28D9] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm">
+              Featured
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onToggleSave?.(String(data.id));
+          }}
+          aria-label={isSaved ? "Remove from saved" : "Save property"}
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/30 hover:bg-black/45 flex items-center justify-center cursor-pointer"
+        >
+          <Heart className={`w-4 h-4 ${isSaved ? "fill-[#FBBF24] text-[#FBBF24]" : "text-white"}`} />
+        </button>
+      </div>
+
+      <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-baseline gap-1">
+              <span className="text-xl font-bold text-[#0F172A] tabular-nums">
+                {formatCurrency(data.price)}
+              </span>
+              {periodSuffix && data.price > 0 && (
+                <span className="text-xs text-gray-500 font-medium">{periodSuffix}</span>
+              )}
+            </div>
+            {data.category && (
+              <span className="text-[11px] font-semibold text-[#A16207] bg-[#FEF6E4] border border-[#F3DFB1] px-2.5 py-0.5 rounded-md">
+                {data.category}
+              </span>
+            )}
+          </div>
+          <Link href={slugController.getPropertyUrl(data.slug)}>
+            <h3 className="text-base font-bold text-gray-900 group-hover:text-[#B87B14] transition-colors line-clamp-1">
+              {data.title}
+            </h3>
+          </Link>
+          <div className="flex items-center gap-1.5 text-gray-500 text-xs">
+            <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
+            <span className="truncate">{fullAddress || "India"}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 pt-1">
+            {data.areaSqFt > 0 && (
+              <span className="flex items-center gap-1 font-medium tabular-nums">
+                <Maximize2 className="w-3.5 h-3.5 text-[#D99B26]" />
+                {data.areaSqFt.toLocaleString("en-IN")} sq.ft
+              </span>
+            )}
+            {data.bedrooms != null && data.bedrooms > 0 && (
+              <span className="flex items-center gap-1">
+                <BedDouble className="w-3.5 h-3.5 text-slate-400" />
+                {data.bedrooms} BHK
+              </span>
+            )}
+            {data.bathrooms != null && data.bathrooms > 0 && (
+              <span className="flex items-center gap-1">
+                <Bath className="w-3.5 h-3.5 text-slate-400" />
+                {data.bathrooms} Bath
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 sm:max-w-[380px] pt-2 border-t border-gray-100">
+          {data.phone ? (
+            <button
+              type="button"
+              onClick={handleShowNumber}
+              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-[#E5CFA0] bg-[#FFFCF5] text-xs font-semibold text-[#1E293B] hover:bg-[#FEF5E0] transition cursor-pointer px-3"
+            >
+              <Phone className="w-3.5 h-3.5 text-[#B87B14]" />
+              <span className="truncate tabular-nums">
+                {showNumber ? `${data.countryCode} ${data.phone}` : "Show Number"}
+              </span>
+            </button>
+          ) : null}
+          <Link
+            href={slugController.getPropertyUrl(data.slug)}
+            style={{ background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }}
+            className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg text-white text-xs font-semibold hover:brightness-105 transition px-3"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            Enquire
+          </Link>
+          {whatsappLink && (
+            <a
+              href={whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                statService.trackEvent("property", data.slug, "whatsapp");
+              }}
+              aria-label="WhatsApp"
+              className="flex items-center justify-center w-9 h-9 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5a] transition shrink-0"
+            >
+              <WhatsAppIcon className="w-4 h-4" />
+            </a>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
