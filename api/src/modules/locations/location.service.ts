@@ -48,6 +48,14 @@ export class LocationService {
     await this.getLocation(id);
     return this.repo.softDelete(id);
   }
+
+  async ensureLocality(
+    cityId: number | null | undefined,
+    name: string | null | undefined,
+    pincode?: string | null | undefined
+  ) {
+    return this.repo.ensureLocality(cityId, name, pincode);
+  }
 }
 
 export const locationService = new LocationService();

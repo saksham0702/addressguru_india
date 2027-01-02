@@ -80,6 +80,8 @@ function normalizeJobRow(item: any): JobListing {
       item.area ||
       (Array.isArray(item.localities) && item.localities[0]) ||
       "",
+    address: item.address || "",
+    pincode: item.pincode || "",
     phone: item.phone || item.mobileNumber || "",
     whatsapp: item.whatsapp || "",
     experience: item.experience || item.noOfExperience || item.experienceLevel || "",

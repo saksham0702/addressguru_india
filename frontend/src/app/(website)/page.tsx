@@ -3,6 +3,7 @@ import {
   fetchApprovedMarketplace,
   fetchApprovedProperties,
   fetchPublicCategories,
+  fetchPublicLiveCounts,
   fetchRecentBusinesses,
 } from "@/lib/server/publicApi";
 import { HeroBanner } from "@/components/website/HeroBanner";
@@ -18,11 +19,12 @@ import {
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const [businesses, categories, properties, marketplaceItems] = await Promise.all([
+  const [businesses, categories, properties, marketplaceItems, liveCounts] = await Promise.all([
     fetchRecentBusinesses(10),
     fetchPublicCategories("business"),
     fetchApprovedProperties(10),
     fetchApprovedMarketplace(10),
+    fetchPublicLiveCounts(),
   ]);
 
   const topCategories = categories
@@ -52,8 +54,8 @@ export default async function HomePage() {
 
   return (
     <div className="h-auto flex flex-col items-center w-full justify-center hide-scroll overflow-x-clip bg-white">
-      {/* Banner1 aligned cleanly inside max-w-7xl */}
-      <HeroBanner />
+      {/* Banner1 */}
+      <HeroBanner initialCounts={liveCounts} />
 
       {/* Unified White Content Container */}
       <div className="flex flex-col bg-white w-full">

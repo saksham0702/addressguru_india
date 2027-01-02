@@ -2,6 +2,7 @@ import { propertyRepository, PropertyRepository } from "./property.repository.js
 import { prisma } from "../../lib/prisma.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
 import { ensureSeoPageForListing } from "../surls/surl.service.js";
+import { locationRepository } from "../locations/location.repository.js";
 import type {
   CreatePropertyListingInput,
   UpdatePropertyListingInput,
@@ -43,17 +44,29 @@ export class PropertyService {
       throw new BadRequestError(`Category with ID '${input.categoryId}' does not exist`);
     }
 
-    return this.repo.create(input);
+    const created = await this.repo.create(input);
+    if (created.cityId && input.locality) {
+      locationRepository.ensureLocality(created.cityId, input.locality, input.pincode).catch(() => {});
+    }
+    return created;
   }
 
   async updateProperty(identifier: string | number, input: UpdatePropertyListingInput) {
     const listing = await this.getProperty(identifier);
-    return this.repo.update(listing.id, input);
+    const updated = await this.repo.update(listing.id, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updatePropertyStep(identifier: string | number, step: number, input: UpdatePropertyListingInput) {
     const listing = await this.getProperty(identifier);
-    return this.repo.updateStep(listing.id, step, input);
+    const updated = await this.repo.updateStep(listing.id, step, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async upsertAdditionalFields(identifier: string | number, additionalFields: any) {

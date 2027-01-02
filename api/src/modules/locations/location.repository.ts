@@ -406,6 +406,82 @@ export class LocationRepository {
     return updated;
   }
 
+  async ensureLocality(
+    cityId: number | null | undefined,
+    localityName: string | null | undefined,
+    pincode?: string | null | undefined
+  ) {
+    const cleanName = String(localityName || "").trim().replace(/\s+/g, " ");
+    const numericCityId = Number(cityId);
+    if (!Number.isInteger(numericCityId) || numericCityId <= 0 || cleanName.length < 2) {
+      return null;
+    }
+
+    const safeName = cleanName.slice(0, 100);
+    const cleanPin =
+      typeof pincode === "string" && /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : null;
+
+    const city = await prisma.location.findFirst({
+      where: { id: numericCityId, type: "CITY", deletedAt: null },
+      select: { id: true, stateName: true },
+    });
+    if (!city) return null;
+
+    const existing = await prisma.location.findFirst({
+      where: {
+        type: "LOCALITY",
+        parentId: city.id,
+        name: { equals: safeName, mode: "insensitive" },
+        deletedAt: null,
+      },
+      select: { ...LEAN_LOCATION_SELECT, pincodes: true },
+    });
+
+    if (existing) {
+      if (cleanPin && !(existing.pincodes || []).includes(cleanPin)) {
+        const updated = await prisma.location.update({
+          where: { id: existing.id },
+          data: { pincodes: { push: cleanPin } },
+          select: { ...LEAN_LOCATION_SELECT, pincodes: true },
+        });
+        invalidateCachePrefix("locations:");
+        return updated;
+      }
+      if (!existing.status) {
+        const restored = await prisma.location.update({
+          where: { id: existing.id },
+          data: { status: true },
+          select: { ...LEAN_LOCATION_SELECT, pincodes: true },
+        });
+        invalidateCachePrefix("locations:");
+        return restored;
+      }
+      return existing;
+    }
+
+    const baseSlug =
+      safeName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || `locality-${Date.now()}`;
+
+    const created = await prisma.location.create({
+      data: {
+        name: safeName,
+        slug: baseSlug,
+        type: "LOCALITY",
+        parentId: city.id,
+        stateName: city.stateName ?? null,
+        pincodes: cleanPin ? [cleanPin] : [],
+        status: true,
+        isLegacy: false,
+      },
+      select: { ...LEAN_LOCATION_SELECT, pincodes: true },
+    });
+    invalidateCachePrefix("locations:");
+    return created;
+  }
+
   async softDelete(id: number) {
     await prisma.location.update({
       where: { id },

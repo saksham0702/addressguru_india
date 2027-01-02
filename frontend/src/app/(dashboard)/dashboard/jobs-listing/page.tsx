@@ -18,6 +18,7 @@ import { isValidEmail, isValidHttpUrl, resolveHasWebsite, validateDescriptionCon
 import { FormStep } from "@/components/forms/FormSteps";
 import { DynamicStringListField, WizardShell, scrollToFirstError } from "@/components/forms/WizardShell";
 import ContactAndSocialSection, {
+  ADDRESS_MAX_LENGTH,
   ContactAndSocialState,
 } from "@/components/forms/ContactAndSocialSection";
 import ImageUploadSections from "@/components/forms/ImageUploadSections";
@@ -116,6 +117,7 @@ function JobsWizardInner() {
     altCountryCode: DEFAULT_COUNTRY_CODE,
     altMobile: "",
     address: "",
+    pincode: "",
     city: preferredCity || availableCities[0]?.name || "",
     locality: "",
     hasWebsite: false,
@@ -265,6 +267,7 @@ function JobsWizardInner() {
           altCountryCode: DEFAULT_COUNTRY_CODE,
           altMobile: "",
           address: prev.address,
+          pincode: prev.pincode,
           city: "",
           locality: "",
           hasWebsite: false,
@@ -310,6 +313,8 @@ function JobsWizardInner() {
       mobile: parsedPrev.number || "",
       city: prevJob.city || prev.city,
       locality: prevJob.locality || prev.locality,
+      address: prevJob.address || prev.address,
+      pincode: prevJob.pincode || prev.pincode,
       hasWebsite: resolveHasWebsite((prevJob as any)?.hasWebsite, prevSite),
       websiteLink: prevSite,
     }));
@@ -462,6 +467,7 @@ function JobsWizardInner() {
         city: existing.city || p.city,
         locality: existing.locality || ext.area || ext.localities?.[0] || "",
         address: ext.address || "",
+        pincode: (ext as any).pincode || "",
         hasWebsite: resolveHasWebsite(ext.hasWebsite, resolvedSite),
         websiteLink: resolvedSite,
       }));
@@ -632,6 +638,17 @@ function JobsWizardInner() {
       const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Recruiter mobile");
       if (phoneErr) nextErrs.mobile = phoneErr;
       if (!contact.city.trim()) nextErrs.city = "Hiring city is required";
+      const isRemoteJob = workMode.toLowerCase() === "remote";
+      if (!isRemoteJob && !/^\d{6}$/.test(contact.pincode.trim())) {
+        nextErrs.pincode = "Enter a valid 6-digit PIN code";
+      } else if (contact.pincode.trim() && !/^\d{6}$/.test(contact.pincode.trim())) {
+        nextErrs.pincode = "Enter a valid 6-digit PIN code";
+      }
+      if (!isRemoteJob && !contact.address.trim()) {
+        nextErrs.address = "Work / interview street address is required";
+      } else if (contact.address.trim().length > ADDRESS_MAX_LENGTH) {
+        nextErrs.address = `Street address must be ${ADDRESS_MAX_LENGTH} characters or fewer`;
+      }
       if (contact.hasWebsite && !isValidHttpUrl(contact.websiteLink)) {
         nextErrs.websiteLink = "Enter a valid website URL (e.g. https://example.com)";
       }
@@ -730,6 +747,7 @@ function JobsWizardInner() {
         area: contact.locality.trim(),
         localities: contact.locality.trim() ? [contact.locality.trim()] : [],
         address: contact.address.trim() || contact.city,
+        pincode: contact.pincode.trim() || null,
         contactPersonName: contact.name.trim(),
         countryCode: contact.countryCode,
         phone: cleanAndFormatPhone(contact.mobile, contact.countryCode),
@@ -1426,13 +1444,16 @@ function JobsWizardInner() {
               if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
             }}
             onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
+            cityId={selectedCityId}
             cities={availableCities}
             errors={errors}
-            showAddress={false}
+            showAddress
+            addressRequired={workMode.toLowerCase() !== "remote"}
+            pincodeRequired={workMode.toLowerCase() !== "remote"}
             showAlternatePhone={false}
             showSocialAndWebsite
             showVideoAndSocial={false}
-            heading="HR Recruiter Contact & Interview City"
+            heading="HR Recruiter Contact & Interview Location"
           />
         </div>
       )}

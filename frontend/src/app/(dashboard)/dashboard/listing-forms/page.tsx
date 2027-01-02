@@ -30,6 +30,7 @@ import TimingsEditor, { DEFAULT_WEEKLY_SCHEDULE } from "@/components/forms/Timin
 import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
 import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
 import ContactAndSocialSection, {
+  ADDRESS_MAX_LENGTH,
   ContactAndSocialState,
 } from "@/components/forms/ContactAndSocialSection";
 import ImageUploadSections from "@/components/forms/ImageUploadSections";
@@ -135,6 +136,7 @@ function BusinessListingWizardInner() {
     altCountryCode: DEFAULT_COUNTRY_CODE,
     altMobile: "",
     address: "",
+    pincode: "",
     city: preferredCity || availableCities[0]?.name || "Delhi",
     locality: "",
     hasWebsite: false,
@@ -446,6 +448,7 @@ function BusinessListingWizardInner() {
         altCountryCode: parsedAlt.countryCode || DEFAULT_COUNTRY_CODE,
         altMobile: parsedAlt.number || "",
         address: existing.businessAddress || "",
+        pincode: (existing as any).pincode || "",
         city: cityName,
         locality: existing.locality || "",
         hasWebsite: resolveHasWebsite(
@@ -702,7 +705,13 @@ function BusinessListingWizardInner() {
         if (altErr) nextErrs.altMobile = altErr;
       }
       if (!contact.city.trim()) nextErrs.city = "Please select a city";
+      if (!/^\d{6}$/.test(contact.pincode.trim())) {
+        nextErrs.pincode = "Enter a valid 6-digit PIN code";
+      }
       if (!contact.address.trim()) nextErrs.address = "Complete street address is required";
+      else if (contact.address.trim().length > ADDRESS_MAX_LENGTH) {
+        nextErrs.address = `Street address must be ${ADDRESS_MAX_LENGTH} characters or fewer`;
+      }
       if (contact.hasWebsite && !isValidHttpUrl(contact.websiteLink)) {
         nextErrs.websiteLink = "Enter a valid website URL (e.g. https://example.com)";
       }
@@ -817,6 +826,7 @@ function BusinessListingWizardInner() {
           : null,
         city: contact.city,
         locality: contact.locality.trim(),
+        pincode: contact.pincode.trim() || null,
         businessAddress: contact.address.trim(),
         hasWebsite: contact.hasWebsite,
         websiteLink: contact.hasWebsite ? contact.websiteLink.trim() || null : null,
@@ -1202,6 +1212,7 @@ function BusinessListingWizardInner() {
             value={contact}
             onChange={updateContact}
             onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
+            cityId={selectedCityId}
             cities={availableCities}
             errors={errors}
             showAddress

@@ -20,6 +20,7 @@ export interface CreateMarketplaceListingInput {
   alternateMobileNumber?: string | null;
   locality?: string | null;
   address?: string | null;
+  pincode?: string | null;
   cityId?: number | null;
   hasWebsite?: boolean | null;
   websiteLink?: string | null;
@@ -54,6 +55,7 @@ export interface UpdateMarketplaceListingInput {
   alternateMobileNumber?: string | null;
   locality?: string | null;
   address?: string | null;
+  pincode?: string | null;
   cityId?: number | null;
   hasWebsite?: boolean | null;
   websiteLink?: string | null;

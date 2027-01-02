@@ -2,6 +2,7 @@ import { marketplaceRepository, MarketplaceRepository } from "./marketplace.repo
 import { prisma } from "../../lib/prisma.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
 import { ensureSeoPageForListing } from "../surls/surl.service.js";
+import { locationRepository } from "../locations/location.repository.js";
 import type {
   CreateMarketplaceListingInput,
   UpdateMarketplaceListingInput,
@@ -39,17 +40,29 @@ export class MarketplaceService {
       throw new BadRequestError(`Category with ID '${input.categoryId}' does not exist`);
     }
 
-    return this.repo.create(input);
+    const created = await this.repo.create(input);
+    if (created.cityId && input.locality) {
+      locationRepository.ensureLocality(created.cityId, input.locality, input.pincode).catch(() => {});
+    }
+    return created;
   }
 
   async updateMarketplace(identifier: string | number, input: UpdateMarketplaceListingInput) {
     const listing = await this.getMarketplaceItem(identifier);
-    return this.repo.update(listing.id, input);
+    const updated = await this.repo.update(listing.id, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updateMarketplaceStep(identifier: string | number, step: number, input: UpdateMarketplaceListingInput) {
     const listing = await this.getMarketplaceItem(identifier);
-    return this.repo.updateStep(listing.id, step, input);
+    const updated = await this.repo.updateStep(listing.id, step, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updateMarketplaceStatus(

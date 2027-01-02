@@ -284,6 +284,7 @@ export class JobRepository {
         cityId: data.cityId ?? null,
         area: data.area ?? null,
         address: data.address ?? null,
+        pincode: data.pincode ?? null,
         isRemote: data.isRemote ?? false,
         localities: data.localities || [],
         gender: data.gender || "any",

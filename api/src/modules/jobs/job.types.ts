@@ -23,6 +23,7 @@ export interface CreateJobListingInput {
   cityId?: number | null;
   area?: string | null;
   address?: string | null;
+  pincode?: string | null;
   isRemote?: boolean;
   localities?: string[];
   gender?: string;
@@ -84,6 +85,7 @@ export interface UpdateJobListingInput {
   cityId?: number | null;
   area?: string | null;
   address?: string | null;
+  pincode?: string | null;
   isRemote?: boolean;
   localities?: string[];
   gender?: string;

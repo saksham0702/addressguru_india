@@ -113,6 +113,11 @@ function normalizeJobPayload(body: Record<string, any>): Record<string, any> {
   const address = body["address"] ?? body["location"]?.address;
   if (address !== undefined) result["address"] = address;
 
+  const pincode = body["pincode"] ?? body["pinCode"] ?? body["pin_code"] ?? body["postalCode"];
+  if (pincode !== undefined) {
+    result["pincode"] = pincode !== null && String(pincode).trim() ? String(pincode).trim() : null;
+  }
+
   const isRemote = body["isRemote"] ?? body["location"]?.isRemote;
   if (isRemote !== undefined) {
     const b = parseOptionalBool(isRemote);

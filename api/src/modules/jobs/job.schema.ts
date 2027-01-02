@@ -55,8 +55,15 @@ export const createJobListingSchema = z.object({
   isSalaryNegotiable: safeOptionalBool,
   isSalaryHidden: safeOptionalBool,
   cityId: safeNullableInt,
-  area: z.string().optional().nullable(),
-  address: z.string().optional().nullable(),
+  area: z.string().max(100).optional().nullable(),
+  address: z.string().max(80, "Address cannot exceed 80 characters").optional().nullable(),
+  pincode: z
+    .preprocess(
+      (v) => (v === null || v === undefined ? v : String(v).trim()),
+      z.union([z.literal(""), z.string().regex(/^\d{6}$/, "PIN code must be a valid 6-digit number")])
+    )
+    .nullable()
+    .optional(),
   isRemote: safeOptionalBool,
   localities: z.array(z.string()).optional().nullable(),
   companyName: z.string().optional().nullable(),

@@ -26,6 +26,7 @@ export interface CreatePropertyListingInput {
   alternateMobileNumber?: string | null;
   address?: string | null;
   locality?: string | null;
+  pincode?: string | null;
   hasWebsite?: boolean | null;
   websiteLink?: string | null;
   videoLink?: string | null;
@@ -65,6 +66,7 @@ export interface UpdatePropertyListingInput {
   alternateMobileNumber?: string | null;
   address?: string | null;
   locality?: string | null;
+  pincode?: string | null;
   mapLat?: number | null;
   mapLng?: number | null;
   hasWebsite?: boolean | null;

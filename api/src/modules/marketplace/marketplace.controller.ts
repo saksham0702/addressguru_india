@@ -132,6 +132,11 @@ function normalizeMarketplacePayload(body: Record<string, any>): Record<string, 
   const address = body["address"];
   if (address !== undefined) result["address"] = address;
 
+  const pincode = pickField(body, "pincode", "pinCode", "pin_code", "postalCode");
+  if (pincode !== undefined) {
+    result["pincode"] = pincode !== null && String(pincode).trim() ? String(pincode).trim() : null;
+  }
+
   const cityId = pickField(body, "cityId", "city_id");
   if (cityId !== undefined) result["cityId"] = parseOptionalInt(cityId);
 

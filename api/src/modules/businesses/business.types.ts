@@ -12,6 +12,7 @@ export interface CreateBusinessListingInput {
   stateId?: number | null;
   cityId?: number | null;
   locality?: string | null;
+  pincode?: string | null;
 
   // Legacy: business_name & slug
   businessName: string;

@@ -27,6 +27,7 @@ import {
 import AdditionalInfoSection from "@/components/forms/AdditionalInfoSection";
 import SearchEngineSection, { SeoMetadataState } from "@/components/forms/SearchEngineSection";
 import ContactAndSocialSection, {
+  ADDRESS_MAX_LENGTH,
   ContactAndSocialState,
 } from "@/components/forms/ContactAndSocialSection";
 import ImageUploadSections from "@/components/forms/ImageUploadSections";
@@ -142,6 +143,7 @@ function PropertiesWizardInner() {
     altCountryCode: DEFAULT_COUNTRY_CODE,
     altMobile: "",
     address: "",
+    pincode: "",
     city: preferredCity || availableCities[0]?.name || "",
     locality: "",
     hasWebsite: false,
@@ -412,6 +414,7 @@ function PropertiesWizardInner() {
         city: existing.city || p.city,
         locality: existing.locality || "",
         address: existing.address || "",
+        pincode: (ext as any).pincode || "",
       }));
     };
 
@@ -569,7 +572,13 @@ function PropertiesWizardInner() {
       const phoneErr = validatePhoneDigits(contact.mobile, contact.countryCode, "Mobile number");
       if (phoneErr) nextErrs.mobile = phoneErr;
       if (!contact.city.trim()) nextErrs.city = "City is required";
+      if (!/^\d{6}$/.test(contact.pincode.trim())) {
+        nextErrs.pincode = "Enter a valid 6-digit PIN code";
+      }
       if (!contact.address.trim()) nextErrs.address = "Property address / society is required";
+      else if (contact.address.trim().length > ADDRESS_MAX_LENGTH) {
+        nextErrs.address = `Street address must be ${ADDRESS_MAX_LENGTH} characters or fewer`;
+      }
     }
 
     if (targetStep === 4) {
@@ -656,6 +665,7 @@ function PropertiesWizardInner() {
         ...(Number.isInteger(numericCityId) && numericCityId > 0 ? { cityId: numericCityId } : {}),
         locality: contact.locality.trim(),
         address: contact.address.trim(),
+        pincode: contact.pincode.trim() || null,
         contactPersonName: contact.name.trim(),
         email: contact.email.trim(),
         countryCode: contact.countryCode,
@@ -1105,6 +1115,7 @@ function PropertiesWizardInner() {
               if (errors[key]) setErrors((p) => ({ ...p, [key]: "" }));
             }}
             onCitySelect={(cityObj) => setSelectedCityId(String(cityObj.id))}
+            cityId={selectedCityId}
             cities={availableCities}
             errors={errors}
             showAddress

@@ -66,13 +66,20 @@ export const createBusinessListingSchema = z.object({
   cityId: safeNullableInt,
   city_id: safeNullableInt,
   locality: z.string().max(150).nullable().optional(),
+  pincode: z
+    .preprocess(
+      (v) => (v === null || v === undefined ? v : String(v).trim()),
+      z.union([z.literal(""), z.string().regex(/^\d{6}$/, "PIN code must be a valid 6-digit number")])
+    )
+    .nullable()
+    .optional(),
 
   // Core details
   businessName: z.string().min(2).max(150).optional(),
   business_name: z.string().min(2).max(150).optional(),
   slug: z.string().min(2).max(180).optional(),
-  businessAddress: z.string().nullable().optional(),
-  business_address: z.string().nullable().optional(),
+  businessAddress: z.string().max(80, "Address cannot exceed 80 characters").nullable().optional(),
+  business_address: z.string().max(80, "Address cannot exceed 80 characters").nullable().optional(),
   description: z.string().min(500).optional(),
   ad_description: z.string().min(500).optional(),
 
@@ -187,8 +194,8 @@ export const createBusinessListingSchema = z.object({
 export const updateBusinessListingSchema = createBusinessListingSchema.partial().extend({
   description: z.string().optional().nullable(),
   ad_description: z.string().optional().nullable(),
-  businessAddress: z.string().optional().nullable(),
-  business_address: z.string().optional().nullable(),
+  businessAddress: z.string().max(80, "Address cannot exceed 80 characters").optional().nullable(),
+  business_address: z.string().max(80, "Address cannot exceed 80 characters").optional().nullable(),
   isPublished: z.boolean().optional(),
   isVerified: z.boolean().optional(),
   adminNote: z.string().max(500).optional(),

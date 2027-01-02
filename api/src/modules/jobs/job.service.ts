@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../common/errors/app-error.js";
 import { sendJobApplicationReceivedMail } from "../../lib/mailer.js";
 import { ensureSeoPageForListing } from "../surls/surl.service.js";
+import { locationRepository } from "../locations/location.repository.js";
 import type {
   CreateJobListingInput,
   UpdateJobListingInput,
@@ -37,17 +38,32 @@ export class JobService {
       throw new BadRequestError(`Category with ID '${input.categoryId}' does not exist`);
     }
 
-    return this.repo.create(input);
+    const created = await this.repo.create(input);
+    const createdLoc = input.area || input.localities?.[0];
+    if (created.cityId && createdLoc) {
+      locationRepository.ensureLocality(created.cityId, createdLoc, input.pincode).catch(() => {});
+    }
+    return created;
   }
 
   async updateJob(idOrSlug: string | number, input: UpdateJobListingInput) {
     const listing = await this.getJob(idOrSlug);
-    return this.repo.update(listing.id, input);
+    const updated = await this.repo.update(listing.id, input);
+    const loc = input.area || input.localities?.[0];
+    if (updated.cityId && loc) {
+      locationRepository.ensureLocality(updated.cityId, loc, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updateJobStep(idOrSlug: string | number, step: number, input: UpdateJobListingInput) {
     const listing = await this.getJob(idOrSlug);
-    return this.repo.updateStep(listing.id, step, input);
+    const updated = await this.repo.updateStep(listing.id, step, input);
+    const loc = input.area || input.localities?.[0];
+    if (updated.cityId && loc) {
+      locationRepository.ensureLocality(updated.cityId, loc, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updateJobStatus(

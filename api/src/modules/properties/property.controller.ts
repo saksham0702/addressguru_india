@@ -147,6 +147,11 @@ function normalizePropertyPayload(body: Record<string, any>): Record<string, any
   const locality = body["locality"];
   if (locality !== undefined) result["locality"] = locality;
 
+  const pincode = pickField(body, "pincode", "pinCode", "pin_code", "postalCode");
+  if (pincode !== undefined) {
+    result["pincode"] = pincode !== null && String(pincode).trim() ? String(pincode).trim() : null;
+  }
+
   const hasWebsite = body["hasWebsite"] ?? body["has_website"];
   if (hasWebsite !== undefined && hasWebsite !== null) {
     const b = parseOptionalBool(hasWebsite);

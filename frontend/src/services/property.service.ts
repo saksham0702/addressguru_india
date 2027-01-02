@@ -51,6 +51,7 @@ function normalizePropertyRow(item: any): PropertyListing {
     phone: item.phone || item.mobileNumber || "",
     locality: item.locality || "",
     address: item.address || "",
+    pincode: item.pincode || "",
     title: String(item.title || ""),
     description: String(item.description || ""),
     email: item.email || "",

@@ -130,6 +130,7 @@ export interface BusinessListing {
   subCategory?: SubCategory | string;
   city: string;
   locality?: string;
+  pincode?: string;
   businessAddress: string;
   description: string;
   establishedYear?: number;
@@ -225,6 +226,7 @@ export interface PropertyListing {
   city: string;
   locality: string;
   address: string;
+  pincode?: string;
   description: string;
   amenities?: string[];
   images: string[];
@@ -270,6 +272,8 @@ export interface MarketplaceListing {
   condition: "Brand New" | "Like New" | "Used - Good" | "Used - Fair";
   city: string;
   locality: string;
+  address?: string;
+  pincode?: string;
   description: string;
   specs?: Record<string, string>;
   images: string[];
@@ -311,6 +315,8 @@ export interface JobListing {
   companyDescription?: string;
   city: string;
   locality?: string;
+  address?: string;
+  pincode?: string;
   jobType: "Full Time" | "Part Time" | "Work from Home" | "Contract" | "Internship";
   workMode?: "On-site" | "Hybrid" | "Remote";
   sector?: string;

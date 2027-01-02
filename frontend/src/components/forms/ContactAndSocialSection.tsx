@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MapPin, Globe, Video, ChevronDown, Search } from "lucide-react";
+import { MapPin, Globe, Video, ChevronDown, Search, Plus, Loader2, Check } from "lucide-react";
 import CountryCodePhoneInput from "@/components/common/CountryCodePhoneInput";
 import { LocationCity } from "@/types";
 import { useClassifieds } from "@/providers/ClassifiedsProvider";
 import { catalogService } from "@/services/catalog.service";
 import { resolveHasWebsite } from "@/utils/validation";
+
+export const ADDRESS_MAX_LENGTH = 80;
 
 export interface ContactAndSocialState {
   name: string;
@@ -16,6 +18,7 @@ export interface ContactAndSocialState {
   altCountryCode: string;
   altMobile: string;
   address: string;
+  pincode: string;
   city: string;
   locality: string;
   hasWebsite?: boolean;
@@ -31,13 +34,23 @@ export interface ContactAndSocialSectionProps {
   value: ContactAndSocialState;
   onChange: <K extends keyof ContactAndSocialState>(key: K, val: ContactAndSocialState[K]) => void;
   onCitySelect?: (city: LocationCity) => void;
+  cityId?: string | number;
   cities?: LocationCity[];
   errors?: Record<string, string>;
   showAddress?: boolean;
+  addressRequired?: boolean;
+  pincodeRequired?: boolean;
   showAlternatePhone?: boolean;
   showSocialAndWebsite?: boolean;
   showVideoAndSocial?: boolean;
   heading?: string;
+}
+
+interface LocalityOption {
+  id: number;
+  name: string;
+  slug: string;
+  pincodes: string[];
 }
 
 /**
@@ -48,9 +61,12 @@ export default function ContactAndSocialSection({
   value,
   onChange,
   onCitySelect,
+  cityId: cityIdProp,
   cities,
   errors = {},
   showAddress = true,
+  addressRequired = true,
+  pincodeRequired = true,
   showAlternatePhone = true,
   showSocialAndWebsite = true,
   showVideoAndSocial = true,
@@ -64,8 +80,13 @@ export default function ContactAndSocialSection({
   const [remoteCities, setRemoteCities] = useState<LocationCity[] | null>(null);
   const [searchingCities, setSearchingCities] = useState(false);
   const [localityDropdownOpen, setLocalityDropdownOpen] = useState(false);
-  const [localitySearch, setLocalitySearch] = useState("");
+  const [dbLocalities, setDbLocalities] = useState<LocalityOption[]>([]);
+  const [loadingLocalities, setLoadingLocalities] = useState(false);
+  const [addingLocality, setAddingLocality] = useState(false);
+  const [localityFeedback, setLocalityFeedback] = useState<string>("");
+  const [localityAddError, setLocalityAddError] = useState<string>("");
   const cityContainerRef = useRef<HTMLDivElement>(null);
+  const localityContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const q = citySearch.trim();
@@ -100,6 +121,9 @@ export default function ContactAndSocialSection({
       if (cityContainerRef.current && !cityContainerRef.current.contains(e.target as Node)) {
         setCityDropdownOpen(false);
       }
+      if (localityContainerRef.current && !localityContainerRef.current.contains(e.target as Node)) {
+        setLocalityDropdownOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
@@ -115,6 +139,36 @@ export default function ContactAndSocialSection({
     [cityOptions, value.city]
   );
 
+  const effectiveCityId = useMemo(() => {
+    const propNum = Number(cityIdProp);
+    if (Number.isInteger(propNum) && propNum > 0) return propNum;
+    const matchedNum = Number(selectedCityObj?.id);
+    if (Number.isInteger(matchedNum) && matchedNum > 0) return matchedNum;
+    return null;
+  }, [cityIdProp, selectedCityObj]);
+
+  useEffect(() => {
+    setLocalityFeedback("");
+    setLocalityAddError("");
+    if (!effectiveCityId) {
+      setDbLocalities([]);
+      return;
+    }
+    let active = true;
+    setLoadingLocalities(true);
+    catalogService
+      .getLocalitiesByCity(effectiveCityId)
+      .then((rows) => {
+        if (active) setDbLocalities(rows);
+      })
+      .finally(() => {
+        if (active) setLoadingLocalities(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [effectiveCityId]);
+
   const filteredCities = useMemo(() => {
     const q = citySearch.toLowerCase().trim();
     if (!q) return cityOptions;
@@ -125,11 +179,60 @@ export default function ContactAndSocialSection({
   }, [cityOptions, citySearch, remoteCities]);
 
   const localityOptions = useMemo(() => {
-    const base = selectedCityObj?.localities || [];
-    const q = localitySearch.toLowerCase().trim();
-    if (!q) return base;
-    return base.filter((loc) => loc.toLowerCase().includes(q));
-  }, [selectedCityObj, localitySearch]);
+    const map = new Map<string, LocalityOption>();
+    for (const loc of dbLocalities) {
+      map.set(loc.name.toLowerCase(), loc);
+    }
+    for (const fallbackName of selectedCityObj?.localities || []) {
+      const k = fallbackName.toLowerCase();
+      if (!map.has(k)) {
+        map.set(k, { id: 0, name: fallbackName, slug: k, pincodes: [] });
+      }
+    }
+    const all = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    const q = value.locality.toLowerCase().trim();
+    if (!q) return all;
+    return all.filter((loc) => loc.name.toLowerCase().includes(q));
+  }, [dbLocalities, selectedCityObj, value.locality]);
+
+  const trimmedLocality = value.locality.trim();
+  const hasExactLocalityMatch = useMemo(() => {
+    if (!trimmedLocality) return true;
+    const lower = trimmedLocality.toLowerCase();
+    return dbLocalities.some((l) => l.name.toLowerCase() === lower);
+  }, [dbLocalities, trimmedLocality]);
+
+  const handleAddLocalityPermanently = async () => {
+    if (!effectiveCityId || trimmedLocality.length < 2 || addingLocality) return;
+    setAddingLocality(true);
+    setLocalityAddError("");
+    setLocalityFeedback("");
+    try {
+      const saved = await catalogService.ensureLocality(
+        effectiveCityId,
+        trimmedLocality,
+        value.pincode
+      );
+      if (saved) {
+        setDbLocalities((prev) => {
+          const exists = prev.some((l) => l.name.toLowerCase() === saved.name.toLowerCase());
+          if (exists) {
+            return prev.map((l) => (l.id === saved.id ? saved : l));
+          }
+          return [...prev, saved].sort((a, b) => a.name.localeCompare(b.name));
+        });
+        onChange("locality", saved.name);
+        setLocalityFeedback(`Saved "${saved.name}" permanently for ${value.city || "this city"}.`);
+        setLocalityDropdownOpen(false);
+      }
+    } catch (err: any) {
+      setLocalityAddError(
+        err?.message || "Could not save locality right now. It will be saved when you submit the form."
+      );
+    } finally {
+      setAddingLocality(false);
+    }
+  };
 
   const inputBase =
     "w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm text-gray-800 outline-none bg-white transition focus:border-[#FF6E04] focus:ring-2 focus:ring-orange-100";
@@ -202,7 +305,7 @@ export default function ContactAndSocialSection({
         )}
       </div>
 
-      {/* Searchable City & Locality */}
+      {/* Searchable City & Pin Code */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* Searchable City Picker */}
         <div ref={cityContainerRef} className="relative">
@@ -256,6 +359,7 @@ export default function ContactAndSocialSection({
                         onCitySelect?.(cityItem);
                         if (isChangingCity) {
                           onChange("locality", "");
+                          setLocalityFeedback("");
                         }
                         setCityDropdownOpen(false);
                         setCitySearch("");
@@ -277,69 +381,179 @@ export default function ContactAndSocialSection({
           {errors.city && <p className="text-xs text-red-500 mt-1">{errors.city}</p>}
         </div>
 
-        {/* Locality Selector / Free-Text Input */}
-        <div className="relative">
+        {/* 6-Digit Pin Code */}
+        <div>
           <label className="text-sm font-semibold text-gray-700 block mb-1.5">
-            Locality / Area / Sector
+            PIN Code {pincodeRequired && <span className="text-red-500">*</span>}
           </label>
-          <div className="relative">
-            <input
-              type="text"
-              placeholder={`e.g. ${selectedCityObj?.localities?.[0] || "Connaught Place"}`}
-              value={value.locality}
-              onFocus={() => setLocalityDropdownOpen(true)}
-              onChange={(e) => {
-                onChange("locality", e.target.value);
-                setLocalitySearch(e.target.value);
-              }}
-              className={inputBase}
-            />
-            {localityOptions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setLocalityDropdownOpen((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
-                aria-label="Toggle localities"
-              >
-                <ChevronDown size={15} />
-              </button>
-            )}
-          </div>
-
-          {localityDropdownOpen && localityOptions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-44 overflow-y-auto">
-              {localityOptions.map((loc) => (
-                <button
-                  key={loc}
-                  type="button"
-                  onClick={() => {
-                    onChange("locality", loc);
-                    setLocalityDropdownOpen(false);
-                    setLocalitySearch("");
-                  }}
-                  className="w-full px-3.5 py-2 text-left text-xs text-gray-700 hover:bg-orange-50 hover:text-[#FF6E04] transition cursor-pointer"
-                >
-                  {loc}
-                </button>
-              ))}
-            </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="e.g. 248001"
+            value={value.pincode || ""}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+              onChange("pincode", digits);
+            }}
+            className={`${inputBase} tabular-nums tracking-wide`}
+          />
+          {errors.pincode ? (
+            <p className="text-xs text-red-500 mt-1">{errors.pincode}</p>
+          ) : (
+            <p className="text-[11px] text-gray-400 mt-1">
+              6-digit Indian postal code
+            </p>
           )}
-          {errors.locality && <p className="text-xs text-red-500 mt-1">{errors.locality}</p>}
         </div>
       </div>
 
-      {/* Full Street Address */}
+      {/* Locality / Landmark Selector with Permanent Custom Add */}
+      <div ref={localityContainerRef} className="relative">
+        <label className="text-sm font-semibold text-gray-700 block mb-1.5">
+          Locality / Landmark
+        </label>
+        <div className="relative">
+          <input
+            type="text"
+            maxLength={100}
+            placeholder={
+              effectiveCityId
+                ? `Search or add locality / landmark in ${value.city || "selected city"}`
+                : "Select a city first, or type a locality / landmark"
+            }
+            value={value.locality}
+            onFocus={() => setLocalityDropdownOpen(true)}
+            onChange={(e) => {
+              onChange("locality", e.target.value);
+              setLocalityFeedback("");
+              setLocalityAddError("");
+              setLocalityDropdownOpen(true);
+            }}
+            className={`${inputBase} pr-10`}
+          />
+          <button
+            type="button"
+            onClick={() => setLocalityDropdownOpen((v) => !v)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+            aria-label="Toggle localities"
+          >
+            {loadingLocalities ? (
+              <Loader2 size={15} className="animate-spin text-[#FF6E04]" />
+            ) : (
+              <ChevronDown size={15} />
+            )}
+          </button>
+        </div>
+
+        {localityDropdownOpen && (
+          <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-56 overflow-y-auto divide-y divide-gray-50">
+            {loadingLocalities ? (
+              <p className="px-3.5 py-3 text-xs text-gray-400 text-center">
+                Loading localities for {value.city}...
+              </p>
+            ) : (
+              <>
+                {localityOptions.map((loc) => (
+                  <button
+                    key={loc.id || loc.name}
+                    type="button"
+                    onClick={() => {
+                      onChange("locality", loc.name);
+                      if (!value.pincode && loc.pincodes && loc.pincodes[0] && /^\d{6}$/.test(loc.pincodes[0])) {
+                        onChange("pincode", loc.pincodes[0]);
+                      }
+                      setLocalityDropdownOpen(false);
+                      setLocalityFeedback("");
+                      setLocalityAddError("");
+                    }}
+                    className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-orange-50 hover:text-[#FF6E04] transition cursor-pointer ${
+                      loc.name.toLowerCase() === trimmedLocality.toLowerCase()
+                        ? "bg-orange-50 text-[#FF6E04] font-semibold"
+                        : "text-gray-700"
+                    }`}
+                  >
+                    <span>{loc.name}</span>
+                    {loc.pincodes && loc.pincodes[0] && (
+                      <span className="text-[10px] text-gray-400 tabular-nums">
+                        {loc.pincodes[0]}
+                      </span>
+                    )}
+                  </button>
+                ))}
+
+                {effectiveCityId && trimmedLocality.length >= 2 && !hasExactLocalityMatch && (
+                  <button
+                    type="button"
+                    disabled={addingLocality}
+                    onClick={handleAddLocalityPermanently}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#FF6E04] bg-orange-50/60 hover:bg-orange-100/80 flex items-center gap-2 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {addingLocality ? (
+                      <Loader2 size={14} className="animate-spin shrink-0" />
+                    ) : (
+                      <Plus size={14} className="shrink-0" />
+                    )}
+                    <span>
+                      Add &ldquo;{trimmedLocality}&rdquo; permanently to {value.city || "this city"}
+                    </span>
+                  </button>
+                )}
+
+                {localityOptions.length === 0 && (!effectiveCityId || trimmedLocality.length < 2) && (
+                  <p className="px-3.5 py-3 text-xs text-gray-400 text-center">
+                    {effectiveCityId
+                      ? "No saved localities yet — type a locality or landmark to add it permanently."
+                      : "Please select a city to browse saved localities."}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {localityFeedback && (
+          <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1">
+            <Check size={12} /> {localityFeedback}
+          </p>
+        )}
+        {localityAddError && (
+          <p className="text-[11px] text-amber-600 mt-1">{localityAddError}</p>
+        )}
+        {!localityFeedback && !localityAddError && !errors.locality && (
+          <p className="text-[11px] text-gray-400 mt-1">
+            Choose an existing area or enter a new locality / landmark — new entries are saved permanently for future listings.
+          </p>
+        )}
+        {errors.locality && <p className="text-xs text-red-500 mt-1">{errors.locality}</p>}
+      </div>
+
+      {/* Full Street Address (Max 80 chars) */}
       {showAddress && (
         <div>
-          <label className="text-sm font-semibold text-gray-700 block mb-1.5">
-            Complete Street / Landmark Address <span className="text-red-500">*</span>
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-sm font-semibold text-gray-700">
+              Complete Street Address {addressRequired && <span className="text-red-500">*</span>}
+            </label>
+            <span
+              className={`text-[11px] font-semibold tabular-nums ${
+                value.address.length >= ADDRESS_MAX_LENGTH
+                  ? "text-red-500"
+                  : value.address.length >= ADDRESS_MAX_LENGTH - 10
+                    ? "text-amber-600"
+                    : "text-gray-400"
+              }`}
+            >
+              {value.address.length} / {ADDRESS_MAX_LENGTH}
+            </span>
+          </div>
           <textarea
             rows={2}
-            placeholder="Building No., Floor, Street Name, Near Landmark, PIN Code"
+            maxLength={ADDRESS_MAX_LENGTH}
+            placeholder="House/Building No., Floor, Street Name (max 80 characters)"
             value={value.address}
-            onChange={(e) => onChange("address", e.target.value)}
-            className={`${inputBase} resize-y`}
+            onChange={(e) => onChange("address", e.target.value.slice(0, ADDRESS_MAX_LENGTH))}
+            className={`${inputBase} resize-none`}
           />
           {(errors.address || errors.businessAddress) && (
             <p className="text-xs text-red-500 mt-1">

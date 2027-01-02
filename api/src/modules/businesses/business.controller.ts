@@ -161,6 +161,12 @@ function normalizeBusinessPayload(body: Record<string, any>): Record<string, any
   const locality = body["locality"];
   if (locality !== undefined) result["locality"] = locality;
 
+  const pincode = pickField(body, "pincode", "pinCode", "pin_code", "postalCode", "postal_code");
+  if (pincode !== undefined) {
+    const cleanPin = pincode !== null && String(pincode).trim() ? String(pincode).trim() : null;
+    result["pincode"] = cleanPin;
+  }
+
   const seo = body["seo"];
   if (seo !== undefined) {
     result["seo"] = seo;

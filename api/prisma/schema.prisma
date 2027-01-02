@@ -538,6 +538,7 @@ model BusinessListing {
   businessName    String // Legacy: business_name
   slug            String    @unique // Legacy: slug
   businessAddress String // Legacy: business_address
+  pincode         String? // 6-digit Indian postal PIN code
   description     String // Legacy: ad_description
   establishedYear Int? // Legacy: est_year (Year founded)
   taxNumber       String? // Legacy: gst_no (Indian GSTIN / Tax ID)
@@ -758,6 +759,7 @@ model JobListing {
   city         Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
   area         String?
   address      String?
+  pincode      String? // 6-digit Indian postal PIN code
   isRemote     Boolean   @default(false)
   localities   String[]  @default([])
   gender       String    @default("any") // male, female, any
@@ -948,6 +950,7 @@ model PropertyListing {
 
   address  String?
   locality String?
+  pincode  String? // 6-digit Indian postal PIN code
   mapLat   Float?
   mapLng   Float?
 
@@ -1052,6 +1055,7 @@ model MarketplaceListing {
   alternateMobileNumber String?
   locality              String?
   address               String?
+  pincode               String? // 6-digit Indian postal PIN code
   cityId                Int?
   city                  Location? @relation(fields: [cityId], references: [id], onDelete: SetNull)
 

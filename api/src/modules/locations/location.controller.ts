@@ -73,9 +73,33 @@ export async function createState(req: Request, res: Response): Promise<void> {
 export async function listLocations(req: Request, res: Response): Promise<void> {
   const type = req.query["type"] as "STATE" | "CITY" | "LOCALITY" | undefined;
   const parentId = req.query["parentId"] ? Number(req.query["parentId"]) : undefined;
+  const search = typeof req.query["search"] === "string" ? req.query["search"] : undefined;
+  const limit = req.query["limit"] ? Number(req.query["limit"]) : undefined;
 
-  const locations = await locationService.listLocations(type, parentId);
+  const locations = await locationService.listLocations(type, parentId, search, limit);
   sendSuccess(res, locations, "Locations retrieved successfully");
+}
+
+export async function createOrEnsureLocality(req: Request, res: Response): Promise<void> {
+  const cityId = Number(req.body?.cityId ?? req.body?.parentId);
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const pincode = typeof req.body?.pincode === "string" ? req.body.pincode.trim() : undefined;
+
+  if (!Number.isInteger(cityId) || cityId <= 0) {
+    res.status(400).json({ success: false, message: "Valid cityId is required" });
+    return;
+  }
+  if (name.length < 2 || name.length > 100) {
+    res.status(400).json({ success: false, message: "Locality name must be between 2 and 100 characters" });
+    return;
+  }
+
+  const loc = await locationService.ensureLocality(cityId, name, pincode);
+  if (!loc) {
+    res.status(404).json({ success: false, message: "Selected city was not found" });
+    return;
+  }
+  sendSuccess(res, loc, "Locality saved successfully", 201);
 }
 
 export async function getLocationByIdOrSlug(req: Request, res: Response): Promise<void> {

@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { BUSINESS_HAS_MEDIA_WHERE } from "../../common/utils/plan-access.js";
 import { NotFoundError, BadRequestError } from "../../common/errors/app-error.js";
 import { ensureSeoPageForListing } from "../surls/surl.service.js";
+import { locationRepository } from "../locations/location.repository.js";
 import type {
   CreateBusinessListingInput,
   UpdateBusinessListingInput,
@@ -142,6 +143,9 @@ export class BusinessService {
     }
 
     const created = await this.repo.create(input);
+    if (created.cityId && input.locality) {
+      locationRepository.ensureLocality(created.cityId, input.locality, input.pincode).catch(() => {});
+    }
     if (created.status === "APPROVED" && created.isPublished) {
       ensureSeoPageForListing("business", created.categoryId, created.cityId).catch(() => {});
     }
@@ -150,12 +154,20 @@ export class BusinessService {
 
   async updateListing(id: number, input: UpdateBusinessListingInput) {
     await this.getListing(id);
-    return this.repo.update(id, input);
+    const updated = await this.repo.update(id, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async updateListingStep(identifier: string | number, step: number, input: UpdateBusinessListingInput) {
     const listing = await this.getListing(identifier);
-    return this.repo.updateStep(listing.id, step, input);
+    const updated = await this.repo.updateStep(listing.id, step, input);
+    if (updated.cityId && input.locality) {
+      locationRepository.ensureLocality(updated.cityId, input.locality, input.pincode ?? updated.pincode).catch(() => {});
+    }
+    return updated;
   }
 
   async upsertAdditionalFields(identifier: string | number, additionalFields: any) {

@@ -7,11 +7,13 @@ import {
   listStates,
   createCity,
   createState,
+  createOrEnsureLocality,
   getLocationByIdOrSlug,
   createLocation,
   updateLocation,
   deleteLocation,
 } from "./location.controller.js";
+import { requireAuth } from "../../middleware/auth.js";
 import { validateRequest } from "../../middleware/validate-request.js";
 import {
   getLocationParamsSchema,
@@ -26,6 +28,7 @@ locationRouter.get("/", asyncHandler(listLocations));
 locationRouter.get("/admin", asyncHandler(listLocationsAdmin));
 locationRouter.get("/states-summary", asyncHandler(listStatesSummary));
 locationRouter.get("/cities", asyncHandler(listCities));
+locationRouter.post("/localities", requireAuth, asyncHandler(createOrEnsureLocality));
 locationRouter.post("/cities", validateRequest({ body: createLocationSchema }), asyncHandler(createCity));
 locationRouter.delete("/cities/:id", asyncHandler(deleteLocation));
 locationRouter.get("/states", asyncHandler(listStates));

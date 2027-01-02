@@ -705,3 +705,20 @@ export const fetchCategoryFeaturesAndFields = cache(async (
     },
   };
 });
+
+export interface PublicLiveCounts {
+  totalLiveAds: number;
+  businesses: number;
+  jobs: number;
+  properties: number;
+  marketplace: number;
+}
+
+export const fetchPublicLiveCounts = cache(async (): Promise<PublicLiveCounts | null> => {
+  const res = await serverGet<PublicLiveCounts>("/stats/public/live-counts", undefined, {
+    revalidate: 300,
+    skipCookies: true,
+  });
+  if (!res.ok || !res.data || typeof res.data.totalLiveAds !== "number") return null;
+  return res.data;
+});

@@ -378,6 +378,54 @@ export const catalogService = {
     return created;
   },
 
+  async getLocalitiesByCity(
+    cityId: number | string,
+    search?: string
+  ): Promise<Array<{ id: number; name: string; slug: string; pincodes: string[] }>> {
+    const numericId = Number(cityId);
+    if (!Number.isInteger(numericId) || numericId <= 0) return [];
+    try {
+      const params: Record<string, string | number> = {
+        type: "LOCALITY",
+        parentId: numericId,
+        limit: 100,
+      };
+      if (search && search.trim()) params.search = search.trim();
+      const raw = await apiClient.get<any[]>("/locations", params);
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((item) => item && item.name)
+        .map((item) => ({
+          id: Number(item.id),
+          name: String(item.name),
+          slug: String(item.slug || ""),
+          pincodes: Array.isArray(item.pincodes) ? item.pincodes.map(String) : [],
+        }));
+    } catch {
+      return [];
+    }
+  },
+
+  async ensureLocality(
+    cityId: number | string,
+    name: string,
+    pincode?: string
+  ): Promise<{ id: number; name: string; slug: string; pincodes: string[] } | null> {
+    const numericId = Number(cityId);
+    const cleanName = name.trim();
+    if (!Number.isInteger(numericId) || numericId <= 0 || cleanName.length < 2) return null;
+    const payload: Record<string, unknown> = { cityId: numericId, name: cleanName };
+    if (pincode && /^\d{6}$/.test(pincode.trim())) payload.pincode = pincode.trim();
+    const created = await apiClient.post<any>("/locations/localities", payload);
+    if (!created || !created.name) return null;
+    return {
+      id: Number(created.id),
+      name: String(created.name),
+      slug: String(created.slug || ""),
+      pincodes: Array.isArray(created.pincodes) ? created.pincodes.map(String) : [],
+    };
+  },
+
   async updateLocation(
     id: number | string,
     input: Partial<{
