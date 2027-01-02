@@ -185,7 +185,7 @@ function AdminSeoPagesContent() {
         status: statusFilter,
         search: debouncedSearch || undefined,
         page,
-        limit: 25,
+        limit: 50,
       });
       setRows(Array.isArray(res?.pages) ? res.pages : []);
       setTotal(Number(res?.total || 0));

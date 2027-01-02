@@ -41,7 +41,7 @@ export default function AdminUsersPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(50);
   const [loading, setLoading] = useState(true);
 
   const [searchInput, setSearchInput] = useState("");

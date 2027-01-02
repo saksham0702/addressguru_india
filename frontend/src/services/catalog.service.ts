@@ -285,6 +285,147 @@ export const catalogService = {
     return { id: `state-${Date.now()}`, name: input.name, slug: input.slug || input.name.toLowerCase() };
   },
 
+  async getAdminLocations(params: {
+    type: "STATE" | "CITY" | "LOCALITY";
+    page?: number;
+    limit?: number;
+    search?: string;
+    state?: string;
+    stateId?: number;
+    cityId?: number;
+    filter?: "all" | "popular" | "active" | "inactive";
+    sortBy?: "default" | "name_asc" | "name_desc" | "popular" | "order";
+  }): Promise<{
+    items: Array<{
+      id: number;
+      name: string;
+      slug: string;
+      type: "STATE" | "CITY" | "LOCALITY";
+      parentId: number | null;
+      parentName: string | null;
+      stateName: string | null;
+      isPopular: boolean;
+      displayOrder: number;
+      isDefault: boolean;
+      status: boolean;
+      pincodes: string[];
+      metaTitle: string;
+      metaDescription: string;
+      childCount: number;
+      listingCount: number;
+    }>;
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    counts: {
+      states: number;
+      cities: number;
+      localities: number;
+      popularCities: number;
+      active: number;
+      inactive: number;
+    };
+  }> {
+    const query: Record<string, string | number> = {
+      type: params.type,
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+    };
+    if (params.search?.trim()) query.search = params.search.trim();
+    if (params.state && params.state !== "all") query.state = params.state;
+    if (params.stateId) query.stateId = params.stateId;
+    if (params.cityId) query.cityId = params.cityId;
+    if (params.filter && params.filter !== "all") query.filter = params.filter;
+    if (params.sortBy && params.sortBy !== "default") query.sortBy = params.sortBy;
+    return apiClient.get("/locations/admin", query);
+  },
+
+  async getStatesSummary(): Promise<
+    Array<{
+      id: number;
+      name: string;
+      slug: string;
+      status: boolean;
+      displayOrder: number;
+      citiesCount: number;
+      popularCitiesCount: number;
+      activeCitiesCount: number;
+      inactiveCitiesCount: number;
+      localitiesCount: number;
+    }>
+  > {
+    if (!ENV.USE_MOCK_DATA) {
+      return apiClient.get("/locations/states-summary");
+    }
+    return [];
+  },
+
+  async createLocation(input: {
+    name: string;
+    slug?: string;
+    type: "STATE" | "CITY" | "LOCALITY";
+    parentId?: number | null;
+    stateName?: string | null;
+    isPopular?: boolean;
+    displayOrder?: number;
+    status?: boolean;
+    metaTitle?: string | null;
+    metaDescription?: string | null;
+  }) {
+    const created = await apiClient.post<any>("/locations", input);
+    citiesCache = null;
+    return created;
+  },
+
+  async updateLocation(
+    id: number | string,
+    input: Partial<{
+      name: string;
+      slug: string;
+      parentId: number | null;
+      stateName: string | null;
+      isPopular: boolean;
+      displayOrder: number;
+      status: boolean;
+      metaTitle: string | null;
+      metaDescription: string | null;
+    }>
+  ) {
+    const updated = await apiClient.patch<any>(`/locations/${id}`, input);
+    citiesCache = null;
+    return updated;
+  },
+
+  async deleteLocation(id: number | string) {
+    await apiClient.delete(`/locations/${id}`);
+    citiesCache = null;
+    return true;
+  },
+
+  async getFeaturesPaginated(params: {
+    type?: "FACILITY" | "SERVICE" | "COURSE" | "PAYMENT_MODE";
+    page?: number;
+    limit?: number;
+    search?: string;
+  }): Promise<{
+    items: Array<{ id: number; name: string; slug: string; type: string; isActive: boolean; createdAt: string }>;
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    countsByType: Record<string, number>;
+  }> {
+    const query: Record<string, string | number> = {
+      paginated: "true",
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+    };
+    if (params.type) query.type = params.type;
+    if (params.search?.trim()) query.search = params.search.trim();
+    return apiClient.get("/features", query);
+  },
+
   // Plans (deduplicated & cached 5m)
   async getPlans(planType?: string): Promise<Plan[]> {
     const normalizedType = planType ? planType.toUpperCase() : undefined;
@@ -1057,7 +1198,7 @@ export const catalogService = {
       categorySlug: "business-guides",
       excerpt: input.excerpt || "",
       content: input.content || "",
-      coverImage: input.coverImage || "/assets/Png/popularService/bigImg.png",
+      coverImage: input.coverImage || "/assets/Png/popularService/bigImg.webp",
       author: "You",
       readTime: "3 min read",
       tags: Array.isArray(input.tags) ? input.tags : [],

@@ -24,6 +24,7 @@ import CategoryListingStatsModal from "@/components/admin/CategoryListingStatsMo
 import CreateCategoryWizardModal from "@/components/admin/CreateCategoryWizardModal";
 import { Category } from "@/types";
 import { CategoryVisual } from "@/components/common/CategoryVisual";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 const TYPES = [
   { key: "business", label: "Business" },
@@ -40,6 +41,8 @@ export default function AdminCategoriesPage() {
   const [listingStatusFilter, setListingStatusFilter] = useState<"all" | "with_listings" | "empty">("all");
   const [defaultCityId, setDefaultCityId] = useState("");
   const [sortBy, setSortBy] = useState<"default" | "most_listings" | "least_listings" | "most_views" | "name_asc">("default");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
   const [createOpen, setCreateOpen] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
@@ -123,12 +126,20 @@ export default function AdminCategoriesPage() {
     return filtered;
   }, [categories, localDeleted, activeType, search, listingStatusFilter, sortBy, defaultCityId, selectedCityByCat, listingCounts]);
 
+  const totalPages = Math.max(1, Math.ceil(visible.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedCategories = useMemo(
+    () => visible.slice((safePage - 1) * perPage, safePage * perPage),
+    [visible, safePage, perPage]
+  );
+
   const resetFilters = () => {
     setSearch("");
     setListingStatusFilter("all");
     setDefaultCityId("");
     setSortBy("default");
     setSelectedCityByCat({});
+    setPage(1);
   };
 
   return (
@@ -199,6 +210,7 @@ export default function AdminCategoriesPage() {
                   onClick={() => {
                     setActiveType(t.key);
                     setSelectedCityByCat({});
+                    setPage(1);
                   }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
                     activeType === t.key
@@ -214,7 +226,10 @@ export default function AdminCategoriesPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search categories..."
               className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-[#FF6E04] sm:w-64"
             />
@@ -223,7 +238,10 @@ export default function AdminCategoriesPage() {
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <select
               value={listingStatusFilter}
-              onChange={(e) => setListingStatusFilter(e.target.value as any)}
+              onChange={(e) => {
+                setListingStatusFilter(e.target.value as any);
+                setPage(1);
+              }}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:border-[#FF6E04]"
               aria-label="Filter by listing count"
             >
@@ -237,6 +255,7 @@ export default function AdminCategoriesPage() {
               onChange={(e) => {
                 setDefaultCityId(e.target.value);
                 setSelectedCityByCat({});
+                setPage(1);
               }}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:border-[#FF6E04] max-w-[180px]"
               aria-label="Filter counts by city"
@@ -251,7 +270,10 @@ export default function AdminCategoriesPage() {
 
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) => {
+                setSortBy(e.target.value as any);
+                setPage(1);
+              }}
               className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:border-[#FF6E04]"
               aria-label="Sort categories"
             >
@@ -297,7 +319,7 @@ export default function AdminCategoriesPage() {
                   </td>
                 </tr>
               ) : (
-                visible.map((cat, idx) => {
+                paginatedCategories.map((cat, idx) => {
                   const selectedCityId = selectedCityByCat[cat.id] ?? defaultCityId;
                   const selectedCityName = selectedCityId
                     ? cities.find((c) => String(c.id) === selectedCityId)?.name || "Selected City"
@@ -307,7 +329,7 @@ export default function AdminCategoriesPage() {
 
                   return (
                     <tr key={cat.id} className="hover:bg-slate-50 transition">
-                      <td className="py-3.5 px-5 font-mono text-slate-400">{idx + 1}</td>
+                      <td className="py-3.5 px-5 font-mono text-slate-400">{(safePage - 1) * perPage + idx + 1}</td>
                       <td className="py-3.5 px-5">
                         <p className="font-bold text-slate-900">{cat.name}</p>
                         <p className="text-[11px] font-mono text-blue-600">/{cat.slug}</p>
@@ -450,6 +472,22 @@ export default function AdminCategoriesPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70">
+          <AdminPaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={visible.length}
+            entriesPerPage={perPage}
+            itemLabel="categories"
+            entriesOptions={[25, 50, 100]}
+            onEntriesPerPageChange={(n) => {
+              setPerPage(n);
+              setPage(1);
+            }}
+            onPageChange={(p) => setPage(p)}
+          />
         </div>
       </div>
 

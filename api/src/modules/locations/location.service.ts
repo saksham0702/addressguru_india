@@ -1,4 +1,4 @@
-import { locationRepository, LocationRepository } from "./location.repository.js";
+import { locationRepository, LocationRepository, type AdminLocationQuery } from "./location.repository.js";
 import { NotFoundError } from "../../common/errors/app-error.js";
 import type { CreateLocationInput, UpdateLocationInput } from "./location.types.js";
 
@@ -12,6 +12,14 @@ export class LocationService {
     limit?: number
   ) {
     return this.repo.findAll(type, parentId, search, limit);
+  }
+
+  async listAdmin(query: AdminLocationQuery) {
+    return this.repo.findAdminPaginated(query);
+  }
+
+  async getStatesSummary() {
+    return this.repo.getStatesSummary();
   }
 
   async getLocation(idOrSlug: string | number, parentId?: number) {

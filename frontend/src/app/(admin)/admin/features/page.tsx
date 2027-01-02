@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Plus, Pencil, Trash2, Search, Loader2 } from "lucide-react";
 import { PlatformFeature } from "@/types";
-import { useAdminContext } from "@/components/admin/AdminContext";
 import { useToast } from "@/providers/ToastProvider";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
 import { apiClient } from "@/lib/http/apiClient";
+import { catalogService } from "@/services/catalog.service";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
-const FEATURE_TYPE_TO_API: Record<PlatformFeature["type"], string> = {
+type ApiFeatureType = "FACILITY" | "SERVICE" | "COURSE" | "PAYMENT_MODE";
+
+const FEATURE_TYPE_TO_API: Record<PlatformFeature["type"], ApiFeatureType> = {
   facilities: "FACILITY",
   services: "SERVICE",
   courses: "COURSE",
@@ -17,33 +20,84 @@ const FEATURE_TYPE_TO_API: Record<PlatformFeature["type"], string> = {
 
 const TABS: {
   key: PlatformFeature["type"];
+  apiType: ApiFeatureType;
   label: string;
   singular: string;
 }[] = [
-  { key: "facilities", label: "Facilities", singular: "Facility" },
-  { key: "services", label: "Services", singular: "Service" },
-  { key: "courses", label: "Courses", singular: "Course" },
-  { key: "paymentModes", label: "Payment Modes", singular: "Payment Mode" },
+  { key: "facilities", apiType: "FACILITY", label: "Facilities", singular: "Facility" },
+  { key: "services", apiType: "SERVICE", label: "Services", singular: "Service" },
+  { key: "courses", apiType: "COURSE", label: "Courses", singular: "Course" },
+  { key: "paymentModes", apiType: "PAYMENT_MODE", label: "Payment Modes", singular: "Payment Mode" },
 ];
 
 export default function AdminFeaturesPage() {
-  const { features, setFeatures } = useAdminContext();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<PlatformFeature["type"]>("facilities");
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
+
+  const [items, setItems] = useState<PlatformFeature[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [countsByType, setCountsByType] = useState<Record<string, number>>({
+    FACILITY: 0,
+    SERVICE: 0,
+    COURSE: 0,
+    PAYMENT_MODE: 0,
+  });
+  const [loading, setLoading] = useState(true);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<PlatformFeature | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [descInput, setDescInput] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<PlatformFeature | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
   const currentTab = TABS.find((t) => t.key === activeTab) || TABS[0];
-  const visible = features.filter(
-    (f) =>
-      f.type === activeTab &&
-      f.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
-  );
+
+  const loadFeatures = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await catalogService.getFeaturesPaginated({
+        type: currentTab.apiType,
+        page,
+        limit: perPage,
+        search: debouncedSearch || undefined,
+      });
+      setItems(
+        (res?.items || []).map((f) => ({
+          id: String(f.id),
+          name: f.name,
+          type: activeTab,
+          description: "",
+          createdAt: f.createdAt,
+        }))
+      );
+      setTotal(Number(res?.total ?? 0));
+      setTotalPages(Math.max(1, Number(res?.totalPages ?? 1)));
+      if (res?.countsByType) setCountsByType(res.countsByType);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load features", "error");
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentTab.apiType, activeTab, page, perPage, debouncedSearch, showToast]);
+
+  useEffect(() => {
+    loadFeatures();
+  }, [loadFeatures]);
 
   const openCreate = () => {
     setEditing(null);
@@ -65,37 +119,19 @@ export default function AdminFeaturesPage() {
 
     try {
       if (editing) {
-        const updated = await apiClient.put<any>(`/features/${editing.id}`, {
+        await apiClient.put<any>(`/features/${editing.id}`, {
           name: nameInput.trim(),
         });
-        setFeatures((prev) =>
-          prev.map((x) =>
-            x.id === editing.id
-              ? {
-                  ...x,
-                  name: updated?.name || nameInput.trim(),
-                  description: descInput.trim(),
-                }
-              : x
-          )
-        );
         showToast(`Updated ${currentTab.singular}: "${nameInput.trim()}"`);
       } else {
-        const created = await apiClient.post<any>("/features", {
+        await apiClient.post<any>("/features", {
           name: nameInput.trim(),
           type: FEATURE_TYPE_TO_API[activeTab],
         });
-        const next: PlatformFeature = {
-          id: String(created?.id ?? `feat-${Date.now()}`),
-          name: created?.name || nameInput.trim(),
-          type: activeTab,
-          description: descInput.trim(),
-          createdAt: created?.createdAt || new Date().toISOString(),
-        };
-        setFeatures((prev) => [next, ...prev]);
-        showToast(`Added ${currentTab.singular}: "${next.name}"`);
+        showToast(`Added ${currentTab.singular}: "${nameInput.trim()}"`);
       }
       setModalOpen(false);
+      await loadFeatures();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to save feature", "error");
     }
@@ -103,12 +139,11 @@ export default function AdminFeaturesPage() {
 
   return (
     <div className="w-full bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6">
-      {/* Header matching AE add-feature/feature.js */}
       <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
         <div>
           <h1 className="text-lg font-bold text-gray-900">Manage Platform Features</h1>
           <p className="text-xs text-gray-500">
-            Configure reusable Facilities, Services, Courses, and Payment Modes across India categories
+            Configure reusable Facilities, Services, Courses, and Payment Modes (50/page server-side)
           </p>
         </div>
 
@@ -134,11 +169,11 @@ export default function AdminFeaturesPage() {
         </div>
       </div>
 
-      {/* Centered Tabs Bar matching AE */}
+      {/* Tabs Bar */}
       <div className="flex justify-center">
         <div className="flex flex-wrap bg-gray-100 p-1 rounded-xl gap-1">
           {TABS.map((tab) => {
-            const count = features.filter((f) => f.type === tab.key).length;
+            const count = countsByType[tab.apiType] ?? 0;
             return (
               <button
                 key={tab.key}
@@ -146,6 +181,8 @@ export default function AdminFeaturesPage() {
                 onClick={() => {
                   setActiveTab(tab.key);
                   setSearchTerm("");
+                  setDebouncedSearch("");
+                  setPage(1);
                 }}
                 className={`px-5 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
                   activeTab === tab.key
@@ -153,7 +190,7 @@ export default function AdminFeaturesPage() {
                     : "text-gray-500 hover:text-gray-800"
                 }`}
               >
-                {tab.label} ({count})
+                {tab.label} ({count.toLocaleString("en-IN")})
               </button>
             );
           })}
@@ -161,19 +198,24 @@ export default function AdminFeaturesPage() {
       </div>
 
       {/* Items Grid */}
-      {visible.length === 0 ? (
+      {loading ? (
+        <div className="py-16 text-center text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl">
+          <Loader2 size={22} className="animate-spin mx-auto mb-2 text-indigo-500" />
+          Loading {currentTab.label.toLowerCase()}...
+        </div>
+      ) : items.length === 0 ? (
         <div className="py-16 text-center text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl">
           No {currentTab.label.toLowerCase()} found.
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {visible.map((item) => (
+          {items.map((item) => (
             <div
               key={item.id}
               className="p-4 rounded-xl border border-gray-200 bg-slate-50/50 hover:border-indigo-200 hover:bg-white transition flex items-start justify-between gap-3"
             >
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">{item.name}</h3>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-gray-900 break-words">{item.name}</h3>
                 {item.description && (
                   <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>
                 )}
@@ -202,6 +244,23 @@ export default function AdminFeaturesPage() {
           ))}
         </div>
       )}
+
+      {/* Server-side Pagination */}
+      <div className="pt-2 border-t border-gray-100">
+        <AdminPaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalItems={total}
+          entriesPerPage={perPage}
+          itemLabel={currentTab.label.toLowerCase()}
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
+      </div>
 
       <Modal
         isOpen={modalOpen}
@@ -234,7 +293,7 @@ export default function AdminFeaturesPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="px-4 py-2 rounded-lg border border-gray-200 font-semibold"
+              className="px-4 py-2 rounded-lg border border-gray-200 font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -259,8 +318,8 @@ export default function AdminFeaturesPage() {
           if (!deleteTarget) return;
           try {
             await apiClient.delete(`/features/${deleteTarget.id}`);
-            setFeatures((prev) => prev.filter((x) => x.id !== deleteTarget.id));
             showToast(`Deleted "${deleteTarget.name}"`, "info");
+            await loadFeatures();
           } catch (err) {
             showToast(err instanceof Error ? err.message : "Failed to delete feature", "error");
           } finally {

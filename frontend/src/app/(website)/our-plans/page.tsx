@@ -160,8 +160,12 @@ export default function OurPlansPage() {
                   <p className="text-xs leading-relaxed mb-3">&ldquo;{r.text}&rdquo;</p>
                   <h4 className="font-bold text-xs">{r.name}</h4>
                   <img
-                    src="/assets/our-plans/sliderimg.png"
+                    src="/assets/our-plans/sliderimg.webp"
                     alt={r.name}
+                    width={48}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
                     className="w-12 h-12 rounded-full object-cover border-2 border-white mt-3"
                   />
                 </div>

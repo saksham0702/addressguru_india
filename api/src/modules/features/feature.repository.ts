@@ -13,6 +13,64 @@ export class FeatureRepository {
     });
   }
 
+  async findPaginated(params: {
+    type?: "FACILITY" | "SERVICE" | "COURSE" | "PAYMENT_MODE" | undefined;
+    isActive?: boolean | undefined;
+    search?: string | undefined;
+    page: number;
+    limit: number;
+  }) {
+    const { type, isActive, search, page, limit } = params;
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(200, Math.max(1, limit));
+    const skip = (safePage - 1) * safeLimit;
+    const cleanSearch = search?.trim() || "";
+
+    const where: any = { isDeleted: false };
+    if (type) where.type = type;
+    if (isActive !== undefined) where.isActive = isActive;
+    if (cleanSearch) {
+      where.OR = [
+        { name: { contains: cleanSearch, mode: "insensitive" } },
+        { slug: { contains: cleanSearch, mode: "insensitive" } },
+      ];
+    }
+
+    const [items, total, grouped] = await Promise.all([
+      prisma.feature.findMany({
+        where,
+        orderBy: { name: "asc" },
+        skip,
+        take: safeLimit,
+      }),
+      prisma.feature.count({ where }),
+      prisma.feature.groupBy({
+        by: ["type"],
+        where: { isDeleted: false },
+        _count: { id: true },
+      }),
+    ]);
+
+    const countsByType: Record<string, number> = {
+      FACILITY: 0,
+      SERVICE: 0,
+      COURSE: 0,
+      PAYMENT_MODE: 0,
+    };
+    for (const g of grouped) {
+      countsByType[g.type] = g._count.id;
+    }
+
+    return {
+      items,
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+      countsByType,
+    };
+  }
+
   async findById(id: number) {
     return prisma.feature.findFirst({
       where: { id, isDeleted: false },

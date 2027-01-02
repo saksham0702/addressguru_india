@@ -9,6 +9,16 @@ export class FeatureService {
     return this.repo.findAll(type, isActive);
   }
 
+  async listFeaturesPaginated(params: {
+    type?: "FACILITY" | "SERVICE" | "COURSE" | "PAYMENT_MODE" | undefined;
+    isActive?: boolean | undefined;
+    search?: string | undefined;
+    page: number;
+    limit: number;
+  }) {
+    return this.repo.findPaginated(params);
+  }
+
   async getFeature(idOrSlug: string | number) {
     const isNum = !Number.isNaN(Number(idOrSlug));
     const feature = isNum

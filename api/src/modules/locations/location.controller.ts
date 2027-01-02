@@ -2,6 +2,44 @@ import type { Request, Response } from "express";
 import { locationService } from "./location.service.js";
 import { sendSuccess } from "../../common/utils/response.js";
 
+export async function listLocationsAdmin(req: Request, res: Response): Promise<void> {
+  const rawType = typeof req.query["type"] === "string" ? req.query["type"].toUpperCase() : "CITY";
+  const type: "STATE" | "CITY" | "LOCALITY" =
+    rawType === "STATE" || rawType === "LOCALITY" ? rawType : "CITY";
+  const page = Math.max(1, Number(req.query["page"]) || 1);
+  const limit = Math.min(200, Math.max(1, Number(req.query["limit"]) || 50));
+  const search = typeof req.query["search"] === "string" ? req.query["search"].trim() : undefined;
+  const stateName = typeof req.query["state"] === "string" ? req.query["state"].trim() : undefined;
+  const stateId = req.query["stateId"] ? Number(req.query["stateId"]) : undefined;
+  const cityId = req.query["cityId"] ? Number(req.query["cityId"]) : undefined;
+  const rawFilter = typeof req.query["filter"] === "string" ? req.query["filter"].toLowerCase() : "all";
+  const filter: "all" | "popular" | "active" | "inactive" =
+    rawFilter === "popular" || rawFilter === "active" || rawFilter === "inactive" ? rawFilter : "all";
+  const rawSort = typeof req.query["sortBy"] === "string" ? req.query["sortBy"].toLowerCase() : "default";
+  const sortBy: "default" | "name_asc" | "name_desc" | "popular" | "order" =
+    rawSort === "name_asc" || rawSort === "name_desc" || rawSort === "popular" || rawSort === "order"
+      ? rawSort
+      : "default";
+
+  const result = await locationService.listAdmin({
+    type,
+    page,
+    limit,
+    search,
+    stateName,
+    stateId: Number.isFinite(stateId) ? stateId : undefined,
+    cityId: Number.isFinite(cityId) ? cityId : undefined,
+    filter,
+    sortBy,
+  });
+  sendSuccess(res, result, "Admin locations retrieved successfully");
+}
+
+export async function listStatesSummary(_req: Request, res: Response): Promise<void> {
+  const summary = await locationService.getStatesSummary();
+  sendSuccess(res, summary, "States summary retrieved successfully");
+}
+
 export async function listCities(req: Request, res: Response): Promise<void> {
   const parentId = req.query["parentId"] ? Number(req.query["parentId"]) : undefined;
   const search = typeof req.query["search"] === "string" ? req.query["search"] : undefined;

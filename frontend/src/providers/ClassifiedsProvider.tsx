@@ -92,9 +92,9 @@ export function ClassifiedsProvider({
     pathname.startsWith("/admin/login");
   const isDashboardRoute = pathname.startsWith("/dashboard");
 
-  // Keep SSR's popular + top 40 cities immediately — NEVER eagerly download all 11,424 cities (1.94 MB) on public pages.
-  // Only load full cities on /admin/cities, and full categories (with iconSvg/iconPng/image) on /admin/categories* & /admin/customization.
-  const isAdminCitiesPage = pathname.startsWith("/admin/cities");
+  // Keep SSR's popular + top 40 cities immediately — NEVER eagerly download all 11,424 cities (1.94 MB).
+  // /admin/cities now uses server-side 50/page pagination via GET /locations/admin.
+  // Only load full categories (with iconSvg/iconPng/image) on /admin/categories* & /admin/customization.
   const isAdminCategoriesVisualRoute =
     pathname.startsWith("/admin/categories") || pathname.startsWith("/admin/customization");
   const catalogLoadedRef = useRef(initialCategories.length > 0);
@@ -102,7 +102,6 @@ export function ClassifiedsProvider({
     initialCategories.some((c) => Boolean(c.iconSvg || c.iconPng || c.image))
   );
   const citiesLoadedRef = useRef(initialCities.length > 0);
-  const fullCitiesLoadedRef = useRef(initialCities.length > 200);
   const mineLoadedUserRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -116,8 +115,7 @@ export function ClassifiedsProvider({
         !catalogLoadedRef.current ||
         (isAdminCategoriesVisualRoute && !fullCategoriesLoadedRef.current);
       const needInitialCities = !citiesLoadedRef.current;
-      const needFullCities = isAdminCitiesPage && !fullCitiesLoadedRef.current;
-      if (!needCats && !needInitialCities && !needFullCities) {
+      if (!needCats && !needInitialCities) {
         setLoading(false);
         return;
       }
@@ -126,7 +124,7 @@ export function ClassifiedsProvider({
       try {
         const [catRes, cityRes] = await Promise.all([
           needCats ? catalogService.getCategories().catch(() => null) : Promise.resolve(null),
-          needInitialCities || needFullCities
+          needInitialCities
             ? catalogService.getCities().catch(() => null)
             : Promise.resolve(null),
         ]);
@@ -138,7 +136,6 @@ export function ClassifiedsProvider({
         if (cityRes && Array.isArray(cityRes) && cityRes.length > 0) {
           setCities(cityRes);
           citiesLoadedRef.current = true;
-          fullCitiesLoadedRef.current = cityRes.length > 200;
         }
       } catch {
         // Prevent uncaught promise rejections when API is temporarily unavailable
@@ -147,7 +144,7 @@ export function ClassifiedsProvider({
       }
     }
     hydrateCatalogOnly();
-  }, [isAuthPage, isAdminCitiesPage, isAdminCategoriesVisualRoute]);
+  }, [isAuthPage, isAdminCategoriesVisualRoute]);
 
   useEffect(() => {
     async function hydrateMine() {

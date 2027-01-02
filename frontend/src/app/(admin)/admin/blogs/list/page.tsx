@@ -8,6 +8,7 @@ import { useToast } from "@/providers/ToastProvider";
 import { BlogPost, ListingStatus } from "@/types";
 import { fmtDate } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminBlogsListPage() {
   const { blogs, setBlogs } = useAdminContext();
@@ -15,6 +16,8 @@ export default function AdminBlogsListPage() {
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [approveTarget, setApproveTarget] = useState<BlogPost | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BlogPost | null>(null);
 
@@ -31,6 +34,10 @@ export default function AdminBlogsListPage() {
     }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(visible.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedBlogs = visible.slice((safePage - 1) * perPage, safePage * perPage);
 
   const setStatus = (id: string, status: ListingStatus) => {
     setBlogs((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
@@ -53,7 +60,10 @@ export default function AdminBlogsListPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search blogs..."
             className="px-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 w-52"
           />
@@ -77,7 +87,10 @@ export default function AdminBlogsListPage() {
           <button
             key={st}
             type="button"
-            onClick={() => setStatusFilter(st)}
+            onClick={() => {
+              setStatusFilter(st);
+              setPage(1);
+            }}
             className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
               statusFilter === st
                 ? "bg-orange-500 border-orange-500 text-white"
@@ -102,7 +115,7 @@ export default function AdminBlogsListPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {visible.map((blog) => {
+            {paginatedBlogs.map((blog) => {
               const st = blog.status || "approved";
               return (
                 <tr key={blog.id} className="hover:bg-orange-50/20">
@@ -195,6 +208,22 @@ export default function AdminBlogsListPage() {
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="px-5 py-3 border-t border-gray-200 bg-slate-50/70">
+        <AdminPaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={visible.length}
+          entriesPerPage={perPage}
+          itemLabel="blogs"
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
       </div>
 
       {/* Exact AE ApproveModal */}

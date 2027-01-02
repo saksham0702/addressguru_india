@@ -445,8 +445,12 @@ export function SidebarAdBanner() {
   return (
     <div className="rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
       <img
-        src="/assets/ads-img-small.png"
+        src="/assets/ads-img-small.webp"
         alt="Featured Promotion on AddressGuru India"
+        width={500}
+        height={220}
+        loading="lazy"
+        decoding="async"
         className="w-full h-auto object-cover"
       />
     </div>

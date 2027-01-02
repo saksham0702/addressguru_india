@@ -155,11 +155,10 @@ export function AdminContextProvider({ children }: { children: React.ReactNode }
       catalogService.getUsers().catch(() => null),
       catalogService.getBlogCategories().catch(() => null),
       apiClient.get<any>("/blogs/admin/all").catch(() => null),
-      apiClient.get<any>("/features").catch(() => null),
       apiClient.get<any>("/additional-fields").catch(() => null),
       apiClient.get<{ logs?: ActivityLogRecord[] }>("/logs?limit=200").catch(() => null),
       apiClient.get<any>("/seo-content").catch(() => null),
-    ]).then(([usersList, blogCats, adminBlogsRes, featuresRes, fieldsRes, logsRes, seoRes]) => {
+    ]).then(([usersList, blogCats, adminBlogsRes, fieldsRes, logsRes, seoRes]) => {
       if (!active) return;
       if (Array.isArray(usersList)) {
         setUsers(
@@ -199,26 +198,6 @@ export function AdminContextProvider({ children }: { children: React.ReactNode }
             categorySlug: b.category?.slug || b.categorySlug || "general",
             author: b.author?.name || b.author || "Editorial",
             readTime: b.readTime || (b.readingTime ? `${b.readingTime} min read` : "3 min read"),
-          }))
-        );
-      }
-      const feats = Array.isArray(featuresRes) ? featuresRes : featuresRes?.features;
-      if (Array.isArray(feats)) {
-        const typeMap: Record<string, PlatformFeature["type"]> = {
-          FACILITY: "facilities",
-          SERVICE: "services",
-          COURSE: "courses",
-          PAYMENT_MODE: "paymentModes",
-          facilities: "facilities",
-          services: "services",
-          courses: "courses",
-          paymentModes: "paymentModes",
-        };
-        setFeatures(
-          feats.map((f: any) => ({
-            ...f,
-            id: String(f.id),
-            type: typeMap[String(f.type)] || "facilities",
           }))
         );
       }

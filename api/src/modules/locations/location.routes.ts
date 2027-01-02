@@ -1,6 +1,8 @@
 import { Router } from "express";
 import {
   listLocations,
+  listLocationsAdmin,
+  listStatesSummary,
   listCities,
   listStates,
   createCity,
@@ -21,6 +23,8 @@ import { asyncHandler } from "../../middleware/async-handler.js";
 export const locationRouter = Router();
 
 locationRouter.get("/", asyncHandler(listLocations));
+locationRouter.get("/admin", asyncHandler(listLocationsAdmin));
+locationRouter.get("/states-summary", asyncHandler(listStatesSummary));
 locationRouter.get("/cities", asyncHandler(listCities));
 locationRouter.post("/cities", validateRequest({ body: createLocationSchema }), asyncHandler(createCity));
 locationRouter.delete("/cities/:id", asyncHandler(deleteLocation));

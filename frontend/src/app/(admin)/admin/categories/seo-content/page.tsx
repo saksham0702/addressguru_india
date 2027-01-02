@@ -10,6 +10,7 @@ import { RichTextEditor } from "@/components/admin/RichTextEditor";
 import { Modal } from "@/components/common/Modals";
 import { fmtDate } from "@/utils/formatters";
 import { apiClient } from "@/lib/http/apiClient";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminCategorySeoContentPage() {
   const { seoEntries, setSeoEntries } = useAdminContext();
@@ -17,6 +18,8 @@ export default function AdminCategorySeoContentPage() {
   const { showToast } = useToast();
 
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CategorySeoEntry | null>(null);
 
@@ -31,6 +34,9 @@ export default function AdminCategorySeoContentPage() {
       .toLowerCase()
       .includes(search.trim().toLowerCase())
   );
+  const totalPages = Math.max(1, Math.ceil(visible.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedSeo = visible.slice((safePage - 1) * perPage, safePage * perPage);
 
   const openCreate = () => {
     setEditing(null);
@@ -143,7 +149,10 @@ export default function AdminCategorySeoContentPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search category or city..."
               className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-gray-200 bg-gray-50 focus:outline-none focus:border-orange-500 w-56"
             />
@@ -168,7 +177,7 @@ export default function AdminCategorySeoContentPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {visible.map((item) => (
+          {paginatedSeo.map((item) => (
             <div
               key={item.id}
               className="bg-white border border-gray-200 rounded-xl p-4 flex flex-col justify-between gap-3 hover:shadow-md transition"
@@ -221,6 +230,22 @@ export default function AdminCategorySeoContentPage() {
           ))}
         </div>
       )}
+
+      <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
+        <AdminPaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={visible.length}
+          entriesPerPage={perPage}
+          itemLabel="SEO entries"
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
+      </div>
 
       {/* SEO Entry Modal */}
       <Modal

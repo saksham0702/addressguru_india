@@ -16,6 +16,7 @@ import { PaymentRecord } from "@/types";
 import { formatCurrency, fmtDate } from "@/utils/formatters";
 import { Modal } from "@/components/common/Modals";
 import { useToast } from "@/providers/ToastProvider";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminPaymentHistoryPage() {
   const { showToast } = useToast();
@@ -23,6 +24,8 @@ export default function AdminPaymentHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
   const [invoice, setInvoice] = useState<PaymentRecord | null>(null);
 
   useEffect(() => {
@@ -60,6 +63,10 @@ export default function AdminPaymentHistoryPage() {
     }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedPayments = filtered.slice((safePage - 1) * perPage, safePage * perPage);
 
   const handleExportCsv = () => {
     const header = ["OrderID", "Plan", "Listing", "AmountINR", "Method", "Date", "Status"];
@@ -136,7 +143,10 @@ export default function AdminPaymentHistoryPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Search Order ID or listing..."
               className="px-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-52"
             />
@@ -144,7 +154,10 @@ export default function AdminPaymentHistoryPage() {
               <button
                 key={st}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
                 className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
                   statusFilter === st
                     ? "bg-orange-500 border-orange-500 text-white"
@@ -192,7 +205,7 @@ export default function AdminPaymentHistoryPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((p) => (
+                paginatedPayments.map((p) => (
                   <tr key={p.id} className="hover:bg-orange-50/20">
                     <td className="py-3 px-4 font-mono font-semibold text-gray-800">{p.orderId}</td>
                     <td className="py-3 px-4 font-bold text-gray-900 max-w-[220px] truncate">{p.listingTitle}</td>
@@ -227,6 +240,22 @@ export default function AdminPaymentHistoryPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="px-5 py-3 border-t border-gray-200 bg-slate-50/70">
+          <AdminPaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            entriesPerPage={perPage}
+            itemLabel="transactions"
+            entriesOptions={[25, 50, 100]}
+            onEntriesPerPageChange={(n) => {
+              setPerPage(n);
+              setPage(1);
+            }}
+            onPageChange={(p) => setPage(p)}
+          />
         </div>
       </div>
 

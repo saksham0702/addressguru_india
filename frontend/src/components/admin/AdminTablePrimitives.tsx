@@ -136,12 +136,18 @@ export function AdminPaginationBar({
   totalItems,
   entriesPerPage,
   onPageChange,
+  itemLabel = "entries",
+  entriesOptions,
+  onEntriesPerPageChange,
 }: {
   page: number;
   totalPages: number;
   totalItems: number;
   entriesPerPage: number;
   onPageChange: (nextPage: number) => void;
+  itemLabel?: string;
+  entriesOptions?: number[];
+  onEntriesPerPageChange?: (nextLimit: number) => void;
 }) {
   const startEntry = totalItems === 0 ? 0 : (page - 1) * entriesPerPage + 1;
   const endEntry = Math.min(page * entriesPerPage, totalItems);
@@ -157,11 +163,30 @@ export function AdminPaginationBar({
 
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 px-1">
-      <span className="text-xs text-slate-500 font-medium">
-        Showing <span className="font-bold text-slate-800">{startEntry}</span> to{" "}
-        <span className="font-bold text-slate-800">{endEntry}</span> of{" "}
-        <span className="font-bold text-slate-800">{totalItems}</span> entries
-      </span>
+      <div className="flex items-center gap-3 flex-wrap">
+        <span className="text-xs text-slate-500 font-medium">
+          Showing <span className="font-bold text-slate-800">{startEntry}</span> to{" "}
+          <span className="font-bold text-slate-800">{endEntry}</span> of{" "}
+          <span className="font-bold text-slate-800">{totalItems.toLocaleString("en-IN")}</span> {itemLabel}
+        </span>
+
+        {entriesOptions && onEntriesPerPageChange && (
+          <label className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+            <span>Rows:</span>
+            <select
+              value={entriesPerPage}
+              onChange={(e) => onEntriesPerPageChange(Number(e.target.value))}
+              className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-700 cursor-pointer"
+            >
+              {entriesOptions.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
 
       <div className="flex items-center gap-1">
         <button

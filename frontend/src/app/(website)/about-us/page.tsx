@@ -27,15 +27,23 @@ export default function AboutUsPage() {
       <div className="w-full mx-auto bg-white shadow-2xs">
         <div className="hidden md:block w-full h-[260px] lg:h-[320px] overflow-hidden">
           <img
-            src="/assets/about-us/b1.png"
+            src="/assets/about-us/b1.webp"
             alt="About AddressGuru India"
+            width={1440}
+            height={320}
+            fetchPriority="high"
+            decoding="sync"
             className="w-full h-full object-cover"
           />
         </div>
         <div className="md:hidden w-full h-44 overflow-hidden">
           <img
-            src="/assets/about-us/b1-mobile.png"
+            src="/assets/about-us/b1-mobile.webp"
             alt="About AddressGuru India"
+            width={640}
+            height={176}
+            fetchPriority="high"
+            decoding="sync"
             className="w-full h-full object-cover"
           />
         </div>

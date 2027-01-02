@@ -18,6 +18,7 @@ import { adminController } from "@/controllers/admin.controller";
 import { fmtDate, fmtTime } from "@/utils/formatters";
 import { ConfirmModal } from "@/components/common/Modals";
 import { AdminRejectModal } from "./AdminRejectModal";
+import { AdminPaginationBar } from "./AdminTablePrimitives";
 
 export interface ClassifiedAdminItem {
   id: string;
@@ -53,7 +54,7 @@ export function AdminClassifiedModerationView({
 }) {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
-  const [perPage, setPerPage] = useState(25);
+  const [perPage, setPerPage] = useState(50);
   const [page, setPage] = useState(1);
 
   const [rejectTarget, setRejectTarget] = useState<ClassifiedAdminItem | null>(null);
@@ -345,44 +346,15 @@ export function AdminClassifiedModerationView({
       </div>
 
       {/* Pagination Footer */}
-      <div className="px-5 py-3.5 border-t border-gray-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <span className="text-gray-600">
-          Showing <strong>{filtered.length === 0 ? 0 : (safePage - 1) * perPage + 1}</strong> to{" "}
-          <strong>{Math.min(safePage * perPage, filtered.length)}</strong> of{" "}
-          <strong>{filtered.length}</strong> entries
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={safePage === 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer font-semibold"
-          >
-            Previous
-          </button>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPage(p)}
-              className={`w-7 h-7 rounded border font-bold cursor-pointer ${
-                safePage === p
-                  ? "bg-orange-500 border-orange-500 text-white"
-                  : "bg-white border-gray-300 text-gray-700"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled={safePage === totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="px-3 py-1 rounded border border-gray-300 bg-white disabled:opacity-40 cursor-pointer font-semibold"
-          >
-            Next
-          </button>
-        </div>
+      <div className="px-5 py-3 border-t border-gray-200 bg-slate-50/70">
+        <AdminPaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          entriesPerPage={perPage}
+          itemLabel="listings"
+          onPageChange={(p) => setPage(p)}
+        />
       </div>
 
       <AdminRejectModal

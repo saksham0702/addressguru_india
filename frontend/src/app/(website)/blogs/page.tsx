@@ -116,8 +116,12 @@ export default function BlogsPage() {
 
             <Link href="/advertise" className="block rounded-xl overflow-hidden border border-gray-200">
               <img
-                src="/assets/blog-digital-marketing-ad.png"
+                src="/assets/blog-digital-marketing-ad.webp"
                 alt="Promote your business"
+                width={400}
+                height={250}
+                loading="lazy"
+                decoding="async"
                 className="w-full h-auto object-cover"
               />
             </Link>

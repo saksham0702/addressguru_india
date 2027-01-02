@@ -495,8 +495,8 @@ export default function RegisterBusinessPage() {
             <div className="pt-2">
               <p className="font-bold uppercase text-xs mb-2">Download Our App Today</p>
               <div className="flex gap-3">
-                <img src="/assets/Png/last-banner/play-store.png" alt="Google Play" className="h-9 w-auto object-contain" />
-                <img src="/assets/Png/last-banner/app-store.png" alt="App Store" className="h-9 w-auto object-contain" />
+                <img src="/assets/Png/last-banner/play-store.webp" alt="Google Play" width={120} height={36} loading="lazy" decoding="async" className="h-9 w-auto object-contain" />
+                <img src="/assets/Png/last-banner/app-store.webp" alt="App Store" width={120} height={36} loading="lazy" decoding="async" className="h-9 w-auto object-contain" />
               </div>
             </div>
           </div>

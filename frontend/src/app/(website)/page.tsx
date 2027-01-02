@@ -15,7 +15,7 @@ import {
   LastBannerSection,
 } from "@/components/website/HomeSections";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
   const [businesses, categories, properties, marketplaceItems] = await Promise.all([
@@ -68,8 +68,12 @@ export default async function HomePage() {
           <div className="w-full max-h-55 md:hidden p-2">
             <div className="border border-gray-100 w-full h-full flex items-center justify-center">
               <img
-                src="/assets/ads-img-small.png"
+                src="/assets/ads-img-small.webp"
                 alt="Promote Business on AddressGuru India"
+                width={500}
+                height={220}
+                loading="lazy"
+                decoding="async"
                 className="object-contain h-full w-full"
               />
             </div>

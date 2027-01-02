@@ -265,19 +265,19 @@ export function PopularCategoriesSection({ categories }: { categories: Category[
 
 /* ─── Popular Services matching AE CardB + CardS + CardD 1:1 ─── */
 const HOME_SERVICES = [
-  { title: "Domestic Services", imgSrc: "small1.png", link: "/home-services" },
-  { title: "Moving Service", imgSrc: "small2.png", link: "/home-services" },
-  { title: "Pest Control Service", imgSrc: "small3.png", link: "/home-services" },
-  { title: "AC Repair", imgSrc: "small4.png", link: "/home-services" },
-  { title: "Home Maintenance Services", imgSrc: "small5.png", link: "/home-services" },
-  { title: "Carpenter", imgSrc: "small6.png", link: "/home-services" },
+  { title: "Domestic Services", imgSrc: "small1.webp", link: "/home-services" },
+  { title: "Moving Service", imgSrc: "small2.webp", link: "/home-services" },
+  { title: "Pest Control Service", imgSrc: "small3.webp", link: "/home-services" },
+  { title: "AC Repair", imgSrc: "small4.webp", link: "/home-services" },
+  { title: "Home Maintenance Services", imgSrc: "small5.webp", link: "/home-services" },
+  { title: "Carpenter", imgSrc: "small6.webp", link: "/home-services" },
 ];
 
 const FEATURE_CARDS = [
   {
     title: "Budget Hotel",
     desc: "Quick Quotes",
-    img: "dets1.png",
+    img: "dets1.webp",
     link: "/hotel",
     color: "#6D5D89",
     buttonBgColor: "#F1EEF4",
@@ -285,7 +285,7 @@ const FEATURE_CARDS = [
   {
     title: "Real Estate",
     desc: "Finest Agent",
-    img: "dets2.png",
+    img: "dets2.webp",
     link: "/real-estate",
     color: "#E06C5E",
     buttonBgColor: "#FDF0ED",
@@ -293,7 +293,7 @@ const FEATURE_CARDS = [
   {
     title: "Doctor & Hospital",
     desc: "Book an Appointment",
-    img: "dets3.png",
+    img: "dets3.webp",
     link: "/hospital",
     color: "#00B5A1",
     buttonBgColor: "#E5F8F4",
@@ -301,7 +301,7 @@ const FEATURE_CARDS = [
   {
     title: "Women Beauty",
     desc: "Parlour Service",
-    img: "dets4.png",
+    img: "dets4.webp",
     link: "/salons",
     color: "#89573D",
     buttonBgColor: "#F3EFEC",
@@ -309,7 +309,7 @@ const FEATURE_CARDS = [
   {
     title: "Car Rental",
     desc: "Best Dealers",
-    img: "dets5.png",
+    img: "dets5.webp",
     link: "/bike-and-car-rental",
     color: "#0876FE",
     buttonBgColor: "#D5E7FE",
@@ -351,8 +351,12 @@ export function PopularServicesSection() {
             </div>
 
             <img
-              src="/assets/Png/popularService/bigImg.png"
+              src="/assets/Png/popularService/bigImg.webp"
               alt="Housekeeping Services"
+              width={320}
+              height={340}
+              loading="lazy"
+              decoding="async"
               className="absolute right-0 bottom-0 h-[96%] w-auto max-w-[58%] sm:max-w-[62%] lg:max-w-[64%] object-contain object-bottom pointer-events-none select-none"
             />
           </div>
@@ -371,6 +375,10 @@ export function PopularServicesSection() {
                   <img
                     src={`/assets/Png/popularService/${item.imgSrc}`}
                     alt={item.title}
+                    width={320}
+                    height={200}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                 </div>
@@ -405,6 +413,10 @@ export function PopularServicesSection() {
                   <img
                     src={`/assets/Png/popularService/${card.img}`}
                     alt={card.title}
+                    width={240}
+                    height={144}
+                    loading="lazy"
+                    decoding="async"
                     className="max-h-full w-auto max-w-full object-contain object-bottom"
                   />
                 </div>
@@ -452,6 +464,10 @@ function RecentBusinessCardAE({ data }: { data: BusinessListing }) {
             <img
               src={resolveMediaUrl(images[current], "/assets/Png/recentBusiness/businessImg1.png")}
               alt={data.businessName}
+              width={260}
+              height={130}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover transition-all duration-300"
             />
             {images.length > 1 && (
@@ -538,6 +554,10 @@ function RecentPropertyCardAE({ data }: { data: PropertyListing }) {
           <img
             src={resolveMediaUrl(images[0], "/assets/bannerImg.png")}
             alt={data.title}
+            width={260}
+            height={135}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
@@ -609,6 +629,10 @@ function RecentMarketplaceCardAE({ data }: { data: MarketplaceListing }) {
           <img
             src={resolveMediaUrl(images[0], "/assets/marketPlace.png")}
             alt={data.title}
+            width={260}
+            height={135}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
@@ -854,6 +878,10 @@ export function PropertyShowcaseSection() {
             <img
               src={type.image}
               alt={type.title}
+              width={400}
+              height={300}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
@@ -909,22 +937,38 @@ export function CustomersSection() {
     <div className="bg-[#FFFBF8] lg:h-[400px] w-full lg:my-10 max-md:pb-7 h-full relative flex flex-col lg:items-center lg:gap-5 lg:justify-center">
       <img
         src="/assets/Png/customer-img/left-design.png"
-        alt="design"
+        alt=""
+        width={192}
+        height={112}
+        loading="lazy"
+        decoding="async"
         className="absolute h-28 w-48 top-0 left-0 max-md:w-14 max-md:h-10 object-contain pointer-events-none"
       />
       <img
         src="/assets/Png/customer-img/left-dots.png"
-        alt="dots"
+        alt=""
+        width={60}
+        height={16}
+        loading="lazy"
+        decoding="async"
         className="absolute h-4 w-15 bottom-15 max-md:scale-75 left-10 object-contain pointer-events-none"
       />
       <img
         src="/assets/Png/customer-img/circle.png"
-        alt="circle"
+        alt=""
+        width={20}
+        height={20}
+        loading="lazy"
+        decoding="async"
         className="absolute h-5 w-5 bottom-5 max-md:bottom-24 max-md:scale-50 right-10 md:right-20 object-contain pointer-events-none"
       />
       <img
         src="/assets/Png/customer-img/right-dots.png"
-        alt="dots"
+        alt=""
+        width={20}
+        height={64}
+        loading="lazy"
+        decoding="async"
         className="absolute h-16 w-5 top-10 right-20 max-md:scale-60 max-md:bottom-20 max-md:top-2 max-md:right-2 object-contain pointer-events-none"
       />
 
@@ -942,8 +986,12 @@ export function CustomersSection() {
       <div className="lg:w-[980px] max-md:w-full lg:h-52 flex lg:p-3 max-md:bottom-7 lg:bottom-2 relative max-md:flex-col max-md:items-center">
         <div className="lg:w-[25%] px-7 relative max-md:scale-50 z-30">
           <img
-            src="/assets/Png/customer-img/girl.png"
-            alt="customer"
+            src="/assets/Png/customer-img/girl.webp"
+            alt="Happy AddressGuru India customer"
+            width={208}
+            height={192}
+            loading="lazy"
+            decoding="async"
             className="lg:absolute h-48 w-52 object-cover lg:left-0 max-md:border-6 z-40 max-md:border-white max-md:rounded-2xl"
           />
         </div>
@@ -998,13 +1046,21 @@ export function LastBannerSection() {
   return (
     <div className="w-full bg-[#FF6E04] h-auto max-md:hidden relative flex-col items-center flex overflow-hidden">
       <img
-        src="/assets/Png/last-banner/design.png"
-        alt="design"
+        src="/assets/Png/last-banner/design.webp"
+        alt="decorative pattern"
+        width={600}
+        height={500}
+        loading="lazy"
+        decoding="async"
         className="w-[50%] opacity-5 h-full left-0 absolute z-10 object-cover pointer-events-none"
       />
       <img
-        src="/assets/Png/last-banner/design.png"
-        alt="design"
+        src="/assets/Png/last-banner/design.webp"
+        alt="decorative pattern"
+        width={600}
+        height={500}
+        loading="lazy"
+        decoding="async"
         className="w-[50%] opacity-5 right-0 h-full absolute z-10 object-cover pointer-events-none"
       />
 
@@ -1015,15 +1071,23 @@ export function LastBannerSection() {
       <div className="flex px-2 gap-4 h-13 my-5 w-sm relative z-20 justify-center">
         <a href="#play-store" className="w-[48%] h-12 cursor-pointer">
           <img
-            src="/assets/Png/last-banner/play-store.png"
-            alt="Google Play"
+            src="/assets/Png/last-banner/play-store.webp"
+            alt="Get it on Google Play"
+            width={180}
+            height={48}
+            loading="lazy"
+            decoding="async"
             className="w-full h-12 object-contain"
           />
         </a>
         <a href="#app-store" className="w-[48%] h-12 cursor-pointer">
           <img
-            src="/assets/Png/last-banner/app-store.png"
-            alt="App Store"
+            src="/assets/Png/last-banner/app-store.webp"
+            alt="Download on the App Store"
+            width={180}
+            height={48}
+            loading="lazy"
+            decoding="async"
             className="w-full h-12 object-contain"
           />
         </a>
@@ -1031,15 +1095,23 @@ export function LastBannerSection() {
 
       <div className="flex relative z-20">
         <img
-          src="/assets/Png/last-banner/phone-img.png"
+          src="/assets/Png/last-banner/phone-img.webp"
           alt="AddressGuru India Mobile App"
+          width={600}
+          height={340}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full max-h-[340px] object-contain"
         />
       </div>
 
       <img
         src="/assets/Png/last-banner/right-corner.png"
-        alt="corner design"
+        alt="decorative corner graphic"
+        width={240}
+        height={280}
+        loading="lazy"
+        decoding="async"
         className="w-60 absolute right-0 bottom-0 h-70 z-20 object-contain pointer-events-none"
       />
     </div>

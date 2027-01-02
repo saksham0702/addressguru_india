@@ -9,8 +9,12 @@ export function HeroBanner() {
       {/* Background SVG Graphic matching AE Banner1 */}
       <div className="h-full w-full absolute inset-0 z-10 pointer-events-none overflow-hidden">
         <img
-          src="/assets/Group 7305.svg"
+          src="/assets/Group 7305.webp"
           alt="AddressGuru India Banner"
+          width={1440}
+          height={290}
+          fetchPriority="high"
+          decoding="sync"
           className="w-full h-[290px] object-cover"
         />
       </div>
@@ -32,8 +36,12 @@ export function HeroBanner() {
       {/* Girl Illustration — balanced inside max-w-7xl */}
       <div className="hidden lg:block absolute z-30 bottom-0 right-[210px] xl:right-[260px] pointer-events-none">
         <img
-          src="/assets/girlInBanner.png"
+          src="/assets/girlInBanner.webp"
           alt="Explore Local Businesses in India"
+          width={240}
+          height={278}
+          fetchPriority="high"
+          decoding="async"
           className="h-[278px] w-auto object-contain"
         />
       </div>

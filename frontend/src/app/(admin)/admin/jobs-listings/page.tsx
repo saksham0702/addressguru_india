@@ -69,7 +69,7 @@ export default function AdminJobsListingsPage() {
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [perPage, setPerPage] = useState(25);
+  const [perPage, setPerPage] = useState(50);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -326,7 +326,7 @@ export default function AdminJobsListingsPage() {
                   }}
                   className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-bold"
                 >
-                  {[10, 25, 50].map((n) => (
+                  {[10, 25, 50, 100].map((n) => (
                     <option key={n} value={n}>{n}</option>
                   ))}
                 </select>

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAdminContext } from "@/components/admin/AdminContext";
 import { useToast } from "@/providers/ToastProvider";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 function StatusBadge({ code }: { code: number }) {
   let tone = "bg-stone-500";
@@ -54,6 +55,8 @@ export default function AdminBrokenLinksPage() {
   const [search, setSearch] = useState("");
   const [statusGroup, setStatusGroup] = useState("");
   const [linkScope, setLinkScope] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
 
   const stats = useMemo(() => {
     const critical = brokenLinks.filter((l) => l.statusCode === 0 || l.statusCode >= 500).length;
@@ -79,6 +82,9 @@ export default function AdminBrokenLinksPage() {
       return true;
     });
   }, [brokenLinks, linkScope, statusGroup, search]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedLinks = filtered.slice((safePage - 1) * perPage, safePage * perPage);
 
   const toggleScan = () => {
     if (scanning) {
@@ -215,7 +221,7 @@ export default function AdminBrokenLinksPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
-            {filtered.map((item) => (
+            {paginatedLinks.map((item) => (
               <tr key={item.id} className="hover:bg-orange-50/30">
                 <td className="py-3.5 px-4 max-w-xs">
                   <a
@@ -268,6 +274,22 @@ export default function AdminBrokenLinksPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="bg-white rounded-xl border border-stone-200 px-4 py-3">
+        <AdminPaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          entriesPerPage={perPage}
+          itemLabel="broken links"
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
       </div>
     </div>
   );

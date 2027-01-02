@@ -219,13 +219,21 @@ function normalizeCity(item: any): LocationCity {
 }
 
 export async function fetchRecentBusinesses(limit = 10): Promise<BusinessListing[]> {
-  const res = await serverGet<any[]>("/businesses/public/recent", { limit });
+  const res = await serverGet<any[]>(
+    "/businesses/public/recent",
+    { limit },
+    { revalidate: 60, skipCookies: true }
+  );
   if (!res.ok || !Array.isArray(res.data)) return [];
   return res.data.map(normalizeBusinessRow);
 }
 
 export async function fetchApprovedProperties(limit = 10): Promise<PropertyListing[]> {
-  const res = await serverGet<any>("/properties/public/approved", { page: 1, limit });
+  const res = await serverGet<any>(
+    "/properties/public/approved",
+    { page: 1, limit },
+    { revalidate: 60, skipCookies: true }
+  );
   const raw = Array.isArray(res.data?.properties)
     ? res.data.properties
     : Array.isArray(res.data?.listings)
@@ -237,7 +245,11 @@ export async function fetchApprovedProperties(limit = 10): Promise<PropertyListi
 }
 
 export async function fetchApprovedMarketplace(limit = 10): Promise<MarketplaceListing[]> {
-  const res = await serverGet<any>("/marketplace/public/approved", { page: 1, limit });
+  const res = await serverGet<any>(
+    "/marketplace/public/approved",
+    { page: 1, limit },
+    { revalidate: 60, skipCookies: true }
+  );
   const raw = Array.isArray(res.data?.items)
     ? res.data.items
     : Array.isArray(res.data?.listings)

@@ -155,15 +155,23 @@ export function WebsiteFooter() {
           <div className="flex flex-col gap-3 my-4">
             <a href="#download-android" aria-label="Download Android App">
               <img
-                src="/assets/Png/last-banner/play-store.png"
+                src="/assets/Png/last-banner/play-store.webp"
                 alt="Play Store"
+                width={160}
+                height={48}
+                loading="lazy"
+                decoding="async"
                 className="w-40 h-12 cursor-pointer object-contain"
               />
             </a>
             <a href="#download-ios" aria-label="Download iOS App">
               <img
-                src="/assets/Png/last-banner/app-store.png"
+                src="/assets/Png/last-banner/app-store.webp"
                 alt="App Store"
+                width={160}
+                height={48}
+                loading="lazy"
+                decoding="async"
                 className="w-40 h-12 cursor-pointer object-contain"
               />
             </a>

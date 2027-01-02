@@ -110,7 +110,7 @@ export default function AdminBusinessListingsPage() {
   const [followUpFilter, setFollowUpFilter] = useState<string>("all");
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [search, setSearch] = useState("");
-  const [entriesPerPage, setEntriesPerPage] = useState<number>(25);
+  const [entriesPerPage, setEntriesPerPage] = useState<number>(50);
   const [page, setPage] = useState<number>(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showCharts, setShowCharts] = useState(true);

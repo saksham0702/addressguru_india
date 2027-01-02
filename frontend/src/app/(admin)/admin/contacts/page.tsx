@@ -7,6 +7,7 @@ import { ContactInquiry } from "@/types";
 import { useToast } from "@/providers/ToastProvider";
 import { fmtDate } from "@/utils/formatters";
 import { ConfirmModal, Modal } from "@/components/common/Modals";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 export default function AdminContactsPage() {
   const { showToast } = useToast();
@@ -14,6 +15,8 @@ export default function AdminContactsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [selected, setSelected] = useState<ContactInquiry | null>(null);
   const [adminNoteDraft, setAdminNoteDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ContactInquiry | null>(null);
@@ -47,6 +50,10 @@ export default function AdminContactsPage() {
     }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const paginatedContacts = filtered.slice((safePage - 1) * perPage, safePage * perPage);
 
   const updateTicketStatus = async (id: string, status: ContactInquiry["status"]) => {
     try {
@@ -106,7 +113,10 @@ export default function AdminContactsPage() {
             <button
               key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`px-3 py-1 rounded-lg font-bold capitalize border cursor-pointer ${
                 statusFilter === st
                   ? "bg-orange-500 border-orange-500 text-white"
@@ -119,7 +129,10 @@ export default function AdminContactsPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search sender, subject..."
             className="px-3 py-1.5 rounded-lg border border-gray-300 bg-gray-50 focus:outline-none focus:border-orange-500 w-52"
           />
@@ -144,7 +157,7 @@ export default function AdminContactsPage() {
             ) : filtered.length === 0 ? (
               <tr><td colSpan={6} className="py-10 text-center text-gray-400">No contact inquiries yet.</td></tr>
             ) : (
-              filtered.map((item) => (
+              paginatedContacts.map((item) => (
                 <tr key={item.id} className="hover:bg-orange-50/25">
                   <td className="py-3.5 px-4 text-gray-500 whitespace-nowrap">{fmtDate(item.createdAt)}</td>
                   <td className="py-3.5 px-4">
@@ -190,6 +203,22 @@ export default function AdminContactsPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="px-5 py-3 border-t border-gray-200 bg-slate-50/70">
+        <AdminPaginationBar
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filtered.length}
+          entriesPerPage={perPage}
+          itemLabel="messages"
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
       </div>
 
       {selected && (

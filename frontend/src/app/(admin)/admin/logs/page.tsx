@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Search, X, Clock, Monitor, Smartphone, Globe, Cpu, RefreshCw } from "lucide-react";
 import { ActivityLogRecord } from "@/types";
 import { useAdminContext } from "@/components/admin/AdminContext";
+import { AdminPaginationBar } from "@/components/admin/AdminTablePrimitives";
 
 const MODULES: Record<string, { label: string; cls: string }> = {
   businesses: { label: "Business", cls: "bg-orange-100 text-orange-800 ring-orange-200" },
@@ -36,7 +37,7 @@ export default function AdminLogsPage() {
   const { logs, refreshLogs } = useAdminContext();
   const [refreshing, setRefreshing] = useState(false);
   const [page, setPage] = useState(1);
-  const PAGE_SIZE = 25;
+  const [perPage, setPerPage] = useState(50);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -161,7 +162,7 @@ export default function AdminLogsPage() {
                 </td>
               </tr>
             ) : (
-              filteredLogs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((log) => {
+              filteredLogs.slice((page - 1) * perPage, page * perPage).map((log) => {
                 const modMeta = MODULES[log.module] || {
                   label: log.module,
                   cls: "bg-stone-100 text-stone-600 ring-stone-200",
@@ -221,31 +222,21 @@ export default function AdminLogsPage() {
         </table>
       </div>
 
-      {filteredLogs.length > PAGE_SIZE && (
-        <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 flex items-center justify-between text-xs text-stone-600">
-          <span>
-            Showing {(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, filteredLogs.length)} of {filteredLogs.length} logs
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1 rounded border border-stone-300 bg-white disabled:opacity-40 cursor-pointer"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page * PAGE_SIZE >= filteredLogs.length}
-              onClick={() => setPage((p) => p + 1)}
-              className="px-3 py-1 rounded border border-stone-300 bg-white disabled:opacity-40 cursor-pointer"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <div className="bg-white rounded-xl border border-stone-200 px-4 py-3">
+        <AdminPaginationBar
+          page={Math.min(page, Math.max(1, Math.ceil(filteredLogs.length / perPage)))}
+          totalPages={Math.max(1, Math.ceil(filteredLogs.length / perPage))}
+          totalItems={filteredLogs.length}
+          entriesPerPage={perPage}
+          itemLabel="logs"
+          entriesOptions={[25, 50, 100]}
+          onEntriesPerPageChange={(n) => {
+            setPerPage(n);
+            setPage(1);
+          }}
+          onPageChange={(p) => setPage(p)}
+        />
+      </div>
 
       {/* Inspection Slide-Over Drawer */}
       {selectedLog && (
