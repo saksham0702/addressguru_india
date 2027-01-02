@@ -61,11 +61,15 @@ function normalizeMarketplacePayload(body: Record<string, any>): Record<string, 
     result["condition"] =
       c === "brand new" || c === "new"
         ? "new"
-        : c === "like new" || c === "like_new"
-          ? "like_new"
-          : c.includes("fair")
-            ? "fair"
-            : "good";
+        : c === "used" || c === "old" || c === "second hand" || c === "pre-owned" || c === "pre owned"
+          ? "used"
+          : c === "like new" || c === "like_new"
+            ? "like_new"
+            : c.includes("fair")
+              ? "fair"
+              : c.includes("used")
+                ? "used"
+                : "good";
   }
 
   const priceAmount = body["priceAmount"] ?? body["price_amount"] ?? body["price"];

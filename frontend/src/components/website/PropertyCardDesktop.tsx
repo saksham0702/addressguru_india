@@ -148,20 +148,20 @@ export function PropertyCardDesktop({ data, isSaved = false, onToggleSave }: Car
           </Link>
         )}
 
-        {/* Top-left Listing Type + Featured/Verified pills */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+        {/* Top-left Listing Type + Featured/Verified pills (restrained palette) */}
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
           <span
-            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm ${badgeStyle}`}
+            className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-900/80 text-white backdrop-blur-xs"
           >
             {data.listingType}
           </span>
           {(data.paid || data.isFeatured) ? (
-            <span className="bg-[#6D28D9] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm">
+            <span className="bg-white/95 text-slate-800 text-[10px] font-semibold px-2 py-0.5 rounded-md">
               Featured
             </span>
           ) : data.isVerified ? (
-            <span className="bg-white/95 backdrop-blur-xs text-[10px] font-semibold text-emerald-700 flex items-center gap-0.5 px-2 py-0.5 rounded-full shadow-sm">
-              <ShieldCheck className="w-3 h-3 text-emerald-600" /> Verified
+            <span className="bg-white/95 text-[10px] font-semibold text-slate-700 flex items-center gap-0.5 px-2 py-0.5 rounded-md">
+              <ShieldCheck className="w-3 h-3 text-slate-600" /> Verified
             </span>
           ) : null}
         </div>
@@ -221,21 +221,21 @@ export function PropertyCardDesktop({ data, isSaved = false, onToggleSave }: Car
       </div>
 
       {/* Card Body */}
-      <div className="flex flex-col flex-1 p-4 gap-2">
-        {/* Price + Category Tag */}
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col flex-1 p-2.5 sm:p-3 gap-1.5 min-w-0">
+        {/* Price (full-width on mobile so numbers never truncate!) + Category Tag */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 min-w-0">
           <div className="flex items-baseline gap-1 min-w-0">
-            <span className="text-[17px] font-bold text-[#0F172A] tracking-tight tabular-nums truncate">
+            <span className="text-[15px] sm:text-[17px] font-bold text-[#0F172A] tracking-tight tabular-nums whitespace-nowrap">
               {formatCurrency(data.price)}
             </span>
             {periodSuffix && data.price > 0 && (
-              <span className="text-xs font-medium text-gray-500 shrink-0">
+              <span className="text-[11px] sm:text-xs font-medium text-gray-500 shrink-0">
                 {periodSuffix}
               </span>
             )}
           </div>
           {data.category && (
-            <span className="text-[11px] font-semibold text-[#A16207] bg-[#FEF6E4] border border-[#F3DFB1] px-2.5 py-0.5 rounded-md shrink-0 max-w-[120px] truncate">
+            <span className="text-[10px] font-medium text-slate-600 bg-slate-100 border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded shrink-0 self-start sm:self-auto max-w-full sm:max-w-[115px] truncate">
               {data.category}
             </span>
           )}
@@ -243,24 +243,24 @@ export function PropertyCardDesktop({ data, isSaved = false, onToggleSave }: Car
 
         {/* Title */}
         <Link href={slugController.getPropertyUrl(data.slug)}>
-          <h3 className="text-[13.5px] font-semibold text-gray-900 line-clamp-1 leading-snug group-hover:text-[#B87B14] transition-colors">
+          <h3 className="text-[13.5px] font-semibold text-slate-900 line-clamp-1 leading-snug group-hover:text-slate-600 transition-colors">
             {data.title}
           </h3>
         </Link>
 
         {/* Location */}
-        <div className="flex items-center gap-1.5 text-gray-500 text-xs">
-          <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
+        <div className="flex items-center gap-1.5 text-slate-500 text-xs">
+          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <span className="truncate" title={fullAddress}>
             {fullAddress || "India"}
           </span>
         </div>
 
         {/* Specs Row */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 min-h-[20px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 min-h-[20px]">
           {data.areaSqFt > 0 && (
             <span className="flex items-center gap-1 font-medium tabular-nums">
-              <Maximize2 className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
+              <Maximize2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               {data.areaSqFt.toLocaleString("en-IN")} sq.ft
             </span>
           )}
@@ -278,55 +278,55 @@ export function PropertyCardDesktop({ data, isSaved = false, onToggleSave }: Car
           )}
         </div>
 
-        {/* 3-Button Action Row */}
-        <div className="flex items-center gap-2 mt-auto pt-2.5 border-t border-gray-100">
+        {/* Action Buttons: stacked cleanly on mobile so Phone Number never squishes; single row on desktop */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 mt-auto pt-2 border-t border-slate-100">
           {data.phone ? (
             <button
               type="button"
               onClick={handleShowNumber}
-              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-[#E5CFA0] bg-[#FFFCF5] text-xs font-semibold text-[#1E293B] hover:bg-[#FEF5E0] transition cursor-pointer px-2 min-w-0"
+              aria-label="Show phone number"
+              className="flex items-center justify-center gap-1.5 w-full sm:w-auto sm:flex-1 h-8 rounded border border-slate-300 bg-white text-[12px] sm:text-[11px] font-semibold text-slate-700 hover:border-orange-300 hover:text-[#e56200] hover:bg-orange-50/40 transition cursor-pointer px-2 min-w-0 whitespace-nowrap"
             >
-              <Phone className="w-3.5 h-3.5 shrink-0 text-[#B87B14]" />
-              <span className="truncate tabular-nums">
+              <Phone className="w-3.5 h-3.5 sm:w-3 sm:h-3 shrink-0 text-[#FF6E04]" />
+              <span className="tabular-nums truncate">
                 {showNumber ? `${data.countryCode} ${data.phone}` : "Show Number"}
               </span>
             </button>
           ) : (
             <Link
               href={slugController.getPropertyUrl(data.slug)}
-              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-700 hover:bg-gray-100 transition px-2"
+              className="flex items-center justify-center w-full sm:w-auto sm:flex-1 h-8 rounded border border-slate-300 bg-white text-[12px] sm:text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition px-2"
             >
-              View Details
+              Details
             </Link>
           )}
 
-          <Link
-            href={slugController.getPropertyUrl(data.slug)}
-            style={{
-              background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)",
-            }}
-            className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg text-white text-xs font-semibold shadow-xs hover:brightness-105 transition px-2"
-          >
-            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-            <span>Enquire</span>
-          </Link>
-
-          {whatsappLink && (
-            <a
-              href={whatsappLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => {
-                e.stopPropagation();
-                statService.trackEvent("property", data.slug, "whatsapp");
-              }}
-              aria-label="WhatsApp"
-              title="Chat on WhatsApp"
-              className="flex items-center justify-center w-9 h-9 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5a] transition shrink-0 shadow-xs"
+          <div className="flex items-center gap-1.5 w-full sm:w-auto sm:flex-1">
+            <Link
+              href={slugController.getPropertyUrl(data.slug)}
+              className="flex items-center justify-center gap-1 flex-1 h-8 rounded bg-[#FF6E04] hover:bg-[#e56200] text-white text-[12px] sm:text-[11px] font-semibold transition px-2 whitespace-nowrap"
             >
-              <WhatsAppIcon className="w-4 h-4" />
-            </a>
-          )}
+              <MessageSquare className="w-3 h-3 shrink-0" />
+              <span>Enquire</span>
+            </Link>
+
+            {whatsappLink && (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  statService.trackEvent("property", data.slug, "whatsapp");
+                }}
+                aria-label="WhatsApp"
+                title="Chat on WhatsApp"
+                className="flex items-center justify-center w-8 h-8 rounded bg-[#25D366] hover:bg-[#1FB857] text-white transition shrink-0"
+              >
+                <WhatsAppIcon className="w-4 h-4" />
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </article>
@@ -346,18 +346,18 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
   } = usePropertyCardState(data);
 
   return (
-    <article className="w-full bg-white border border-gray-200/80 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] hover:border-[#E8C16D]/80 transition-all overflow-hidden group flex flex-col sm:flex-row">
-      <div className="relative w-full sm:w-[270px] shrink-0 bg-slate-100 aspect-[16/10] sm:aspect-auto sm:min-h-[185px] overflow-hidden">
+    <article className="w-full bg-white border border-gray-200 rounded-xl hover:shadow-md hover:border-gray-300 transition-all overflow-hidden group flex flex-col sm:flex-row">
+      <div className="relative w-full sm:w-[240px] h-[168px] shrink-0 bg-slate-100 overflow-hidden">
         {images.length > 0 ? (
           <Link href={slugController.getPropertyUrl(data.slug)} className="block w-full h-full">
             <img
               src={images[curImg]}
               alt={data.title}
-              width={270}
-              height={185}
+              width={240}
+              height={168}
               loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
             />
           </Link>
         ) : (
@@ -365,15 +365,15 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
             href={slugController.getPropertyUrl(data.slug)}
             className="flex items-center justify-center w-full h-full text-slate-300"
           >
-            <Building2 className="w-12 h-12" />
+            <Building2 className="w-10 h-10" />
           </Link>
         )}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5">
-          <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm ${badgeStyle}`}>
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-900/80 text-white">
             {data.listingType}
           </span>
           {(data.paid || data.isFeatured) && (
-            <span className="bg-[#6D28D9] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow-sm">
+            <span className="bg-white/95 text-slate-800 text-[10px] font-semibold px-2 py-0.5 rounded-md">
               Featured
             </span>
           )}
@@ -386,17 +386,17 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
             onToggleSave?.(String(data.id));
           }}
           aria-label={isSaved ? "Remove from saved" : "Save property"}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/30 hover:bg-black/45 flex items-center justify-center cursor-pointer"
+          className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/35 hover:bg-black/50 flex items-center justify-center cursor-pointer"
         >
-          <Heart className={`w-4 h-4 ${isSaved ? "fill-[#FBBF24] text-[#FBBF24]" : "text-white"}`} />
+          <Heart className={`w-3.5 h-3.5 ${isSaved ? "fill-[#FBBF24] text-[#FBBF24]" : "text-white"}`} />
         </button>
       </div>
 
-      <div className="flex-1 min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3">
-        <div className="space-y-1.5">
+      <div className="flex-1 min-w-0 p-3.5 flex flex-col justify-between gap-2">
+        <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-baseline gap-1">
-              <span className="text-xl font-bold text-[#0F172A] tabular-nums">
+              <span className="text-lg font-bold text-[#0F172A] tabular-nums">
                 {formatCurrency(data.price)}
               </span>
               {periodSuffix && data.price > 0 && (
@@ -404,24 +404,24 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
               )}
             </div>
             {data.category && (
-              <span className="text-[11px] font-semibold text-[#A16207] bg-[#FEF6E4] border border-[#F3DFB1] px-2.5 py-0.5 rounded-md">
+              <span className="text-[10px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
                 {data.category}
               </span>
             )}
           </div>
           <Link href={slugController.getPropertyUrl(data.slug)}>
-            <h3 className="text-base font-bold text-gray-900 group-hover:text-[#B87B14] transition-colors line-clamp-1">
+            <h3 className="text-base font-semibold text-slate-900 group-hover:text-slate-600 transition-colors line-clamp-1">
               {data.title}
             </h3>
           </Link>
-          <div className="flex items-center gap-1.5 text-gray-500 text-xs">
-            <MapPin className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
+          <div className="flex items-center gap-1.5 text-slate-500 text-xs">
+            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span className="truncate">{fullAddress || "India"}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 pt-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 pt-1">
             {data.areaSqFt > 0 && (
               <span className="flex items-center gap-1 font-medium tabular-nums">
-                <Maximize2 className="w-3.5 h-3.5 text-[#D99B26]" />
+                <Maximize2 className="w-3.5 h-3.5 text-slate-400" />
                 {data.areaSqFt.toLocaleString("en-IN")} sq.ft
               </span>
             )}
@@ -440,14 +440,15 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:max-w-[380px] pt-2 border-t border-gray-100">
+        <div className="flex items-center gap-2 sm:max-w-[340px] pt-2 border-t border-slate-100">
           {data.phone ? (
             <button
               type="button"
               onClick={handleShowNumber}
-              className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg border border-[#E5CFA0] bg-[#FFFCF5] text-xs font-semibold text-[#1E293B] hover:bg-[#FEF5E0] transition cursor-pointer px-3"
+              aria-label="Show phone number"
+              className="flex items-center justify-center gap-1.5 flex-1 h-8 rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:border-orange-300 hover:text-[#e56200] hover:bg-orange-50/40 transition cursor-pointer px-3"
             >
-              <Phone className="w-3.5 h-3.5 text-[#B87B14]" />
+              <Phone className="w-3.5 h-3.5 text-[#FF6E04]" />
               <span className="truncate tabular-nums">
                 {showNumber ? `${data.countryCode} ${data.phone}` : "Show Number"}
               </span>
@@ -455,8 +456,7 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
           ) : null}
           <Link
             href={slugController.getPropertyUrl(data.slug)}
-            style={{ background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }}
-            className="flex items-center justify-center gap-1.5 flex-1 h-9 rounded-lg text-white text-xs font-semibold hover:brightness-105 transition px-3"
+            className="flex items-center justify-center gap-1.5 flex-1 h-8 rounded bg-[#FF6E04] hover:bg-[#e56200] text-white text-xs font-semibold transition px-3"
           >
             <MessageSquare className="w-3.5 h-3.5" />
             Enquire
@@ -471,7 +471,7 @@ export function PropertyCardList({ data, isSaved = false, onToggleSave }: CardPr
                 statService.trackEvent("property", data.slug, "whatsapp");
               }}
               aria-label="WhatsApp"
-              className="flex items-center justify-center w-9 h-9 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5a] transition shrink-0"
+              className="flex items-center justify-center w-8 h-8 rounded bg-[#25D366] hover:bg-[#1FB857] text-white transition shrink-0"
             >
               <WhatsAppIcon className="w-4 h-4" />
             </a>

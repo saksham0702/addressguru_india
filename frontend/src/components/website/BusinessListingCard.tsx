@@ -336,7 +336,7 @@ export function BusinessListingCard({
                 {amenities.map((item, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center border border-gray-200 rounded-full px-2 py-0.5 text-[10px] text-gray-700 bg-white truncate max-w-[110px]"
+                    className="inline-flex items-center border border-gray-200 rounded px-2 py-0.5 text-[10px] text-black font-medium truncate max-w-[110px]"
                   >
                     {item}
                   </span>
@@ -458,14 +458,14 @@ export function BusinessListingCard({
                 {isTrusted && <TrustedBadge />}
               </div>
 
-              {/* Row 4: Facilities & Services Tags (showing both facilities & services + courses fallback) */}
+              {/* Row 4: Facilities & Services Tags (no background, crisp black text) */}
               {(facilityTags.length > 0 || serviceTags.length > 0 || courseTags.length > 0) && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] md:text-[12px] font-medium">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] md:text-[12px]">
                   {facilityTags.slice(0, 2).map((tag, idx) => (
                     <span
                       key={`fac-${idx}`}
                       title={`Facility: ${tag}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-emerald-200 bg-emerald-50/70 text-emerald-800 rounded-md truncate max-w-[150px]"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 text-black font-semibold rounded truncate max-w-[150px]"
                     >
                       {tag}
                     </span>
@@ -474,7 +474,7 @@ export function BusinessListingCard({
                     <span
                       key={`srv-${idx}`}
                       title={`Service: ${tag}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 bg-gray-50 text-gray-700 rounded-md truncate max-w-[150px]"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 text-black font-medium rounded truncate max-w-[150px]"
                     >
                       {tag}
                     </span>
@@ -485,7 +485,7 @@ export function BusinessListingCard({
                       <span
                         key={`crs-${idx}`}
                         title={tag}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 bg-gray-50 text-gray-700 rounded-md truncate max-w-[150px]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 border border-gray-200 text-black font-medium rounded truncate max-w-[150px]"
                       >
                         {tag}
                       </span>

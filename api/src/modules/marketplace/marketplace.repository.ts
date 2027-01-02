@@ -53,7 +53,16 @@ export class MarketplaceRepository {
         },
       };
     }
-    if (query.condition) where.condition = { equals: String(query.condition).trim(), mode: "insensitive" };
+    if (query.condition) {
+      const normalizedCond = String(query.condition).trim().toLowerCase();
+      if (normalizedCond === "used") {
+        where.condition = { in: ["used", "Used", "Used - Good", "good", "fair", "like_new", "Like New"], mode: "insensitive" };
+      } else if (normalizedCond === "new") {
+        where.condition = { in: ["new", "New", "brand new", "Brand New"], mode: "insensitive" };
+      } else {
+        where.condition = { equals: String(query.condition).trim(), mode: "insensitive" };
+      }
+    }
     if (query.isPublished !== undefined) where.isPublished = query.isPublished;
     if (query.isVerified !== undefined) where.isVerified = query.isVerified;
     if (query.isSold !== undefined) where.isSold = query.isSold;

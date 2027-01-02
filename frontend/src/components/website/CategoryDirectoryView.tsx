@@ -1233,21 +1233,27 @@ export function CategoryDirectoryView({
             )}
           </h1>
 
-          {/* Quick Subcategory / Only-For Pill Bar */}
+          {/* Quick Subcategory / Only-For Editorial Underline Tabs */}
           {quickPills.items.length > 0 && (() => {
             const activePillVal =
               quickPills.mode === "subCategory" ? selectedSubCategory : selectedOnlyFor;
             const visiblePills = quickPills.items.slice(0, 9);
             const extraPills = quickPills.items.slice(9);
+            const activeExtra = extraPills.find(
+              (p) => activePillVal.toLowerCase() === p.value.toLowerCase()
+            );
             return (
-              <div className="relative px-0 pt-1.5 pb-1 flex items-center gap-1.5 overflow-x-auto md:overflow-visible md:flex-wrap hide-scroll">
+              <nav
+                aria-label="Category subcategories"
+                className="relative px-0 mt-2 mb-1 border-b border-gray-200 flex items-center gap-1.5 md:gap-2 overflow-x-auto md:overflow-visible md:flex-wrap hide-scroll"
+              >
                 <button
                   type="button"
                   onClick={() => applyQuickPill("")}
-                  className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                  className={`shrink-0 -mb-px px-3.5 py-2 rounded-t-md text-[13.5px] md:text-[14px] border-b-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                     !activePillVal
-                      ? "bg-gray-900 text-white border-gray-900"
-                      : "bg-white text-gray-700 border-gray-300 hover:border-orange-400 hover:text-orange-600"
+                      ? "border-[#FF6E04] bg-orange-50/80 text-[#c95500] font-bold"
+                      : "border-transparent text-gray-700 hover:text-[#e56200] hover:bg-gray-50 hover:border-gray-300 font-semibold"
                   }`}
                 >
                   All
@@ -1260,10 +1266,10 @@ export function CategoryDirectoryView({
                       key={pill.key}
                       type="button"
                       onClick={() => applyQuickPill(isActive ? "" : pill.value)}
-                      className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                      className={`shrink-0 -mb-px px-3.5 py-2 rounded-t-md text-[13.5px] md:text-[14px] border-b-[3px] transition-colors cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? "bg-[#FF6E04] text-white border-[#FF6E04]"
-                          : "bg-white text-gray-700 border-gray-300 hover:border-orange-400 hover:text-orange-600"
+                          ? "border-[#FF6E04] bg-orange-50/80 text-[#c95500] font-bold"
+                          : "border-transparent text-gray-700 hover:text-[#e56200] hover:bg-gray-50 hover:border-gray-300 font-semibold"
                       }`}
                     >
                       {pill.label}
@@ -1271,16 +1277,24 @@ export function CategoryDirectoryView({
                   );
                 })}
                 {extraPills.length > 0 && (
-                  <div className="relative shrink-0">
+                  <div className="relative shrink-0 -mb-px">
                     <button
                       type="button"
                       onClick={() => setMorePillsOpen((v) => !v)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border border-gray-300 bg-white text-gray-800 hover:border-orange-400 cursor-pointer whitespace-nowrap"
+                      className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-t-md text-[13.5px] md:text-[14px] border-b-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                        activeExtra
+                          ? "border-[#FF6E04] bg-orange-50/80 text-[#c95500] font-bold"
+                          : "border-transparent text-gray-700 hover:text-[#e56200] hover:bg-gray-50 hover:border-gray-300 font-semibold"
+                      }`}
                     >
-                      More <ChevronDown size={12} className={morePillsOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+                      <span>{activeExtra ? activeExtra.label : `More (${extraPills.length})`}</span>
+                      <ChevronDown
+                        size={13}
+                        className={morePillsOpen ? "rotate-180 transition-transform" : "transition-transform"}
+                      />
                     </button>
                     {morePillsOpen && (
-                      <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[340px] max-w-[90vw] bg-white border border-gray-200 rounded-xl shadow-2xl p-3 flex flex-wrap gap-1.5">
+                      <div className="absolute left-0 top-[calc(100%+4px)] z-50 w-[300px] max-w-[90vw] bg-white border border-gray-200 rounded-lg shadow-xl p-2 grid grid-cols-1 gap-0.5 max-h-[280px] overflow-y-auto">
                         {extraPills.map((pill) => {
                           const isActive =
                             activePillVal.toLowerCase() === pill.value.toLowerCase();
@@ -1288,11 +1302,14 @@ export function CategoryDirectoryView({
                             <button
                               key={pill.key}
                               type="button"
-                              onClick={() => applyQuickPill(isActive ? "" : pill.value)}
-                              className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                              onClick={() => {
+                                applyQuickPill(isActive ? "" : pill.value);
+                                setMorePillsOpen(false);
+                              }}
+                              className={`text-left px-3 py-2 rounded-md text-[13px] transition-colors cursor-pointer ${
                                 isActive
-                                  ? "bg-[#FF6E04] text-white border-[#FF6E04]"
-                                  : "bg-white text-gray-700 border-gray-200 hover:border-orange-400 hover:text-orange-600"
+                                  ? "bg-orange-50 text-[#e56200] font-semibold"
+                                  : "text-gray-700 hover:bg-gray-50 hover:text-gray-900 font-medium"
                               }`}
                             >
                               {pill.label}
@@ -1303,7 +1320,7 @@ export function CategoryDirectoryView({
                     )}
                   </div>
                 )}
-              </div>
+              </nav>
             );
           })()}
 
@@ -1750,37 +1767,16 @@ export function CategoryDirectoryView({
             </div>
           )}
 
-          {/* ─── MOBILE SEARCH & FILTER CHIPS (exact AE FilterBar.js lines 572-786) ─── */}
-          <div className="md:hidden flex flex-col w-full max-w-full overflow-hidden bg-white">
-            <div className="flex items-center gap-2 px-3 pt-2 pb-1.5 w-full">
-              <div className="flex-1 min-w-0 flex items-center h-10 bg-white border border-gray-300 rounded-[5px] px-2.5 gap-2 shadow-2xs focus-within:border-[#FF6200]">
-                <div className="w-6 h-6 rounded-[3px] bg-[#FF6200] flex items-center justify-center text-white shrink-0">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                </div>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`${categoryName} (${totalDisplayCount.toLocaleString("en-IN")}+ ${categoryName} Found)`}
-                  className="flex-1 min-w-0 text-xs text-gray-800 placeholder-gray-500 font-medium outline-none bg-transparent"
-                />
-                {searchQuery && (
-                  <button type="button" onClick={() => setSearchQuery("")} className="text-gray-400 hover:text-gray-600 p-0.5 shrink-0">
-                    ✕
-                  </button>
-                )}
-              </div>
-
+          {/* ─── MOBILE COMPACT FILTER ROW (uses global top MobileSearchBar — zero duplicate search!) ─── */}
+          <div className="md:hidden w-full max-w-full bg-white py-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto hide-scroll">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(true)}
-                className="w-10 h-10 rounded-[5px] bg-white border border-gray-300 flex items-center justify-center shrink-0 text-gray-700 cursor-pointer"
+                className="inline-flex items-center gap-1 bg-white border border-gray-300 rounded px-2.5 py-1.5 text-[11px] font-semibold text-gray-800 shrink-0 whitespace-nowrap cursor-pointer"
                 aria-label="All Filters"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <line x1="4" y1="21" x2="4" y2="14" />
                   <line x1="4" y1="10" x2="4" y2="3" />
                   <line x1="12" y1="21" x2="12" y2="12" />
@@ -1791,70 +1787,65 @@ export function CategoryDirectoryView({
                   <line x1="9" y1="8" x2="15" y2="8" />
                   <line x1="17" y1="16" x2="23" y2="16" />
                 </svg>
+                <span>Filters</span>
               </button>
-            </div>
 
-            <div className="px-3 pb-2 pt-0.5 w-full">
-              <div className="bg-[#F6F7F9] border border-gray-200/90 rounded-[6px] py-1.5 px-2 w-full">
-                <div className="flex items-center gap-1.5 overflow-x-auto hide-scroll">
-                  <button
-                    type="button"
-                    onClick={() => setMobileSortOpen(true)}
-                    className="inline-flex items-center gap-1 bg-white border border-gray-300 rounded-[4px] px-2 py-1 text-[11px] font-semibold text-gray-800 shrink-0 whitespace-nowrap"
-                  >
-                    <span>Sort by</span>
-                    <ChevronDown size={11} className="text-gray-500" />
-                  </button>
+              <button
+                type="button"
+                onClick={() => setMobileSortOpen(true)}
+                className="inline-flex items-center gap-1 bg-white border border-gray-300 rounded px-2.5 py-1.5 text-[11px] font-semibold text-gray-800 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <span>Sort by</span>
+                <ChevronDown size={11} className="text-gray-500" />
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => applyVerified(!verifiedOnly)}
-                    className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-bold shrink-0 whitespace-nowrap border ${
-                      verifiedOnly
-                        ? "bg-[#FFF4ED] border-[#FF6200] text-[#FF6200]"
-                        : "bg-white border-gray-300 text-[#FF6200]"
-                    }`}
-                  >
-                    ✓ AG Verified
-                  </button>
+              <button
+                type="button"
+                onClick={() => applyVerified(!verifiedOnly)}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-[11px] font-semibold shrink-0 whitespace-nowrap border cursor-pointer ${
+                  verifiedOnly
+                    ? "bg-[#FFF4ED] border-[#FF6E04] text-[#FF6E04]"
+                    : "bg-white border-gray-300 text-gray-800"
+                }`}
+              >
+                ✓ AG Verified
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setMinRating((r) => (r ? 0 : 4))}
-                    className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-semibold shrink-0 whitespace-nowrap border ${
-                      minRating > 0
-                        ? "bg-[#FFF4ED] border-[#FF6200] text-[#FF6200]"
-                        : "bg-white border-gray-300 text-gray-800"
-                    }`}
-                  >
-                    🌟 Top Rated
-                  </button>
+              <button
+                type="button"
+                onClick={() => setMinRating((r) => (r ? 0 : 4))}
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-[11px] font-semibold shrink-0 whitespace-nowrap border cursor-pointer ${
+                  minRating > 0
+                    ? "bg-[#FFF4ED] border-[#FF6E04] text-[#FF6E04]"
+                    : "bg-white border-gray-300 text-gray-800"
+                }`}
+              >
+                Top Rated
+              </button>
 
-                  {allFacilities.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setMobileFilterOpen(true)}
-                      className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-semibold shrink-0 whitespace-nowrap border ${
-                        selectedFacilities.length > 0
-                          ? "bg-[#FFF4ED] border-[#FF6200] text-[#FF6200]"
-                          : "bg-white border-gray-300 text-gray-800"
-                      }`}
-                    >
-                      Facilities
-                    </button>
-                  )}
+              {allFacilities.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(true)}
+                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-[11px] font-semibold shrink-0 whitespace-nowrap border cursor-pointer ${
+                    selectedFacilities.length > 0
+                      ? "bg-[#FFF4ED] border-[#FF6E04] text-[#FF6E04]"
+                      : "bg-white border-gray-300 text-gray-800"
+                  }`}
+                >
+                  Facilities
+                </button>
+              )}
 
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="text-xs text-red-500 font-semibold underline shrink-0 px-2"
-                    >
-                      Clear all
-                    </button>
-                  )}
-                </div>
-              </div>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-xs text-red-500 font-semibold underline shrink-0 px-2 cursor-pointer"
+                >
+                  Clear all
+                </button>
+              )}
             </div>
           </div>
           </div>

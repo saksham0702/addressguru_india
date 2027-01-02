@@ -418,25 +418,25 @@ export function PropertiesDirectoryClient({
   const headingPlace = appliedSearch.trim() ? `“${appliedSearch.trim()}”` : "India";
 
   const renderFilterPanel = () => (
-    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.04)] p-5 space-y-5">
+    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4 text-[#C68A1E]" />
-          <h2 className="text-[15px] font-bold text-[#0F172A]">Filters</h2>
+          <SlidersHorizontal className="w-4 h-4 text-slate-600" />
+          <h2 className="text-sm font-semibold text-slate-900">Filters</h2>
         </div>
         <button
           type="button"
           onClick={resetAll}
-          className="text-xs font-semibold text-[#B87B14] hover:underline cursor-pointer"
+          className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline cursor-pointer"
         >
           Clear All
         </button>
       </div>
 
       {/* Listing Type Pills */}
-      <div className="space-y-2.5">
-        <p className="text-xs font-bold text-gray-800">Listing Type</p>
+      <div className="space-y-2">
+        <p className="text-xs font-semibold text-slate-800">Listing Type</p>
         <div className="flex flex-wrap gap-1.5">
           {LISTING_TYPES.map((lt) => {
             const active = selectedPurpose === lt.value;
@@ -448,15 +448,10 @@ export function PropertiesDirectoryClient({
                   setSelectedPurpose(lt.value);
                   setPage(1);
                 }}
-                style={
+                className={`px-2.5 py-1 rounded text-[11px] font-medium transition cursor-pointer border ${
                   active
-                    ? { background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }
-                    : undefined
-                }
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer border ${
-                  active
-                    ? "text-white border-transparent shadow-xs"
-                    : "bg-white text-gray-700 border-gray-200 hover:border-[#E5CFA0] hover:bg-[#FFFCF5]"
+                    ? "bg-[#FF6E04] text-white border-[#FF6E04]"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-orange-300 hover:text-[#e56200]"
                 }`}
               >
                 {lt.label}
@@ -467,28 +462,28 @@ export function PropertiesDirectoryClient({
       </div>
 
       {/* Property Type Checkboxes with Live DB Counts */}
-      <div className="border-t border-gray-100 pt-4">
+      <div className="border-t border-slate-100 pt-3.5">
         <button
           type="button"
           onClick={() => setOpenType((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-gray-800 cursor-pointer"
+          className="w-full flex items-center justify-between text-xs font-semibold text-slate-800 cursor-pointer"
         >
           <span>Property Type</span>
           {openType ? (
-            <ChevronUp className="w-4 h-4 text-gray-400" />
+            <ChevronUp className="w-4 h-4 text-slate-400" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-gray-400" />
+            <ChevronDown className="w-4 h-4 text-slate-400" />
           )}
         </button>
         {openType && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-2.5 space-y-1.5">
             {propertyCats.map((cat) => {
               const checked = selectedCategorySlug === cat.slug;
               const count = categoryCounts[cat.slug] ?? categoryCounts[String(cat.id)] ?? 0;
               return (
                 <label
                   key={cat.id}
-                  className="flex items-center justify-between gap-2 text-xs text-gray-700 cursor-pointer group py-0.5"
+                  className="flex items-center justify-between gap-2 text-xs text-slate-600 cursor-pointer group py-0.5"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <input
@@ -498,17 +493,17 @@ export function PropertiesDirectoryClient({
                         setSelectedCategorySlug(checked ? "" : cat.slug);
                         setPage(1);
                       }}
-                      className="w-3.5 h-3.5 rounded accent-[#C68A1E] border-gray-300 shrink-0 cursor-pointer"
+                      className="w-3.5 h-3.5 rounded accent-[#FF6E04] border-slate-300 shrink-0 cursor-pointer"
                     />
                     <span
                       className={`truncate transition ${
-                        checked ? "font-semibold text-[#0F172A]" : "group-hover:text-[#0F172A]"
+                        checked ? "font-semibold text-slate-900" : "group-hover:text-slate-900"
                       }`}
                     >
                       {cat.name}
                     </span>
                   </span>
-                  <span className="text-[11px] text-gray-400 tabular-nums shrink-0">
+                  <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
                     ({count})
                   </span>
                 </label>
@@ -519,21 +514,21 @@ export function PropertiesDirectoryClient({
       </div>
 
       {/* Price Range */}
-      <div className="border-t border-gray-100 pt-4">
+      <div className="border-t border-slate-100 pt-3.5">
         <button
           type="button"
           onClick={() => setOpenPrice((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-gray-800 cursor-pointer"
+          className="w-full flex items-center justify-between text-xs font-semibold text-slate-800 cursor-pointer"
         >
           <span>Price Range</span>
           {openPrice ? (
-            <ChevronUp className="w-4 h-4 text-gray-400" />
+            <ChevronUp className="w-4 h-4 text-slate-400" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-gray-400" />
+            <ChevronDown className="w-4 h-4 text-slate-400" />
           )}
         </button>
         {openPrice && (
-          <div className="mt-3 flex items-center gap-1.5">
+          <div className="mt-2.5 flex items-center gap-1.5">
             <select
               value={priceMin}
               onChange={(e) => {
@@ -541,7 +536,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Minimum price"
-              className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-2 text-[11px] text-gray-700 outline-none focus:border-[#C68A1E]"
+              className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-400"
             >
               <option value="">Min Price</option>
               {PRICE_OPTIONS.map((opt) => (
@@ -550,7 +545,7 @@ export function PropertiesDirectoryClient({
                 </option>
               ))}
             </select>
-            <span className="text-[11px] text-gray-400 shrink-0">to</span>
+            <span className="text-[11px] text-slate-400 shrink-0">to</span>
             <select
               value={priceMax}
               onChange={(e) => {
@@ -558,7 +553,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Maximum price"
-              className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-2 text-[11px] text-gray-700 outline-none focus:border-[#C68A1E]"
+              className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-400"
             >
               <option value="">Max Price</option>
               {PRICE_OPTIONS.map((opt) => (
@@ -572,21 +567,21 @@ export function PropertiesDirectoryClient({
       </div>
 
       {/* Area (sq.ft) */}
-      <div className="border-t border-gray-100 pt-4">
+      <div className="border-t border-slate-100 pt-3.5">
         <button
           type="button"
           onClick={() => setOpenArea((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-gray-800 cursor-pointer"
+          className="w-full flex items-center justify-between text-xs font-semibold text-slate-800 cursor-pointer"
         >
           <span>Area (sq.ft)</span>
           {openArea ? (
-            <ChevronUp className="w-4 h-4 text-gray-400" />
+            <ChevronUp className="w-4 h-4 text-slate-400" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-gray-400" />
+            <ChevronDown className="w-4 h-4 text-slate-400" />
           )}
         </button>
         {openArea && (
-          <div className="mt-3 flex items-center gap-1.5">
+          <div className="mt-2.5 flex items-center gap-1.5">
             <select
               value={areaMin}
               onChange={(e) => {
@@ -594,7 +589,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Minimum area"
-              className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-2 text-[11px] text-gray-700 outline-none focus:border-[#C68A1E]"
+              className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-400"
             >
               <option value="">Min Area</option>
               {AREA_OPTIONS.map((opt) => (
@@ -603,7 +598,7 @@ export function PropertiesDirectoryClient({
                 </option>
               ))}
             </select>
-            <span className="text-[11px] text-gray-400 shrink-0">to</span>
+            <span className="text-[11px] text-slate-400 shrink-0">to</span>
             <select
               value={areaMax}
               onChange={(e) => {
@@ -611,7 +606,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Maximum area"
-              className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-2 text-[11px] text-gray-700 outline-none focus:border-[#C68A1E]"
+              className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-400"
             >
               <option value="">Max Area</option>
               {AREA_OPTIONS.map((opt) => (
@@ -627,39 +622,34 @@ export function PropertiesDirectoryClient({
   );
 
   return (
-    <div className="bg-[#F7F8FA] min-h-screen pb-16">
-      {/* ─── Dusk Skyline Real-Estate Hero Banner ─── */}
+    <div className="bg-slate-50/70 min-h-screen pb-12">
+      {/* ─── Subtle Charcoal Real-Estate Hero Banner (AddressGuru Theme) ─── */}
       <section
         className="relative w-full overflow-hidden"
         style={{
-          background:
-            "linear-gradient(110deg, #091326 0%, #112240 46%, #242E4C 76%, #3D3136 100%)",
+          background: "linear-gradient(110deg, #1E242B 0%, #2B313A 100%)",
         }}
       >
         <SkylineHeroSvg />
-        {/* Soft left dark vignette so headline stays crystal-clear */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "linear-gradient(90deg, rgba(9,19,38,0.88) 0%, rgba(9,19,38,0.55) 45%, rgba(9,19,38,0.08) 100%)",
+              "linear-gradient(90deg, rgba(30,36,43,0.9) 0%, rgba(30,36,43,0.6) 50%, rgba(30,36,43,0.22) 100%)",
           }}
         />
 
-        <div className="relative z-10 px-5 md:px-10 pt-10 pb-16 md:pt-12 md:pb-20 max-w-[1280px] mx-auto">
-          <p className="text-[11px] md:text-xs font-semibold tracking-[0.26em] text-[#E8C16D] uppercase mb-2">
+        <div className="relative z-10 w-full px-2.5 md:px-6 pt-6 pb-11 md:pt-9 md:pb-14">
+          <p className="text-[11px] font-medium tracking-[0.22em] text-orange-200 uppercase mb-1.5">
             Find Your Dream
           </p>
-          <h1
-            className="text-3xl sm:text-4xl md:text-[46px] font-bold text-white leading-[1.1] tracking-tight"
-            style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
-          >
+          <h1 className="text-2xl sm:text-3xl md:text-[38px] font-bold text-white leading-[1.12] tracking-tight">
             Property in {appliedSearch.trim() ? appliedSearch.trim() : "India"}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs md:text-sm font-medium text-slate-200/90">
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs md:text-sm font-medium text-slate-300">
             {["Buy", "Rent", "Lease", "Invest"].map((word, idx) => (
               <React.Fragment key={word}>
-                {idx > 0 && <span className="text-slate-400/70">|</span>}
+                {idx > 0 && <span className="text-slate-500">|</span>}
                 <button
                   type="button"
                   onClick={() => {
@@ -669,7 +659,7 @@ export function PropertiesDirectoryClient({
                     else setSelectedPurpose("");
                     setPage(1);
                   }}
-                  className="hover:text-[#F5C76A] transition cursor-pointer"
+                  className="hover:text-white transition cursor-pointer"
                 >
                   {word}
                 </button>
@@ -679,15 +669,15 @@ export function PropertiesDirectoryClient({
         </div>
       </section>
 
-      {/* ─── Floating White Search Bar Overlapping Hero Bottom ─── */}
-      <div className="relative z-20 px-4 md:px-8 -mt-8 md:-mt-9 max-w-[1140px] mx-auto">
+      {/* ─── Clean Floating Search Bar ─── */}
+      <div className="relative z-20 w-full px-2.5 md:px-4 -mt-7">
         <form
           onSubmit={handleHeroSearch}
-          className="bg-white rounded-2xl shadow-[0_14px_42px_rgba(15,23,42,0.12)] border border-gray-100 p-2.5 md:p-3 flex flex-col md:flex-row items-stretch md:items-center gap-2 md:gap-0"
+          className="bg-white rounded-xl shadow-[0_8px_28px_rgba(15,23,42,0.08)] border border-slate-200 p-2 flex flex-col md:flex-row items-stretch md:items-center gap-2 md:gap-0"
         >
-          {/* Search input */}
-          <div className="flex items-center gap-2.5 flex-[1.5] min-w-0 px-3 py-2 md:border-r border-gray-200">
-            <MapPin className="w-4 h-4 text-[#C68A1E] shrink-0" />
+          {/* Search input (hidden on mobile where top MobileSearchBar is already shown) */}
+          <div className="hidden md:flex items-center gap-2 flex-[1.5] min-w-0 px-3 py-1.5 md:border-r border-slate-200">
+            <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchInput}
@@ -712,8 +702,8 @@ export function PropertiesDirectoryClient({
           </div>
 
           {/* Property Type dropdown */}
-          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-2 md:border-r border-gray-200">
-            <Home className="w-4 h-4 text-[#C68A1E] shrink-0" />
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-1.5 md:border-r border-slate-200">
+            <Home className="w-4 h-4 text-slate-400 shrink-0" />
             <select
               value={selectedCategorySlug}
               onChange={(e) => {
@@ -721,7 +711,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Property Type"
-              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-gray-700 cursor-pointer"
+              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-slate-700 cursor-pointer"
             >
               <option value="">Property Type</option>
               {propertyCats.map((cat) => (
@@ -733,8 +723,8 @@ export function PropertiesDirectoryClient({
           </div>
 
           {/* Budget dropdown */}
-          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-2 md:border-r border-gray-200">
-            <IndianRupee className="w-4 h-4 text-[#C68A1E] shrink-0" />
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-1.5 md:border-r border-slate-200">
+            <IndianRupee className="w-4 h-4 text-slate-400 shrink-0" />
             <select
               value={
                 BUDGET_PRESETS.some((b) => `${b.min}|${b.max}` === activeBudgetKey)
@@ -750,7 +740,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Budget"
-              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-gray-700 cursor-pointer"
+              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-slate-700 cursor-pointer"
             >
               {BUDGET_PRESETS.map((b) => (
                 <option key={b.label} value={`${b.min}|${b.max}`}>
@@ -764,8 +754,8 @@ export function PropertiesDirectoryClient({
           </div>
 
           {/* Bedrooms dropdown */}
-          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-2">
-            <BedDouble className="w-4 h-4 text-[#C68A1E] shrink-0" />
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-1.5">
+            <BedDouble className="w-4 h-4 text-slate-400 shrink-0" />
             <select
               value={bedrooms}
               onChange={(e) => {
@@ -773,7 +763,7 @@ export function PropertiesDirectoryClient({
                 setPage(1);
               }}
               aria-label="Bedrooms"
-              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-gray-700 cursor-pointer"
+              className="w-full bg-transparent outline-none text-xs md:text-[13px] font-medium text-slate-700 cursor-pointer"
             >
               {BEDROOM_OPTIONS.map((opt) => (
                 <option key={opt.label} value={opt.value}>
@@ -786,40 +776,39 @@ export function PropertiesDirectoryClient({
           {/* Search button */}
           <button
             type="submit"
-            style={{
-              background: "linear-gradient(135deg, #D99B26 0%, #B37712 100%)",
-            }}
-            className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-xs md:text-[13px] font-bold shadow-sm hover:brightness-105 transition shrink-0 cursor-pointer"
+            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-[#FF6E04] hover:bg-[#e56200] text-white text-xs md:text-[13px] font-semibold transition shrink-0 cursor-pointer"
           >
             <Search className="w-4 h-4" />
-            <span>Search Properties</span>
+            <span>Search</span>
           </button>
         </form>
       </div>
 
-      {/* ─── Main 2-Column Content Area ─── */}
-      <div className="max-w-[1380px] mx-auto px-4 md:px-6 pt-7 flex gap-6 items-start">
+      {/* ─── Main 2-Column Content Area (full container width, minimal side padding) ─── */}
+      <div className="w-full px-2.5 md:px-4 pt-3 md:pt-4 flex gap-3.5 items-start">
         {/* Left Sticky Sidebar Filters */}
-        <aside className="hidden lg:block w-[252px] shrink-0 sticky top-[88px] self-start">
+        <aside className="hidden lg:block w-[228px] shrink-0 sticky top-[82px] self-start">
           {renderFilterPanel()}
         </aside>
 
         {/* Right Listings Column */}
-        <div className="flex-1 min-w-0 space-y-5">
+        <div className="flex-1 min-w-0 space-y-4">
           {/* Breadcrumbs + Heading + Sort/View Controls */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Breadcrumbs items={[{ label: "Properties in India" }]} />
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <h2 className="text-xl md:text-2xl font-bold text-[#0F172A] flex items-center gap-2">
-                  <Building2 className="w-6 h-6 text-[#C68A1E] shrink-0" />
+                <h2 className="text-lg md:text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-slate-500 shrink-0" />
                   <span>
                     Properties in {headingPlace}{" "}
-                    <span className="tabular-nums">({totalItems.toLocaleString("en-IN")})</span>
+                    <span className="tabular-nums font-semibold text-slate-500 text-base">
+                      ({totalItems.toLocaleString("en-IN")})
+                    </span>
                   </span>
                 </h2>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   Verified apartments, villas, offices &amp; commercial spaces across India
                 </p>
               </div>
@@ -828,13 +817,13 @@ export function PropertiesDirectoryClient({
                 <button
                   type="button"
                   onClick={() => setMobileFiltersOpen(true)}
-                  className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700 cursor-pointer"
+                  className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 cursor-pointer"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#C68A1E]" /> Filters
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" /> Filters
                 </button>
 
-                <div className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2.5 h-9 shadow-2xs">
-                  <span className="text-[11px] text-gray-500 whitespace-nowrap">Sort by:</span>
+                <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 h-8">
+                  <span className="text-[11px] text-slate-500 whitespace-nowrap">Sort by:</span>
                   <select
                     value={sortBy}
                     onChange={(e) => {
@@ -842,7 +831,7 @@ export function PropertiesDirectoryClient({
                       setPage(1);
                     }}
                     aria-label="Sort properties"
-                    className="bg-transparent text-xs font-semibold text-gray-800 outline-none cursor-pointer"
+                    className="bg-transparent text-xs font-medium text-slate-800 outline-none cursor-pointer"
                   >
                     {SORT_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -852,36 +841,26 @@ export function PropertiesDirectoryClient({
                   </select>
                 </div>
 
-                <div className="hidden sm:flex items-center bg-white border border-gray-200 rounded-lg p-0.5 shadow-2xs h-9">
+                <div className="hidden sm:flex items-center bg-white border border-slate-200 rounded-md p-0.5 h-8">
                   <button
                     type="button"
                     onClick={() => setViewMode("grid")}
                     aria-label="Grid view"
-                    style={
-                      viewMode === "grid"
-                        ? { background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }
-                        : undefined
-                    }
-                    className={`w-8 h-full rounded-md flex items-center justify-center transition cursor-pointer ${
-                      viewMode === "grid" ? "text-white shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                    className={`w-7 h-full rounded flex items-center justify-center transition cursor-pointer ${
+                      viewMode === "grid" ? "bg-[#FF6E04] text-white" : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
-                    <LayoutGrid className="w-4 h-4" />
+                    <LayoutGrid className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode("list")}
                     aria-label="List view"
-                    style={
-                      viewMode === "list"
-                        ? { background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }
-                        : undefined
-                    }
-                    className={`w-8 h-full rounded-md flex items-center justify-center transition cursor-pointer ${
-                      viewMode === "list" ? "text-white shadow-2xs" : "text-gray-500 hover:text-gray-800"
+                    className={`w-7 h-full rounded flex items-center justify-center transition cursor-pointer ${
+                      viewMode === "list" ? "bg-[#FF6E04] text-white" : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
-                    <List className="w-4 h-4" />
+                    <List className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -904,17 +883,17 @@ export function PropertiesDirectoryClient({
             <div
               className={
                 viewMode === "grid"
-                  ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
-                  : "space-y-4"
+                  ? "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4"
+                  : "space-y-3"
               }
             >
-              {Array.from({ length: viewMode === "grid" ? 6 : 4 }).map((_, i) => (
+              {Array.from({ length: viewMode === "grid" ? 8 : 4 }).map((_, i) => (
                 <div
                   key={i}
                   className={
                     viewMode === "grid"
-                      ? "h-[340px] rounded-2xl bg-gray-200/70 animate-pulse"
-                      : "h-[185px] rounded-2xl bg-gray-200/70 animate-pulse"
+                      ? "h-[300px] rounded-xl bg-gray-200/70 animate-pulse"
+                      : "h-[168px] rounded-xl bg-gray-200/70 animate-pulse"
                   }
                 />
               ))}
@@ -922,7 +901,7 @@ export function PropertiesDirectoryClient({
           ) : items.length > 0 ? (
             <>
               {viewMode === "grid" ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 md:gap-4">
                   {items.map((prop) => (
                     <PropertyCardDesktop
                       key={prop.id}
@@ -933,7 +912,7 @@ export function PropertiesDirectoryClient({
                   ))}
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {items.map((prop) => (
                     <PropertyCardList
                       key={prop.id}
@@ -945,47 +924,38 @@ export function PropertiesDirectoryClient({
                 </div>
               )}
 
-              {/* Harmonious Navy & Gold CTA Strip */}
-              <div
-                className="rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-white/10 shadow-sm"
-                style={{
-                  background: "linear-gradient(120deg, #0F172A 0%, #1B2A4A 100%)",
-                }}
-              >
+              {/* Clean Warm Charcoal CTA Strip */}
+              <div className="rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#232931] border border-slate-700">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#E8C16D]">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-orange-200">
                     Sell or Rent Fast
                   </span>
-                  <h3 className="text-base md:text-lg font-bold text-white mt-0.5">
+                  <h3 className="text-base font-bold text-white mt-0.5">
                     Looking For Genuine Buyers or Tenants?
                   </h3>
-                  <p className="text-xs text-slate-300 mt-1">
+                  <p className="text-xs text-slate-200 mt-0.5">
                     List your apartment, office, villa, plot, or commercial shop free on AddressGuru India.
                   </p>
                 </div>
                 <Link
                   href="/dashboard/properties-listing"
-                  style={{
-                    background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)",
-                  }}
-                  className="inline-block text-center shrink-0 py-2.5 px-6 rounded-xl text-white text-xs font-bold shadow-sm hover:brightness-105 transition"
+                  className="inline-block text-center shrink-0 py-2 px-5 rounded-md bg-white text-slate-900 hover:bg-orange-50 text-xs font-semibold transition"
                 >
                   Post Property Free →
                 </Link>
               </div>
             </>
           ) : (
-            <div className="bg-white border border-dashed border-gray-300 rounded-2xl p-12 text-center space-y-3">
-              <Building2 className="w-10 h-10 text-gray-300 mx-auto" />
-              <p className="text-sm font-bold text-gray-800">No properties match your filters</p>
-              <p className="text-xs text-gray-500">
+            <div className="bg-white border border-dashed border-slate-300 rounded-lg p-10 text-center space-y-2.5">
+              <Building2 className="w-9 h-9 text-slate-300 mx-auto" />
+              <p className="text-sm font-semibold text-slate-800">No properties match your filters</p>
+              <p className="text-xs text-slate-500">
                 Try clearing a filter or broadening your city, budget, or bedroom search.
               </p>
               <button
                 type="button"
                 onClick={resetAll}
-                style={{ background: "linear-gradient(135deg, #E2A832 0%, #B87B14 100%)" }}
-                className="px-5 py-2.5 rounded-lg text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-md bg-[#FF6E04] hover:bg-[#e56200] text-white text-xs font-semibold cursor-pointer"
               >
                 Clear All Filters
               </button>

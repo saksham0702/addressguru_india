@@ -61,10 +61,13 @@ type AspectPreset = {
   height: number;
 };
 
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB max per image
+const MAX_IMAGE_SIZE_LABEL = "2 MB";
+
 const ASPECT_PRESETS: AspectPreset[] = [
   { label: "16:9 Banner", ratio: 16 / 9, width: 960, height: 540 },
   { label: "4:3 Listing", ratio: 4 / 3, width: 800, height: 600 },
-  { label: "1:1 Square", ratio: 1, width: 600, height: 600 },
+  { label: "1:1 Square", ratio: 1, width: 500, height: 500 },
 ];
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -91,7 +94,7 @@ export default function ImageUploadSections({
   maxImages = 10,
   logoLabel = "Business Logo / Profile Photo",
   galleryLabel = "Gallery Photos",
-  galleryHelperText = "Upload crisp landscape photos (max 10 images, PNG/JPG/WebP). First photo serves as the primary cover.",
+  galleryHelperText = "Upload crisp landscape photos (960×540 px or 800×600 px, max 10 images, PNG/JPG/WebP, max 2 MB each). First photo serves as the primary cover.",
 }: ImageUploadSectionsProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [urlInput, setUrlInput] = useState("");
@@ -116,6 +119,12 @@ export default function ImageUploadSections({
   const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !onLogoChange) return;
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setUploadError(`Logo exceeds ${MAX_IMAGE_SIZE_LABEL}. Please upload an image under ${MAX_IMAGE_SIZE_LABEL}.`);
+      e.target.value = "";
+      return;
+    }
+    setUploadError(null);
     const dataUrl = await readFileAsDataUrl(file);
     setCropTarget({ src: dataUrl, mode: "logo" });
     setPreset(ASPECT_PRESETS[2]);
@@ -132,8 +141,19 @@ export default function ImageUploadSections({
       setUploadError(`Maximum ${maxImages} images allowed. Remove a photo to add more.`);
       return;
     }
-    const chosen = Array.from(files).slice(0, remainingSlots);
-    if (files.length > remainingSlots) {
+    const allFiles = Array.from(files);
+    const oversized = allFiles.filter((f) => f.size > MAX_IMAGE_SIZE_BYTES);
+    const validFiles = allFiles.filter((f) => f.size <= MAX_IMAGE_SIZE_BYTES);
+    if (validFiles.length === 0) {
+      setUploadError(`Each image must be ${MAX_IMAGE_SIZE_LABEL} or smaller.`);
+      return;
+    }
+    const chosen = validFiles.slice(0, remainingSlots);
+    if (oversized.length > 0) {
+      setUploadError(
+        `Skipped ${oversized.length} image(s) larger than ${MAX_IMAGE_SIZE_LABEL}. Max size is ${MAX_IMAGE_SIZE_LABEL} per image.`
+      );
+    } else if (validFiles.length > remainingSlots) {
       setUploadError(`Only ${remainingSlots} more image(s) allowed (limit ${maxImages}).`);
     } else {
       setUploadError(null);
@@ -154,7 +174,7 @@ export default function ImageUploadSections({
         return;
       } catch (err: any) {
         setUploadError(
-          err?.message || "Failed to upload image(s). Please use PNG, JPG, or WebP under 5 MB."
+          err?.message || `Failed to upload image(s). Please use PNG, JPG, or WebP under ${MAX_IMAGE_SIZE_LABEL}.`
         );
         return;
       } finally {
@@ -300,7 +320,7 @@ export default function ImageUploadSections({
             <div>
               <h3 className="text-base font-bold text-gray-800">{logoLabel}</h3>
               <p className="text-xs text-gray-500">
-                Recommended crisp square icon (500×500 px) displayed on cards & detail header.
+                Recommended square icon (500×500 px, 1:1 ratio, max {MAX_IMAGE_SIZE_LABEL}). Displayed as 132×132 px on the listing header.
               </p>
             </div>
           </div>

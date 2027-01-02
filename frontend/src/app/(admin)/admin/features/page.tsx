@@ -215,7 +215,9 @@ export default function AdminFeaturesPage() {
               className="p-4 rounded-xl border border-gray-200 bg-slate-50/50 hover:border-indigo-200 hover:bg-white transition flex items-start justify-between gap-3"
             >
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-gray-900 break-words">{item.name}</h3>
+                <h3 className="text-sm font-bold text-gray-900 break-words line-clamp-2" title={item.name}>
+                  {item.name}
+                </h3>
                 {item.description && (
                   <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>
                 )}

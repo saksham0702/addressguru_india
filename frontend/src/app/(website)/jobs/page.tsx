@@ -169,15 +169,15 @@ export default function JobsPage() {
 
   return (
     <div className="bg-white min-h-screen pb-14">
-      <div className="w-full mx-auto px-4 md:px-6 pt-4">
+      <div className="w-full mx-auto px-2.5 md:px-4 pt-2 md:pt-4">
         {/* Sticky Desktop Header */}
         <div className="md:sticky md:top-[70px] z-30 bg-white pt-1 pb-2 relative">
           <Breadcrumbs items={[{ label: `Jobs in ${city || "India"}` }]} />
 
-          <div className="mt-3 mb-2 bg-white rounded-xl border border-gray-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+          <div className="mt-2 mb-2 bg-white rounded-lg border-0 p-0 md:border md:border-gray-200 md:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4 md:shadow-2xs">
             <div>
-              <h1 className="text-lg md:text-xl font-bold text-[#1A1A1A] flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-[#FF6E04]" />
+              <h1 className="text-[17px] md:text-xl font-bold text-[#1A1A1A] flex items-center gap-2">
+                <Briefcase className="w-4 h-4 md:w-5 md:h-5 text-[#FF6E04] shrink-0" />
                 <span>Jobs &amp; Vacancies Across India</span>
               </h1>
               <p className="text-xs text-gray-500 mt-0.5">
@@ -186,7 +186,7 @@ export default function JobsPage() {
             </div>
 
             <div className="flex items-center gap-2 w-full md:w-auto">
-              <div className="relative flex-1 md:w-80">
+              <div className="relative flex-1 hidden md:block md:w-80">
                 <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -202,7 +202,7 @@ export default function JobsPage() {
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(true)}
-                className="md:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700"
+                className="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-gray-300 bg-white text-xs font-semibold text-gray-700"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 Filters
